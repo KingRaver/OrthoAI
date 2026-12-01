@@ -2,7 +2,9 @@
 
 Type: incident
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-13): timeouts are not disabled.** `instrumentation.ts` bounds the headers and body timeouts by the LLM request timeout, `LLM_REQUEST_TIMEOUT_MS` (10 to 20 minutes, default 15; `app/lib/llm/config.ts`), and the connect timeout at 30 seconds. The zero values below are no longer what runs.
 
 ## Problem
 Chain and ensemble workflows were failing with `HeadersTimeoutError` after ~5 minutes, even though we tried to configure timeouts per-request.

@@ -1,12 +1,12 @@
 # Continuous Learning & Adaptation (OrthoAI)
 
 Type: spec
-Status: complete-with-open-items (C-09)
-Last verified: 2026-12-01 at `4162edf`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
 ## Overview
 
-OrthoAI’s learning system continuously improves model selection and generation parameters based on your feedback. It is designed for attending-level orthopedic clinical workflows (clinical consults, surgical planning, complications/risk, imaging dx, rehab/RTP, evidence briefs), not coding tasks.
+OrthoAI’s learning system adjusts generation parameters based on your feedback. It does not choose the models: the registered workflow strategy uses a fixed pair (see [What Chooses Models](#5-what-chooses-models)). It is designed for attending-level orthopedic clinical workflows (clinical consults, surgical planning, complications/risk, imaging dx, rehab/RTP, evidence briefs), not coding tasks.
 
 ## Key Features Implemented
 
@@ -21,7 +21,7 @@ OrthoAI’s learning system continuously improves model selection and generation
 **Location**: `app/api/feedback/route.ts`
 
 Records feedback across multiple learning layers:
-- **Strategy outcomes** (only when strategy is enabled)
+- **Strategy outcomes** (every reply has a strategy decision)
 - **Mode analytics** (tracks which mode performed best)
 - **Theme patterns** (learns themes from user prompts)
 - **Parameter tuning** (temperature/maxTokens/tool usage)
@@ -38,7 +38,7 @@ Detects core orthopedic clinical themes:
 - `rehab-rtp`
 - `evidence-brief`
 
-Learns which models and parameters perform best for each theme.
+Records which models and parameters score well for each theme. The detected theme feeds parameter tuning.
 
 ### 4. Dynamic Parameter Tuning
 **Location**: `app/lib/learning/parameterTuner.ts`
@@ -47,21 +47,21 @@ Learns which models and parameters perform best for each theme.
 - Learns optimal temperature and token limits per theme/complexity
 - Enables tools only when confidence is high
 
-### 5. Adaptive Strategy (ML‑Driven)
-**Location**: `app/lib/strategy/implementations/adaptiveStrategy.ts`
+### 5. What Chooses Models
+**Location**: `app/lib/strategy/implementations/workflowStrategy.ts`
 
-Uses:
-- Theme detection
-- Historical strategy performance
-- Parameter tuning recommendations
-- System resource constraints
+The workflow strategy is the only registered strategy:
+- Complexity score below 30: BioMistral alone
+- Otherwise: BioMistral and Meditron draft, one draft is selected using subspecialty weights, and BioMistral refines and reviews it
 
-To decide between BioMistral and Meditron and set parameters.
+Learning affects it through the theme and the parameter tuning recommendation (temperature and tool setting). The subspecialty weights are stored in the main database (`app/lib/clinical/subspecialty.ts`).
+
+`adaptiveStrategy.ts`, which weighs historical performance to pick BioMistral or Meditron, is in the repository but is not registered, so it does not run.
 
 ### 6. Quality Prediction Model
 **Location**: `app/lib/learning/qualityPredictor.ts`
 
-Predicts expected response quality before generation based on:
+Predicts a quality score that is logged with each interaction. It does not change the reply. Based on:
 - Theme match
 - Complexity alignment
 - Model history

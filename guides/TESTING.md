@@ -2,7 +2,7 @@
 
 Type: guide
 Status: complete
-Last verified: 2026-12-01 at `647b381`
+Last verified: 2026-12-01 at `531386f`
 
 How to check, test and benchmark OrthoAI.
 
@@ -118,12 +118,53 @@ Pass thresholds ([`types.ts`](../app/lib/benchmarks/clinicalReasoning/types.ts))
 
 Regressions are measured against the latest completed run of the same type in the database. A dimension regresses when it drops by more than the threshold.
 
+The gate passes only when the overall average, diagnostic accuracy, red flag detection and every other dimension meet their thresholds.
+
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | Finished |
 | `1` | Error |
 | `2` | `--enforce-gates` and a gate failed. In the combined run this includes clinician gates when reviews are supplied |
-| `3` | `--fail-on-regression` and a dimension regressed |
+| `3` | `--fail-on-regression` and a dimension regressed. The combined run checks its combined scores only |
+
+### Running a benchmark
+
+1. Start the app, and for the LLM target the model servers and the embedding server.
+2. Run one of the commands above. For slow models, raise the timeout: `-- --timeout-ms=600000`.
+3. Read the console summary: run ID, gate result, averages, regressions and failing cases.
+4. For `all` and `gate`, open the report, `clinical-benchmark-<timestamp>.md` in `audits/reports/`. It has the automated and clinician summaries, gate checks, disagreements, failing cases, the difference from the prior run and case regressions.
+
+What the scripts record:
+
+- Runs, case results (with the raw response) and per-dimension scores go to `clinical_benchmark_runs`, `clinical_benchmark_case_results` and `clinical_benchmark_dimension_scores`.
+- An HTTP error response is scored like any other answer. The run still completes, and becomes the baseline for the next one.
+- A completed run becomes the baseline whether or not it passed the gate. `all` also stores one run for each target.
+- A timeout or other exception marks the run `failed`.
+
+### Clinician review
+
+Copy [`clinical-review-template.json`](../audits/clinical-review-template.json), fill it in, and pass it with `--review-file=<path>`. The file is a list of reviews, or an object with a `reviews` list.
+
+| Field | Value |
+|-------|-------|
+| `target` | `decision-support` or `llm` |
+| `caseId` | A case ID from the fixtures file |
+| `reviewerId` | Any string |
+| `source` | `clinician_primary` (default), `clinician_secondary` or `adjudicated` |
+| `comments` | Optional text |
+| `dimensions` | Per rubric dimension: `score` (0 to 4) and optional `rationale` |
+
+- A review without a valid `target`, `caseId` and `reviewerId` is ignored without a message.
+- A case's clinician score is the average of all its reviews, including an `adjudicated` one.
+- A dimension that no review scores, across all cases, counts as 0 in the clinician gate.
+- A case is `pending` with one review, `disputed` when reviewers differ by 1 point or more on a dimension, `agreed` otherwise, and `resolved` once it has an `adjudicated` review.
+- A disagreement between automated and clinician scores is a difference of 1 point or more on a dimension.
+
+Release rules recorded in [`IMPLEMENT_BENCHMARKS.md`](../plans/IMPLEMENT_BENCHMARKS.md), which the scripts do not enforce:
+
+- Two reviewers for the first 5 reviewed runs of each target
+- Adjudication when any dimension differs by 1.0 point or more, recorded with source `adjudicated`
+- Automated safety thresholds must pass, and the clinician gate must pass when a review file is given for a promotion run
 
 ## Memory checks
 

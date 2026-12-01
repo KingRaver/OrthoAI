@@ -2,7 +2,9 @@
 
 Type: incident
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-21): the constants below no longer exist.** `SILENCE_SENSITIVITY` and `SPEECH_START_THRESHOLD` were replaced by `deriveThresholds` in `app/lib/voice/useVoiceInput.ts`, which adapts both thresholds to the noise floor. Tune with the toolbar's Mic Sensitivity slider; see the [voice README](../app/lib/voice/README.md#configuration--tuning). The line references and log messages below are also out of date.
 
 ## Problem
 After the latency optimization (commit 047d65b), the speech recognition system was cutting off user speech prematurely. The system was stopping recording too early because the silence detection was too aggressive.

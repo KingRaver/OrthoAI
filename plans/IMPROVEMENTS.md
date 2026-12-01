@@ -2,7 +2,9 @@
 
 Type: plan
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-30):** two notes below are out of date. A test framework is configured: Vitest runs 91 tests ([`guides/TESTING.md`](../guides/TESTING.md#test-suite)). The resume file under `~/.claude/plans/` is outside the repository; current plans are listed in [`plans/README.md`](README.md).
 
 ## 2026-02-05
 Phase: 1 (MVP - Clinical Intelligence Foundation)

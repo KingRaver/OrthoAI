@@ -2,7 +2,9 @@
 
 Type: audit
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-28, DA-25):** the ranges in `E97`, `E100`, `E101` and `E102` end past the end of their files, which had 454, 67, 124 and 170 lines at the [documentation audit](2026-12-01_DOCS_AUDIT.md) baseline; read each as running to the end of the file. `E5`, `E60` and `E102` cite `docs/STARTUP.md` and `docs/build/`, which are git-ignored, so a clone cannot check them.
 
 **Source roadmap:** `docs/audits/ROADMAP.md`  
 **Verification date:** 2026-02-27  

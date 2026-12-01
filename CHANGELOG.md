@@ -1,5 +1,52 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R5)
+
+### Changed
+- **Setup and safety** (`README.md`, `guides/SETUP.md`, PR template)
+  - Network exposure warning and loopback commands, the Meditron server, what Research mode sends, the code execution claim, Node 24, commands, features and the API table.
+- **Operating guides**
+  - `guides/TOOLBAR.md` and `guides/MODE_VOTING.md` describe the current controls, modes, IDs and paths.
+  - `guides/MEMORY_RELEASE_CHECKLIST.md` has a rollback through toolbar controls and saved preferences (not yet run; C-06 stays open).
+  - `guides/TESTING.md` adds benchmark operations and clinician review.
+- **Specs beside the code** (`app/lib/*/README.md`)
+  - Memory, strategy, learning, domain, voice and DL codegen describe the current code.
+- **Dated notes**
+  - Superseded guides, incidents, the roadmap, three audits and two plans.
+- **Reorganization plan** (`plans/DOCS_REORG.md`)
+  - Records R5: C-01 to C-05 and C-07 to C-16 complete; C-06 open.
+
+### Files Modified
+- `.github/PULL_REQUEST_TEMPLATE.md`
+- `README.md`
+- `app/lib/dl-codegen/README.md`
+- `app/lib/domain/README.md`
+- `app/lib/learning/README.md`
+- `app/lib/memory/README.md`
+- `app/lib/strategy/README.md`
+- `app/lib/voice/README.md`
+- `audits/OPTIMIZATION_AUDIT.md`
+- `audits/REVIEW_01.md`
+- `audits/ROADMAP_VERIFICATION.md`
+- `guides/DL_CODEGEN_INTEGRATION.md`
+- `guides/MEMORY_FILE_MANIFEST.md`
+- `guides/MEMORY_INTEGRATION_GUIDE.md`
+- `guides/MEMORY_RELEASE_CHECKLIST.md`
+- `guides/MODE_VOTING.md`
+- `guides/README.md`
+- `guides/SETUP.md`
+- `guides/TESTING.md`
+- `guides/TOOLBAR.md`
+- `guides/VOICE_QUICK_TEST.md`
+- `incidents/SPEECH_DETECTION_FIX.md`
+- `incidents/UNDICI_TIMEOUT_FIX.md`
+- `incidents/VOICE_OPTIMIZATION.md`
+- `plans/IMPLEMENT_BENCHMARKS.md`
+- `plans/IMPROVEMENTS.md`
+- `plans/ROADMAP.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R4)
 
 ### Added

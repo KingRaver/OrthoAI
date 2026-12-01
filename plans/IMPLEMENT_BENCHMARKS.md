@@ -2,7 +2,9 @@
 
 Type: plan
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-25):** the operations guide cited below, `docs/STARTUP.md`, is git-ignored and not part of the repository. Benchmark operations are in [`guides/TESTING.md`](../guides/TESTING.md#clinical-benchmarks). Reports are now written to [`audits/reports/`](../audits/reports/README.md).
 
 **Date:** 2026-02-27  
 **Owner:** OrthoAI  

@@ -2,7 +2,9 @@
 
 Type: plan
 Status: open
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-23): the checkboxes below are out of date.** [`audits/ROADMAP_VERIFICATION.md`](../audits/ROADMAP_VERIFICATION.md) (2026-02-27) records 27 of the 43 items in Phases 6 to 8, all unchecked below, as fully built, 12 as partly built and 4 as not built; it is the starting point for choosing next work. The DICOM viewer is marked done, but no page imports `components/DicomViewer.tsx`. The second model is Meditron, not BioGPT.
 
 **Document Version:** 1.0
 **Date:** 2026-02-05

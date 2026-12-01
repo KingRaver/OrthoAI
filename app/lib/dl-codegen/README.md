@@ -1,10 +1,18 @@
 # Deep Learning Code Generation System
 
 Type: spec
-Status: complete-with-open-items (C-12)
-Last verified: 2026-12-01 at `4162edf`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
-A production-ready neural network system for intelligent code completion and generation, powered by PyTorch, Flask, and Ollama embeddings.
+A neural network module for code completion, built on PyTorch and Flask.
+
+> **This module is disabled in OrthoAI.**
+> - Both API routes, `/api/dl-codegen/train` and `/api/dl-codegen/predict`, return HTTP 410.
+> - Nothing outside this folder calls the module, and `ENABLE_DL_PREDICTIONS` is not read.
+> - `package.json` has no `dl-setup`, `dl-server`, `dl-server-prod` or `dl-train` script.
+> - Embeddings come from the shared embedding server (`EMBEDDING_BASE_URL`), not Ollama, and the `OLLAMA_*` variables are not read.
+>
+> The rest of this document describes the module's design.
 
 ## Architecture Overview
 
@@ -17,8 +25,8 @@ A production-ready neural network system for intelligent code completion and gen
                          ▼
 ┌─────────────────────────────────────────────────────────┐
 │              Next.js API Routes (Port 3000)              │
-│  • /api/dl-codegen/train  - Trigger training             │
-│  • /api/dl-codegen/predict - Get code predictions        │
+│  • /api/dl-codegen/train   - Disabled (HTTP 410)         │
+│  • /api/dl-codegen/predict - Disabled (HTTP 410)         │
 └────────────────────────┬────────────────────────────────┘
                          │
                          ▼
@@ -72,11 +80,13 @@ app/lib/dl-codegen/
 │   • Prediction endpoint (/predict)
 │   • MPS/CPU device support
 │
-├── train/
-│   └── route.ts                 # Next.js API route for training
-│
-└── predict/
-    └── route.ts                 # Next.js API route for predictions
+├── requirements.txt             # Python dependencies
+├── gunicorn.conf.py             # Gunicorn configuration
+└── start-server.sh              # Gunicorn startup script
+
+app/api/dl-codegen/
+├── train/route.ts               # Returns HTTP 410
+└── predict/route.ts             # Returns HTTP 410
 ```
 
 ## Feature Extraction Pipeline
@@ -160,29 +170,27 @@ Softmax → Code token prediction
 
 ### 1. Install Python Dependencies
 ```bash
-npm run dl-setup
-# Installs: torch, flask, numpy
+pip3 install -r app/lib/dl-codegen/requirements.txt
+# Installs: flask, torch, gunicorn
 ```
 
 ### 2. Start ChromaDB (Docker)
-```bash
-npm run chroma-start
-# Starts ChromaDB container on port 8000
-```
+Not needed by the Flask server. For the app's ChromaDB setup, see [`guides/SETUP.md`](../../../guides/SETUP.md#7-start-chromadb-vector-store).
 
 ### 3. Start Flask Server
 
 **Development (Single Process):**
 ```bash
-npm run dl-server
-# Starts PyTorch server on port 5001 (single-threaded)
+python3 app/lib/dl-codegen/server.py
+# Starts the PyTorch server on 127.0.0.1:5001
 ```
 
-**Production (Gunicorn with 4 Workers):**
+**Gunicorn with 4 Workers:**
 ```bash
-npm run dl-server-prod
-# Starts PyTorch server with gunicorn (4 workers, full concurrency)
+./app/lib/dl-codegen/start-server.sh
 ```
+
+Starting the server does not enable the app's API routes.
 
 ### 4. Prepare Training Data
 Create `public/codesnippets.json`:
@@ -210,19 +218,8 @@ Create `public/codesnippets.json`:
 
 ### Training the Model
 
-**Option 1: Via npm script**
-```bash
-npm run dl-train
-```
+There is no npm script, and the API route returns HTTP 410. The only entry point is the class:
 
-**Option 2: Via API**
-```bash
-curl -X POST http://localhost:3000/api/dl-codegen/train \
-  -H "Content-Type: application/json" \
-  -d '{"datasetPath": "public/codesnippets.json"}'
-```
-
-**Option 3: Programmatically**
 ```typescript
 import DLCodeGen from '@/app/lib/dl-codegen';
 
@@ -235,15 +232,7 @@ console.log('Training complete:', metrics);
 
 ### Making Predictions
 
-**Via API:**
-```bash
-curl -X POST http://localhost:3000/api/dl-codegen/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "async function fetchData",
-    "context": ["import axios from 'axios'"]
-  }'
-```
+**Via API:** disabled; the route returns HTTP 410.
 
 **Programmatically:**
 ```typescript
@@ -451,8 +440,7 @@ The system has been optimized with the following improvements:
 ### "Import 'flask' could not be resolved"
 **Solution:**
 ```bash
-pip3 install flask
-# Or run: npm run dl-setup
+pip3 install -r app/lib/dl-codegen/requirements.txt
 ```
 
 ### "Connection refused" (Flask server)
@@ -463,7 +451,7 @@ curl http://127.0.0.1:5001/
 # Should return 404 (not an error - means server is up)
 
 # If not running, start it
-npm run dl-server
+python3 app/lib/dl-codegen/server.py
 ```
 
 ### "RuntimeError: input and weight shapes cannot be multiplied"
@@ -490,8 +478,6 @@ docker ps | grep chromadb
 **Solution:**
 ```bash
 pip3 install gunicorn
-# Or run setup script
-npm run dl-setup
 ```
 
 ### Port 5001 already in use
@@ -500,7 +486,7 @@ npm run dl-setup
 # Kill existing process
 lsof -ti:5001 | xargs kill -9
 # Then restart
-npm run dl-server-prod
+./app/lib/dl-codegen/start-server.sh
 ```
 
 ### Workers crashing under load
@@ -617,9 +603,9 @@ dl.clearPredictionCache();
 
 ### Monitoring Performance
 
-Watch the production server logs to see performance metrics:
+Watch the server logs:
 ```bash
-npm run dl-server-prod
+./app/lib/dl-codegen/start-server.sh
 ```
 
 Look for `[DL-Performance]` logs showing cache hits/misses and latency breakdowns.
@@ -646,4 +632,4 @@ Look for `[DL-Performance]` logs showing cache hits/misses and latency breakdown
 
 **Last Updated**: January 2026
 **Version**: 1.0.0
-**Status**: Production Ready ✅
+**Status**: Disabled in OrthoAI

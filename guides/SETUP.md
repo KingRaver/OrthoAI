@@ -1,10 +1,12 @@
 # OrthoAI Setup (llama.cpp + ChromaDB)
 
 Type: guide
-Status: complete-with-open-items (C-02)
-Last verified: 2026-12-01 at `5cbffd3`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
 This guide documents the exact setup flow used for local development.
+
+You need Node.js 24, the version CI uses.
 
 ## 0) Create a Hugging Face account (required for BioMistral)
 
@@ -58,7 +60,35 @@ curl http://127.0.0.1:8080/v1/models
 Expected `id`:
 `biomistral-7b-instruct`
 
-## 3) Download and run the embedding server (nomic-embed-text)
+## 3) Run the second model server (Meditron 7B)
+
+The chat workflow calls two models, `biomistral-7b-instruct` and `meditron-7b`
+([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)).
+The repository does not name a download for Meditron, so supply your own
+Meditron 7B GGUF file:
+
+```zsh
+llama-server \
+  -m /path/to/your-meditron-7b.gguf \
+  --alias meditron-7b \
+  --port 8082
+```
+
+Verify:
+
+```zsh
+curl http://127.0.0.1:8082/v1/models
+```
+
+Expected `id`:
+`meditron-7b`
+
+The app finds this server through `LLM_BASE_URL_MEDITRON_7B` (step 5). Without
+it, requests for `meditron-7b` go to `LLM_BASE_URL`: BioMistral answers both
+calls while the chat screen still reads "Meditron + BioMistral". `/api/health`
+does not check the Meditron server.
+
+## 4) Download and run the embedding server (nomic-embed-text)
 
 ```zsh
 llama-server \
@@ -78,7 +108,7 @@ curl http://127.0.0.1:8081/v1/models
 Expected `id`:
 `nomic-embed-text`
 
-## 4) Configure the app
+## 5) Configure the app
 
 Create `.env.local` in the repo root:
 
@@ -86,17 +116,17 @@ Create `.env.local` in the repo root:
 cat <<'EOF' > .env.local
 LLM_BASE_URL=http://127.0.0.1:8080/v1
 LLM_DEFAULT_MODEL=biomistral-7b-instruct
+LLM_BASE_URL_MEDITRON_7B=http://127.0.0.1:8082/v1
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
 EMBEDDING_MODEL=nomic-embed-text
 
 MEMORY_DB_PATH=./.data/orthoai.db
-CHROMA_HOST=localhost
+CHROMA_HOST=127.0.0.1
 CHROMA_PORT=8000
-CHROMA_DB_PATH=./.data/chroma
 EOF
 ```
 
-## 5) Install Docker Desktop (required for ChromaDB)
+## 6) Install Docker Desktop (required for ChromaDB)
 
 Download and install Docker Desktop:
 
@@ -106,26 +136,65 @@ https://www.docker.com/products/docker-desktop/
 
 Start Docker Desktop before running ChromaDB.
 
-## 6) Start ChromaDB (vector store)
+## 7) Start ChromaDB (vector store)
+
+> **Network exposure:** `npm run dev`, `npm run start` and `npm run chroma-start`
+> listen on every network interface, and no API route checks who is calling.
+> Anyone who can reach the machine can read, export and delete patient cases and
+> query stored message text
+> ([REVIEW_02 C3](../audits/REVIEW_02.md#r02-c3--the-app-and-chroma-listen-on-every-network-interface-with-no-authentication)).
+> The commands below listen on this machine only.
+
+Create the container, published on `127.0.0.1` only:
 
 ```zsh
-npm run chroma-start
+docker run -d --name chromadb -p 127.0.0.1:8000:8000 -v "$(pwd)/.data/chroma:/chroma/chroma" chromadb/chroma:latest
 ```
 
-## 7) Install dependencies and run the app
+Afterwards `npm run chroma-start` restarts this container with the same port
+setting, and `npm run chroma-stop` stops it.
+
+### If a `chromadb` container already exists
+
+A container keeps the port setting it was created with. Check it:
+
+```zsh
+docker inspect chromadb --format '{{json .HostConfig.PortBindings}}'
+```
+
+An empty `HostIp` means every interface. **Do not remove that container.** Its
+vectors may exist only inside it, and nothing rebuilds them
+([REVIEW_02 M5](../audits/REVIEW_02.md#r02-m5--chromas-data-is-probably-not-persisted-to-datachroma-and-theres-no-way-to-rebuild-it)).
+To keep it and use a new one:
+
+```zsh
+docker stop chromadb
+docker rename chromadb chromadb-exposed
+```
+
+Then run the `docker run` command above. The new container starts with no
+vectors, so memory search does not find earlier messages. Starting
+`chromadb-exposed` again exposes it again.
+
+## 8) Install dependencies and run the app
 
 ```zsh
 npm install
-npm run dev
+npm run dev -- -H 127.0.0.1
 ```
 
 Open:
-`http://localhost:3000`
+`http://127.0.0.1:3000`
+
+For a production build, run `npm run build`, then
+`npm run start -- -H 127.0.0.1`.
 
 ## Notes
 
 - The app expects an OpenAI-compatible server at `LLM_BASE_URL` and
   an embeddings server at `EMBEDDING_BASE_URL`.
-- Keep both `llama-server` processes running while using the UI.
+- Keep all three `llama-server` processes running while using the UI.
+- **Research mode** in the toolbar sends the text of each message to PubMed,
+  including any patient details in it. It is off by default.
 - If downloads fail, verify the repo/file names match the GGUF list
   in the repo.

@@ -1,22 +1,22 @@
-# Hacker Reign Voice System - Complete Documentation
+# OrthoAI Voice System - Complete Documentation
 
 Type: spec
-Status: complete-with-open-items (C-11)
-Last verified: 2026-12-01 at `4162edf`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
 ## Overview
 
-The Hacker Reign voice system is a **production-ready, hands-free conversational AI interface** that combines speech-to-text (STT) and text-to-speech (TTS) for seamless voice interactions with your local LLM. It creates a natural conversation loop: listen → transcribe → think → speak → auto-resume.
+The voice system is a **hands-free conversational interface** that combines speech-to-text (STT) and text-to-speech (TTS) for voice interactions with the local LLM. It creates a conversation loop: listen → transcribe → think → speak → auto-resume.
 
 ### Key Features
 
-- **Whisper STT**: High-quality speech recognition using OpenAI Whisper
-- **Piper TTS**: Fast, natural-sounding text-to-speech synthesis
-- **Auto-resume conversation loop**: Seamlessly continues listening after AI responds
-- **Smart silence detection**: Two-stage speech detection prevents premature cutoff
+- **Whisper STT**: A whisper.cpp server, or a persistent Python Whisper worker
+- **Piper TTS**: A persistent Python Piper worker
+- **Auto-resume conversation loop**: Continues listening after the AI responds
+- **Adaptive silence detection**: Thresholds follow the background noise level
+- **Barge-in**: Speaking over the reply interrupts it
 - **Real-time audio visualization**: Live frequency and amplitude analysis
-- **State management**: Unified conversation state machine
-- **Low latency**: Optimized for responsive voice interactions
+- **State management**: Conversation state machine in `useVoiceFlow`
 
 ---
 
@@ -77,11 +77,19 @@ The Hacker Reign voice system is a **production-ready, hands-free conversational
 app/lib/voice/
 ├── README.md                     # This file - comprehensive documentation
 ├── useVoiceFlow.ts              # Main orchestrator hook - conversation flow
-├── useVoiceInput.ts             # STT (Whisper) - speech to text
-├── useVoiceOutput.ts            # TTS (Piper) - text to speech
-├── voiceStateManager.ts         # Centralized state management singleton
-├── audioRecorder.ts             # WebM to WAV conversion utility
-└── audioAnalyzer.ts             # Real-time frequency and beat analysis
+├── useVoiceInput.ts             # STT - recording and speech detection
+├── useVoiceOutput.ts            # TTS - playback
+├── voiceStateManager.ts         # State management singleton
+├── audioRecorder.ts             # PCM recording and WAV encoding
+├── audioAnalyzer.ts             # Real-time frequency and beat analysis
+└── server/
+    ├── sttService.ts            # whisper.cpp server and Whisper worker
+    ├── piperService.ts          # Piper worker
+    └── jsonLineWorker.ts        # Python worker process client
+
+scripts/voice/
+├── whisper_worker.py
+└── piper_worker.py
 ```
 
 ---
@@ -97,30 +105,28 @@ app/lib/voice/
 
 2. useVoiceInput starts recording
    ├─► Microphone access requested
-   ├─► AudioContext initialized
-   ├─► MediaRecorder starts capturing
-   └─► Audio level monitoring begins
+   ├─► AudioContext and AudioWorklet initialized
+   └─► Raw audio chunks and levels monitored
 
-3. Smart silence detection waits for speech
-   ├─► Monitor audio levels in real-time
-   ├─► Wait for level > 1.5% (speech start threshold)
-   ├─► User starts speaking: "How does async/await work?"
-   └─► Initial sound detected flag set
+3. Speech detection waits for speech
+   ├─► Estimates the background noise level
+   ├─► Waits for several chunks above the speech threshold
+   └─► User starts speaking: "What are the rehab phases after ACL reconstruction?"
 
 4. Continuous monitoring during speech
-   ├─► Any sound > 0.5% resets silence counter
+   ├─► Any chunk above the silence threshold resets the silence timer
    ├─► Natural pauses don't stop recording
    └─► User finishes speaking
 
 5. Silence detected after speech ends
-   ├─► 3 seconds of silence (< 0.5%) detected
-   ├─► Recording stops automatically
+   ├─► 3 seconds at or below the silence threshold
+   ├─► Recording stops automatically (or at 45 seconds)
    └─► State: listening → processing
 
 6. Audio transcription
-   ├─► WebM audio converted to WAV
-   ├─► Sent to /api/stt (Whisper endpoint)
-   ├─► Transcript received: "How does async/await work?"
+   ├─► Audio encoded as WAV in the browser
+   ├─► Sent to /api/stt
+   ├─► Transcript received
    └─► State: processing → thinking
 
 7. LLM processes the query
@@ -130,7 +136,7 @@ app/lib/voice/
 
 8. Text-to-speech generation
    ├─► Response sent to /api/piper-tts
-   ├─► Piper generates audio (WAV format)
+   ├─► Piper worker generates audio (WAV format)
    ├─► Audio blob received
    └─► State: thinking → speaking
 
@@ -147,7 +153,7 @@ app/lib/voice/
     └─► State: speaking → auto-resuming → listening
 
 11. Seamless loop continues until user stops
-    └─► User clicks microphone OFF or says "stop"
+    └─► User clicks microphone OFF
 ```
 
 ---
@@ -211,39 +217,38 @@ useEffect(() => {
 - `setThinking()` - Notify LLM is processing
 - `autoResumeListening()` - Resume after speaking
 
+While a reply plays, speech held for about 220 ms interrupts it and starts listening again.
+
 ---
 
 ### 2. useVoiceInput (Speech-to-Text)
 
-**Purpose**: Capture and transcribe user speech using Whisper
+**Purpose**: Capture user speech and send it for transcription
 
 **Features**:
 - Real-time audio level monitoring
-- Smart two-stage silence detection
-- WebM to WAV conversion
-- Whisper API integration
+- Adaptive speech and silence detection
+- PCM recording encoded as WAV
+- `/api/stt` integration
 
-**Smart Silence Detection**:
+**Speech Detection**:
 
-The system uses a two-stage approach to prevent premature cutoff:
+Thresholds are derived from the estimated noise floor and the microphone sensitivity (`deriveThresholds` in `useVoiceInput.ts`). Levels are RMS values.
 
 ```typescript
-// Stage 1: Wait for speech to start (1.5% threshold)
-SPEECH_START_THRESHOLD = 0.015  // Requires clear speech to begin
+silenceThreshold = clamp((noiseFloor * 1.8 + 0.002) / sensitivity, 0.002, 0.03)
+speechThreshold  = clamp(silenceThreshold * 2.4, silenceThreshold + 0.003, 0.08)
 
-// Stage 2: Monitor for end of speech (0.5% threshold)
-SILENCE_SENSITIVITY = 0.005     // Lower = more tolerant of pauses
-
-// Timing
-silenceThresholdMs = 3000       // 3 seconds of silence to stop
+// sensitivity: 0.5 - 2.0, default 1
+// noiseFloor: starts at 0.004 and adapts during recording
+silenceThresholdMs = 3000       // Silence needed to stop
 ```
 
-**How it prevents premature cutoff**:
-1. Waits for audio level > 1.5% before considering speech started
-2. Only starts counting silence AFTER initial speech detected
-3. Any sound > 0.5% resets the silence counter
-4. Natural pauses (like "um", "uh") don't trigger stoppage
-5. Only stops after 3 continuous seconds of silence
+1. Recording waits for speech before counting silence
+2. Speech starts after about four chunks above the speech threshold
+3. Any chunk above the silence threshold resets the silence timer
+4. Recording stops after 3 seconds of silence, or at the maximum length
+5. If no speech was detected by the maximum length, nothing is transcribed
 
 **Configuration Options**:
 ```typescript
@@ -251,7 +256,8 @@ useVoiceInput({
   onTranscript: (text) => {},
   onStateChange: (state) => {},
   onError: (error) => {},
-  silenceThresholdMs: 3000  // Adjust silence duration
+  silenceThresholdMs: 3000,       // Adjust silence duration
+  microphoneSensitivity: 1        // 0.5 - 2.0
 })
 ```
 
@@ -288,8 +294,8 @@ audio: {
    └─► Call /api/piper-tts
 
 2. Piper TTS generates audio
-   ├─► Server calls Piper binary
-   ├─► Returns WAV audio blob
+   ├─► Server sends the text to the Piper worker
+   ├─► Returns WAV audio
    └─► Client receives blob
 
 3. Audio playback preparation
@@ -325,13 +331,10 @@ const voiceOutput = useVoiceOutput({
 });
 
 // Speak response
-await voiceOutput.speak("Here's how async/await works...");
+await voiceOutput.speak("Here are the rehab phases...");
 ```
 
-**Available Piper Voices**:
-- `en_US-libritts-high` - High quality, slower (default)
-- `en_US-amy-medium` - Medium quality, faster
-- `en_US-ryan-high` - Male voice, high quality
+**Piper Voices**: any `.onnx` file in the voice folder. The default is `en_US-libritts-high`. `GET /api/piper-tts` lists the installed voices.
 
 ---
 
@@ -362,27 +365,26 @@ unsubscribe();
 
 ---
 
-### 5. audioRecorder (WebM to WAV Conversion)
+### 5. audioRecorder (Recording and WAV Encoding)
 
-**Purpose**: Convert browser WebM audio to WAV for Whisper
+**Purpose**: Record raw audio and encode it as WAV
 
-**Why needed**: Whisper expects WAV format, but browsers record in WebM
+- `AudioContextRecorder` - Captures PCM chunks through an AudioWorklet and returns a WAV blob
+- `AudioProcessor` - Level, resampling and trimming helpers
+- `WAVEncoder` - 16-bit PCM WAV encoding
+- `webmToWav` - WebM conversion helper, not used by the hooks
 
 ```typescript
-import { webmToWav } from './audioRecorder';
+import { AudioContextRecorder } from './audioRecorder';
 
-const webmBlob = new Blob(audioChunks, { type: 'audio/webm' });
-const wavBlob = await webmToWav(webmBlob);
-
-// Send wavBlob to Whisper API
+const recorder = new AudioContextRecorder();
+await recorder.init(stream);
+recorder.start();
+// ... later
+const wavBlob = recorder.stop();
 ```
 
-**Conversion Process**:
-1. Load WebM blob into AudioContext
-2. Decode audio data
-3. Resample to 16kHz mono (Whisper requirement)
-4. Encode as WAV with proper headers
-5. Return WAV blob
+The Whisper worker resamples the audio to 16 kHz.
 
 ---
 
@@ -420,14 +422,14 @@ analyzer.dispose();
 npm install
 ```
 
-Ensure Whisper and Piper are configured (see environment setup below).
+Install Whisper and Piper (see environment setup below).
 
 ### Step 2: Add Voice Toggle to UI
 
 ```typescript
 'use client';
 
-import { useVoiceFlow } from '@/lib/voice/useVoiceFlow';
+import { useVoiceFlow } from '@/app/lib/voice/useVoiceFlow';
 
 export default function ChatWithVoice() {
   const [messages, setMessages] = useState([]);
@@ -470,163 +472,60 @@ export default function ChatWithVoice() {
 }
 ```
 
-### Step 3: Create STT API Endpoint
+### Step 3: Speech-to-Text Service
 
-```typescript
-// app/api/stt/route.ts
-import { NextRequest, NextResponse } from 'next/server';
-import { spawn } from 'child_process';
-import { writeFile, unlink } from 'fs/promises';
-import path from 'path';
+[`app/api/stt/route.ts`](../../api/stt/route.ts) accepts WAV audio, as the request body or as the `audio` form field, up to 15 MiB. [`server/sttService.ts`](server/sttService.ts) transcribes it:
 
-export async function POST(request: NextRequest) {
-  try {
-    const formData = await request.formData();
-    const audioFile = formData.get('audio') as File;
+1. With `STT_BACKEND_PREFERENCE=auto` (default), it tries the whisper.cpp server at `WHISPER_SERVER_URL`. If that fails, it uses the Python worker and skips the server for `STT_SERVER_COOLDOWN_MS`.
+2. `worker` uses only the Python worker. `whispercpp` requires the server.
 
-    if (!audioFile) {
-      return NextResponse.json(
-        { error: 'No audio file provided' },
-        { status: 400 }
-      );
-    }
+The server is started automatically only when `WHISPER_SERVER_AUTO_START=true` or `WHISPER_SERVER_COMMAND` is set.
 
-    // Save temporary file
-    const tempPath = path.join('/tmp', `audio-${Date.now()}.wav`);
-    const buffer = Buffer.from(await audioFile.arrayBuffer());
-    await writeFile(tempPath, buffer);
+### Step 4: Text-to-Speech Service
 
-    // Call Whisper
-    const whisper = spawn('whisper', [
-      tempPath,
-      '--model', 'base.en',
-      '--output_format', 'txt',
-      '--output_dir', '/tmp'
-    ]);
-
-    let transcript = '';
-    whisper.stdout.on('data', (data) => {
-      transcript += data.toString();
-    });
-
-    await new Promise((resolve, reject) => {
-      whisper.on('close', resolve);
-      whisper.on('error', reject);
-    });
-
-    // Cleanup
-    await unlink(tempPath);
-
-    return NextResponse.json({
-      success: true,
-      text: transcript.trim()
-    });
-
-  } catch (error) {
-    console.error('STT error:', error);
-    return NextResponse.json(
-      { error: 'Transcription failed' },
-      { status: 500 }
-    );
-  }
-}
-```
-
-### Step 4: Create TTS API Endpoint
-
-```typescript
-// app/api/piper-tts/route.ts
-import { NextRequest, NextResponse } from 'next/server';
-import { spawn } from 'child_process';
-import { writeFile } from 'fs/promises';
-import path from 'path';
-
-export async function POST(request: NextRequest) {
-  try {
-    const { text, voice = 'en_US-libritts-high' } = await request.json();
-
-    if (!text) {
-      return NextResponse.json(
-        { error: 'No text provided' },
-        { status: 400 }
-      );
-    }
-
-    const outputPath = path.join('/tmp', `tts-${Date.now()}.wav`);
-
-    // Call Piper TTS
-    const piper = spawn('piper', [
-      '--model', voice,
-      '--output_file', outputPath
-    ]);
-
-    piper.stdin.write(text);
-    piper.stdin.end();
-
-    await new Promise((resolve, reject) => {
-      piper.on('close', resolve);
-      piper.on('error', reject);
-    });
-
-    // Read and return audio file
-    const audioBuffer = await readFile(outputPath);
-    await unlink(outputPath);
-
-    return new NextResponse(audioBuffer, {
-      headers: {
-        'Content-Type': 'audio/wav'
-      }
-    });
-
-  } catch (error) {
-    console.error('TTS error:', error);
-    return NextResponse.json(
-      { error: 'Speech generation failed' },
-      { status: 500 }
-    );
-  }
-}
-```
+[`app/api/piper-tts/route.ts`](../../api/piper-tts/route.ts) takes `{ text, voice }` and returns WAV audio. [`server/piperService.ts`](server/piperService.ts) keeps one Python worker with the voice loaded, and restarts it when the voice changes. Text is limited to 5000 characters.
 
 ---
 
 ## Environment Setup
 
+Install the Python packages for the interpreter the app uses (`python3` by default). The repository has no `requirements.txt` for voice.
+
 ### Install Whisper (STT)
 
 ```bash
-# Install Whisper
 pip install openai-whisper
-
-# Pull model (one-time)
-whisper --model base.en --help
-
-# Verify installation
-which whisper
 ```
+
+The worker loads the `WHISPER_MODEL` model (default `small`) when it starts. Whisper downloads it on first use.
+
+Optional: run a whisper.cpp server on `http://127.0.0.1:8178` to use it in place of the worker.
 
 ### Install Piper (TTS)
 
 ```bash
-# Download Piper binary
-wget https://github.com/rhasspy/piper/releases/download/v1.0.0/piper_linux_x86_64.tar.gz
-tar -xzf piper_linux_x86_64.tar.gz
+pip install piper-tts
 
-# Download voice model
-wget https://github.com/rhasspy/piper/releases/download/v1.0.0/en_US-libritts-high.tar.gz
-tar -xzf en_US-libritts-high.tar.gz
-
-# Test
-echo "Hello world" | ./piper --model en_US-libritts-high --output_file test.wav
+# Download the default voice into the default folder
+python3 -m piper.download_voices en_US-libritts-high --data-dir ~/.piper/models
 ```
 
 ### Environment Variables
 
+All are optional. Defaults:
+
 ```env
 # .env.local
-WHISPER_MODEL=base.en
-PIPER_MODELS_PATH=/path/to/piper/models
+STT_BACKEND_PREFERENCE=auto
+WHISPER_MODEL=small
+WHISPER_DEVICE=cpu
+WHISPER_PYTHON_CMD=python3
+PIPER_PYTHON_CMD=python3
+PIPER_MODELS_DIR=/absolute/path/to/voices   # Default: ~/.piper/models
+NEXT_PUBLIC_VOICE_MAX_RECORDING_MS=45000
 ```
+
+All voice variables are listed in [`guides/CONFIGURATION.md`](../../../guides/CONFIGURATION.md#voice).
 
 ---
 
@@ -634,26 +533,18 @@ PIPER_MODELS_PATH=/path/to/piper/models
 
 ### Silence Detection Thresholds
 
-Located in [useVoiceInput.ts:143-146](useVoiceInput.ts#L143-L146):
+There are no fixed thresholds to edit. Use the **Mic Sensitivity** slider in the toolbar (0.5x - 2.0x):
 
-```typescript
-const SILENCE_SENSITIVITY = 0.005;      // 0.5% - Silence threshold
-const SPEECH_START_THRESHOLD = 0.015;   // 1.5% - Speech start threshold
-const silenceThresholdMs = 3000;        // 3 seconds - Duration before stop
-```
+| Situation | Setting |
+|-----------|---------|
+| Noisy room picks up background sound | Lower the sensitivity |
+| Quiet speech or microphone is missed | Raise the sensitivity |
 
-**Adjust for your environment**:
-
-| Environment | SPEECH_START | SILENCE_SENSITIVITY | silenceThresholdMs |
-|-------------|--------------|---------------------|-------------------|
-| Noisy office | 0.020-0.025 | 0.008-0.010 | 3000-4000 |
-| Quiet room (default) | 0.015 | 0.005 | 3000 |
-| Very quiet microphone | 0.010 | 0.003 | 3000 |
-| Fast responses | 0.015 | 0.005 | 2000-2500 |
+The silence duration (`silenceThresholdMs`, 3000 ms) is set in [`useVoiceFlow.ts`](useVoiceFlow.ts).
 
 ### Audio Quality Settings
 
-Located in [useVoiceInput.ts:79-86](useVoiceInput.ts#L79-L86):
+Located in [`useVoiceInput.ts`](useVoiceInput.ts):
 
 ```typescript
 audio: {
@@ -665,15 +556,9 @@ audio: {
 }
 ```
 
-### TTS Voice Selection
+### TTS Voice and Speed
 
-Available in `useVoiceOutput`:
-
-```typescript
-voice: 'en_US-libritts-high'  // High quality, slower (~2-3s latency)
-voice: 'en_US-amy-medium'     // Medium quality, faster (~1-2s latency)
-voice: 'en_US-ryan-high'      // Male voice, high quality
-```
+The chat uses the hook's default voice, `en_US-libritts-high`. Pass `voice` to `useVoiceOutput` to use another installed voice. `PIPER_LENGTH_SCALE` (default `0.85`) sets speed, and `PIPER_VOLUME` sets volume.
 
 ---
 
@@ -685,7 +570,7 @@ voice: 'en_US-ryan-high'      // Male voice, high quality
 |-------|------|-------|
 | User speaks | Variable | User-dependent |
 | Silence detection | 3000ms | Configurable (silenceThresholdMs) |
-| WebM to WAV conversion | 100-200ms | Client-side processing |
+| WAV encoding | 100-200ms | Client-side processing |
 | Whisper transcription | 500-2000ms | Depends on speech length |
 | LLM thinking | Variable | Model-dependent (2-10s typical) |
 | Piper TTS generation | 1000-3000ms | Voice model dependent |
@@ -695,15 +580,14 @@ voice: 'en_US-ryan-high'      // Male voice, high quality
 ### Optimization Tips
 
 **Reduce latency**:
-1. **Lower silence threshold** to 2-2.5 seconds (faster detection)
-2. **Use faster TTS voice** (amy-medium vs libritts-high)
-3. **Smaller LLM context** (8192 tokens vs 16384)
-4. **Faster Whisper model** (tiny.en vs base.en)
+1. **Shorten the silence duration** (`silenceThresholdMs`) to 2-2.5 seconds
+2. **Use a faster Piper voice** (a medium or low quality voice)
+3. **Use a smaller Whisper model** (`WHISPER_MODEL=base.en` or `tiny.en`)
 
 **Improve accuracy**:
-1. **Increase silence threshold** to 4-5 seconds (capture full thoughts)
-2. **Use better Whisper model** (small.en or medium.en)
-3. **Adjust SPEECH_START_THRESHOLD** for microphone sensitivity
+1. **Lengthen the silence duration** to 4-5 seconds (capture full thoughts)
+2. **Use a larger Whisper model** (`WHISPER_MODEL=medium.en`)
+3. **Adjust Mic Sensitivity** for your microphone
 
 ---
 
@@ -720,47 +604,38 @@ voice: 'en_US-ryan-high'      // Male voice, high quality
 
 ### "Speech cuts off mid-sentence"
 
-**Cause**: Silence detection too aggressive
+**Cause**: Quiet speech falls below the silence threshold, or pauses are longer than 3 seconds
 
-**Fix**: Increase thresholds in [useVoiceInput.ts:143-146](useVoiceInput.ts#L143-L146)
-```typescript
-const SILENCE_SENSITIVITY = 0.008;      // Was 0.005
-const SPEECH_START_THRESHOLD = 0.020;   // Was 0.015
-const silenceThresholdMs = 4000;        // Was 3000
-```
+**Fix**: Raise Mic Sensitivity, or lengthen `silenceThresholdMs` in `useVoiceFlow.ts`
 
 ### "Recording doesn't start when I speak"
 
-**Cause**: Speech start threshold too high
+**Cause**: Speech does not reach the speech threshold
 
-**Fix**: Lower SPEECH_START_THRESHOLD
-```typescript
-const SPEECH_START_THRESHOLD = 0.010;   // Was 0.015
-```
-
-Or increase microphone volume in system settings.
+**Fix**: Raise Mic Sensitivity, or increase microphone volume in system settings
 
 ### "Whisper transcription fails"
 
 **Check**:
-1. Whisper is installed: `which whisper`
-2. Model is downloaded: `whisper --model base.en --help`
-3. API endpoint is working: `curl -X POST localhost:3000/api/stt`
+1. Whisper imports: `python3 -c "import whisper"`
+2. The server log, with `DEBUG_VOICE_SERVER=true`
+3. `/api/health` reports the voice services
 
 **Common errors**:
-- "Model not found" - Run `whisper --model base.en --help` to download
-- "CUDA out of memory" - Use CPU: `whisper --device cpu`
+- "Failed to load Whisper model" - Check `WHISPER_MODEL`
+- "Worker startup timed out" - A first model download can exceed `WHISPER_WORKER_STARTUP_TIMEOUT_MS`
+- "whisper.cpp server required but unavailable" - Start the server, or use `STT_BACKEND_PREFERENCE=auto`
 
 ### "Piper TTS fails or sounds distorted"
 
 **Check**:
-1. Piper binary is installed: `which piper`
-2. Voice model exists: `ls /path/to/models/en_US-libritts-high`
-3. Test manually: `echo "test" | piper --model en_US-libritts-high --output_file test.wav`
+1. Piper imports: `python3 -c "import piper"`
+2. The voice exists: `ls ~/.piper/models` (or `PIPER_MODELS_DIR`)
+3. List what the app sees: `curl http://127.0.0.1:3000/api/piper-tts`
 
 **Common errors**:
-- "Voice model not found" - Download from Piper releases
-- "Broken audio" - Check sample rate (should be 22050 or 48000)
+- "Voice model not found" - Download the voice (see Environment Setup)
+- "Text too long" - The limit is `PIPER_TEXT_LIMIT`
 
 ### "Auto-resume doesn't work"
 
@@ -770,15 +645,15 @@ Or increase microphone volume in system settings.
 
 **Debug**: Check console logs for:
 ```
-[VoiceFlow] Auto-resuming in 500ms...
-[VoiceInput] Speech start detected
+[VoiceFlow] State: auto-resuming
+[VoiceInput] Speech detected (threshold=..., level=...)
 ```
 
 ### "AudioContext suspended" error
 
 **Cause**: Browser autoplay restriction
 
-**Fix**: Already handled automatically in code ([useVoiceOutput.ts:206-210](useVoiceOutput.ts#L206-L210))
+**Fix**: Already handled automatically in code ([useVoiceOutput.ts](useVoiceOutput.ts))
 
 If still occurring, user must interact with page first (click button).
 
@@ -792,12 +667,16 @@ If still occurring, user must interact with page first (click button).
 const voiceFlow = useVoiceFlow({
   onTranscript: (text: string) => void,
   onError?: (error: string) => void,
-  onStateChange?: (state: ConversationState) => void
+  onStateChange?: (state: ConversationState) => void,
+  microphoneSensitivity?: number
 });
 
 // State
 voiceFlow.state                    // Current conversation state
 voiceFlow.userTranscript           // Last user transcript
+voiceFlow.transcriptionConfidence  // 0-1, or null
+voiceFlow.audioLevel               // Microphone level
+voiceFlow.speakingProgress         // 0-1 playback progress
 voiceFlow.aiResponse               // Last AI response
 voiceFlow.error                    // Error message (if any)
 voiceFlow.audioFrequency           // { beat, amplitude }
@@ -822,13 +701,16 @@ const voiceInput = useVoiceInput({
   onTranscript?: (text: string) => void,
   onStateChange?: (state: VoiceState) => void,
   onError?: (error: string) => void,
-  silenceThresholdMs?: number
+  silenceThresholdMs?: number,
+  microphoneSensitivity?: number
 });
 
 // State
 voiceInput.state                   // 'idle' | 'listening' | 'processing' | 'error'
 voiceInput.isEnabled               // Is microphone active
+voiceInput.isRecording             // Is currently recording
 voiceInput.transcript              // Current transcript
+voiceInput.transcriptionConfidence // 0-1, or null
 voiceInput.audioLevel              // 0-1 audio level
 voiceInput.error                   // Error message
 
@@ -837,6 +719,8 @@ voiceInput.startListening()        // Start recording
 voiceInput.stopListening()         // Stop recording
 voiceInput.resumeListening()       // Resume after pause
 voiceInput.clearTranscript()       // Clear transcript
+voiceInput.startInterruptDetection(onInterrupt)  // Listen for barge-in
+voiceInput.stopInterruptDetection()
 ```
 
 ### useVoiceOutput
@@ -879,22 +763,21 @@ voiceOutput.getAudioLevel()        // Get current audio level (0-1)
 
 ### Console Debug Logs
 
-Enable detailed logging by checking console output:
+Set `NEXT_PUBLIC_DEBUG_VOICE=true` and check the browser console:
 
 ```
-[VoiceInput] Starting audio monitoring
-[VoiceInput] Speech start detected (level: 0.0245)
-[VoiceInput] Sound detected (level: 0.0187) - resetting silence counter
-[VoiceInput] Silence detected (60 frames) - stopping recording
-[VoiceInput] Converting WebM (45231 bytes) to WAV...
-[VoiceInput] Transcribed: "How does async work?"
-[VoiceFlow] State: processing → thinking
-[VoiceOutput] Starting TTS for text (234 chars)
+[VoiceFlow] State: listening
+[VoiceInput] Speech detected (threshold=0.0221, level=0.0245)
+[VoiceFlow] Transcript received: "..."
+[VoiceFlow] State: processing
+[VoiceFlow] State: thinking
+[VoiceFlow] State: speaking
+[VoiceOutput] Starting TTS for text (234 chars): "..."
 [VoiceOutput] Audio playback started successfully
-[VoiceFlow] State: thinking → speaking
-[VoiceFlow] Auto-resuming in 500ms...
-[VoiceFlow] State: speaking → auto-resuming → listening
+[VoiceFlow] State: auto-resuming
 ```
+
+For server logs, set `DEBUG_VOICE_SERVER=true`.
 
 ### Common Test Scenarios
 
@@ -908,8 +791,8 @@ Enable detailed logging by checking console output:
 
 ## Related Documentation
 
-- [SPEECH_DETECTION_FIX.md](../../../incidents/SPEECH_DETECTION_FIX.md) - Details on silence detection improvements
-- [VOICE_OPTIMIZATION.md](../../../incidents/VOICE_OPTIMIZATION.md) - Performance optimization guide (if exists)
+- [SPEECH_DETECTION_FIX.md](../../../incidents/SPEECH_DETECTION_FIX.md) - An earlier silence detection fix
+- [VOICE_OPTIMIZATION.md](../../../incidents/VOICE_OPTIMIZATION.md) - Earlier performance notes
 - [Memory System README](../memory/README.md) - Memory integration with voice
 
 ---
@@ -923,13 +806,13 @@ Enable detailed logging by checking console output:
 - [ ] **Streaming TTS**: Start playing audio before full generation completes
 - [ ] **Voice cloning**: Clone user's voice for more natural conversations
 - [ ] **Multi-language support**: Auto-detect language and use appropriate models
-- [ ] **Background noise profiling**: Learn user's environment and adapt thresholds
-- [ ] **Conversation interruption**: Allow user to interrupt AI mid-response
+- [x] **Background noise adaptation**: Thresholds follow the noise floor within a recording
+- [x] **Conversation interruption**: Barge-in interrupts the reply
 - [ ] **Voice commands**: Special commands like "stop", "repeat", "slower"
 
 ### Experimental Ideas
 
-- Wake word detection ("Hey Hacker Reign")
+- Wake word detection ("Hey OrthoAI")
 - Emotion detection from voice tone
 - Speaker diarization (multi-user conversations)
 - Real-time translation between languages
@@ -939,9 +822,3 @@ Enable detailed logging by checking console output:
 ## License
 
 ©2026 | Vivid Visions | HackerReign™
-
----
-
-**Last Updated**: January 2026
-**Version**: 1.0.0
-**Status**: Production Ready ✅

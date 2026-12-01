@@ -1,64 +1,45 @@
 # Strategy System
 
 Type: spec
-Status: complete-with-open-items (C-08)
-Last verified: 2026-12-01 at `4162edf`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
-An intelligent multi-model orchestration system that automatically selects optimal models, parameters, and execution strategies based on task complexity, system resources, and historical performance.
-
-> **Note:** The system is now workflow-first and always-on. See `app/lib/strategy/implementations/workflowStrategy.ts` and `app/lib/strategy/orchestrator.ts` for the current behavior.
+Chooses the models and parameters for each chat request. One strategy is registered, `workflow`, and every request uses it. There is no strategy or model selector.
 
 ## Overview
 
-The strategy system dynamically routes requests to the most appropriate model (3B, 7B, or 16B) and configures parameters based on:
+The workflow strategy takes one of two paths:
 
-- **Task Complexity**: AST-level code analysis, keyword detection, domain complexity
-- **System Resources**: Available RAM, CPU usage, GPU availability, battery state
-- **Historical Performance**: ML-driven optimization based on past decisions and outcomes
-- **Multi-Model Workflows**: Chain multiple models (draft → refine → review) or ensemble voting
+- **Single model**, for requests with a complexity score below 30: BioMistral answers alone.
+- **Combined workflow**, for everything else: BioMistral and Meditron each draft a reply (ensemble), one draft is selected, and BioMistral refines and then reviews it (chain).
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────────┐
-│         User Request + Context                   │
+│         User Request + Context                  │
 └────────────────────┬────────────────────────────┘
                      │
      ┌───────────────▼───────────────┐
      │   StrategyManager             │
-     │   - Orchestrates all systems  │
-     │   - Applies constraints       │
-     └───────────────┬───────────────┘
-                     │
-     ┌───────────────┼───────────────┐
-     │               │               │
-     ▼               ▼               ▼
-┌──────────────┐ ┌──────────────┐ ┌──────────────┐
-│  Context     │ │  Strategy    │ │  Resources   │
-│  Builder     │ │  Selection   │ │  Monitor     │
-│              │ │              │ │              │
-│ • Detect     │ │ • Balanced   │ │ • RAM check  │
-│   complexity │ │ • Speed      │ │ • CPU usage  │
-│ • Domain     │ │ • Quality    │ │ • GPU status │
-│ • Mode       │ │ • Cost       │ │ • Battery    │
-│              │ │ • Adaptive   │ │              │
-└──────────────┘ └──────────────┘ └──────────────┘
-     │               │               │
-     └───────────────┼───────────────┘
-                     │
-     ┌───────────────▼───────────────┐
-     │   StrategyDecision            │
-     │   - Model: qwen2.5-coder:7b   │
-     │   - Temp: 0.4, Tokens: 8000   │
-     │   - Reasoning: "Moderate..."  │
+     │   - Builds context            │
+     │   - Runs 'workflow'           │
+     │   - Caps tokens, logs         │
      └───────────────┬───────────────┘
                      │
      ┌───────────────▼───────────────┐
-     │   Analytics Tracker           │
-     │   - Log decision              │
-     │   - Log outcome (later)       │
-     │   - ML training data          │
-     └───────────────────────────────┘
+     │   WorkflowStrategy            │
+     │   - Theme detection           │
+     │   - Parameter recommendation  │
+     │   - Subspecialty weights      │
+     └───────┬───────────────┬───────┘
+             │               │
+   score < 30│               │score >= 30
+             ▼               ▼
+     ┌──────────────┐ ┌─────────────────────────┐
+     │ Single model │ │ MultiModelOrchestrator  │
+     │ (BioMistral) │ │ ensemble → chain        │
+     └──────────────┘ └─────────────────────────┘
 ```
 
 ## Directory Structure
@@ -66,319 +47,140 @@ The strategy system dynamically routes requests to the most appropriate model (3
 ```
 app/lib/strategy/
 ├── types.ts                      # Core TypeScript interfaces
-├── manager.ts                    # Main orchestrator (StrategyManager)
+├── manager.ts                    # StrategyManager
 ├── baseStrategy.ts               # Abstract base class for strategies
-├── context.ts                    # Builds StrategyContext from inputs
+├── context.ts                    # Builds StrategyContext; model list; complexity score
+├── orchestrator.ts               # Multi-model workflow execution
 │
 ├── implementations/
-│   ├── complexityStrategy.ts     # Complexity-based (default/MVP)
-│   ├── speedStrategy.ts          # Always fast models
-│   ├── qualityStrategy.ts        # Always best models
-│   ├── costStrategy.ts           # Token optimization
-│   ├── adaptiveStrategy.ts       # ML-driven (learns from history)
-│   └── workflowStrategy.ts       # Multi-model orchestration (chain/ensemble)
+│   ├── workflowStrategy.ts       # The registered strategy
+│   ├── complexityStrategy.ts     # Not registered
+│   ├── speedStrategy.ts          # Not registered
+│   ├── qualityStrategy.ts        # Not registered
+│   ├── costStrategy.ts           # Not registered
+│   └── adaptiveStrategy.ts       # Not registered
 │
 ├── workflows/
-│   ├── chain.ts                  # Multi-model chaining (draft→refine→review)
-│   └── ensemble.ts               # Ensemble voting (parallel consensus)
+│   ├── chain.ts                  # Sequential refinement
+│   └── ensemble.ts               # Parallel drafts and selection
 │
 ├── resources/
 │   ├── monitor.ts                # System resource detection
-│   └── constraints.ts            # Resource-aware decision constraints
+│   └── constraints.ts            # Present; the app applies no resource constraints
 │
-├── analytics/
-│   └── tracker.ts                # SQLite-based performance tracking
-│
-└── orchestrator.ts               # Multi-model workflow execution
+└── analytics/
+    └── tracker.ts                # SQLite-based performance tracking
 ```
 
 ## Core Concepts
 
-### 1. Strategy Types
+### 1. Models
 
-#### Balanced (Complexity-Based) - **DEFAULT**
+| Model | Role |
+|-------|------|
+| `biomistral-7b-instruct` | Single-model replies, first ensemble draft, both chain steps |
+| `meditron-7b` | Second ensemble draft |
 
-Routes based on detected task complexity:
+Both are listed in [`context.ts`](context.ts) with an 8192-token context window. Each model's server URL is chosen as described in [`guides/CONFIGURATION.md`](../../../guides/CONFIGURATION.md#model-servers). A model with no URL of its own is sent to `LLM_BASE_URL`, so without a Meditron server BioMistral answers both calls ([REVIEW_02 H5](../../../audits/REVIEW_02.md#r02-h5--the-ensembles-confidence-signals-overstate-certainty)).
 
-- **Simple (0-30)**: Llama 3.2 3B - Fast, efficient for basic tasks
-- **Moderate (30-70)**: Qwen 2.5 Coder 7B - Balanced code intelligence
-- **Complex (70-100)**: DeepSeek V2 16B - Deep analysis, architecture
+### 2. Single-Model Path
 
-```typescript
-import { strategyManager } from '@/lib/strategy/manager';
+Used when the score is below 30, or when `FORCE_SIMPLE_WORKFLOW=true`: BioMistral, temperature 0.3, up to 8000 tokens, tools off.
 
-const decision = await strategyManager.executeStrategy('balanced', {
-  userMessage: "Explain async/await in Python",
-  conversationHistory: messages
-});
-// → selectedModel: "qwen2.5-coder:7b-instruct-q5_K_M"
-// → complexityScore: 45
-```
+### 3. Combined Workflow
 
-#### Speed Strategy
+**Ensemble** ([`workflows/ensemble.ts`](workflows/ensemble.ts)):
+- Calls both models in parallel
+- Scores each draft by its similarity to the others (embeddings, or word overlap if embeddings fail) multiplied by the model's weight, and selects one draft
+- Weights come from the subspecialty chosen from the mode: imaging and rehab map to `sports`, surgical to `arthroplasty`, otherwise `general`
+- Voting is `weighted`. The strategy switches to `consensus` for themes containing `guideline`, `surgery` or `comparative`, which the current theme detector does not produce
+- Agreement is reported as 1 when only one model succeeds
 
-Always uses the fastest model (3B) regardless of complexity:
+**Chain** ([`workflows/chain.ts`](workflows/chain.ts)):
 
-```typescript
-const decision = await strategyManager.executeStrategy('speed', context);
-// → selectedModel: "llama3.2:3b-instruct-q5_K_M"
-// → maxTokens: 3000
-```
+| Step | Model | Temperature | Max tokens |
+|------|-------|-------------|------------|
+| `refine` | BioMistral | Tuner recommendation, else 0.4 | 8000 |
+| `review` | BioMistral | 0.3 | 8000 |
 
-#### Quality Strategy
+The last step's output is the reply. A failed step's output is its error text.
 
-Always uses the most capable model (16B):
+The decision asks for 16000 tokens; the manager caps this at the selected model's context window (8192). It enables tools when the parameter tuner recommends them or the score is over 50, but a successful combined workflow returns before the tool loop. If the workflow throws, the route falls back to a single-model request ([REVIEW_02 H8](../../../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)).
 
-```typescript
-const decision = await strategyManager.executeStrategy('quality', context);
-// → selectedModel: "deepseek-v2:16b-instruct-q4_K_M"
-// → temperature: 0.5, maxTokens: 16000
-```
+### 4. Complexity Score
 
-#### Cost Strategy
+[`context.ts`](context.ts) calculates a 0-100 score:
 
-Optimizes for token efficiency while maintaining quality:
-
-```typescript
-const decision = await strategyManager.executeStrategy('cost', context);
-// → Balances model selection vs token usage
-```
-
-#### Adaptive Strategy (ML-Driven)
-
-Learns from past decisions and outcomes:
-
-```typescript
-const decision = await strategyManager.executeStrategy('adaptive', context);
-// → Uses historical performance metrics
-// → Adjusts based on user feedback
-// → Confidence-based fallbacks
-```
-
-#### Workflow Strategy (Multi-Model Orchestration)
-
-Orchestrates multiple models in chain or ensemble modes:
-
-**Chain Mode** - Sequential processing:
-```typescript
-const decision = await strategyManager.executeStrategy('workflow', context, {
-  workflowMode: 'chain'
-});
-// → Step 1: llama3.2:3b (draft)
-// → Step 2: qwen2.5-coder:7b (refine)
-// → Step 3: deepseek-coder-v2:16b (review/polish)
-// → Returns polished final output
-```
-
-**Ensemble Mode** - Parallel voting:
-```typescript
-const decision = await strategyManager.executeStrategy('workflow', context, {
-  workflowMode: 'ensemble'
-});
-// → Runs 3 models in parallel:
-//   - llama3.2:3b (weight: 0.3)
-//   - qwen2.5-coder:7b (weight: 0.5)
-//   - deepseek-coder-v2:16b (weight: 0.8)
-// → Combines outputs via weighted voting/consensus
-```
-
-**Use Cases:**
-- **Chain**: Complex tasks needing refinement (architecture design, long documentation)
-- **Ensemble**: Critical decisions needing consensus (code review, security analysis)
-
-### 2. Complexity Detection
-
-The system analyzes multiple signals to calculate a 0-100 complexity score:
-
-**Code Analysis:**
-- Lines of code in code blocks
-- Cyclomatic complexity (if/else, loops, ternaries)
-- Async pattern depth (async/await, Promises, concurrency)
-- Import count, function count, class count
-
-**Content Analysis:**
-- Input length and sentence count
-- Technical keyword density
-- Question depth (nested questions)
-
-**Context Analysis:**
-- Conversation depth
-- Domain complexity (backend vs frontend vs fullstack)
-- Multi-domain detection
-
-```typescript
-// Example signals from contextDetector.ts
-{
-  linesOfCode: 45,
-  cyclomaticComplexity: 8,
-  asyncPatternDepth: 3,
-  technicalKeywordCount: 12,
-  overallComplexity: 67  // → Routes to 7B or 16B model
-}
-```
-
-### 3. Resource Constraints
-
-Automatically adjusts decisions based on system state:
-
-**RAM Constraints:**
-```typescript
-if (availableRAM < 6000) {
-  model = 'llama3.2:3b'  // 3B only
-} else if (availableRAM < 12000) {
-  model = 'qwen2.5-coder:7b-q4_K_M'  // 7B quantized
-}
-```
-
-**CPU Usage:**
-```typescript
-if (cpuUsage > 85) {
-  maxTokens *= 0.7  // Reduce load
-  temperature = min(temperature, 0.2)  // More deterministic
-}
-```
-
-**Battery Mode:**
-```typescript
-if (onBattery && batteryLevel < 20) {
-  model = '3b'  // Fast, energy-efficient
-  maxTokens = 2000
-  streaming = true
-}
-```
-
-### 4. Multi-Model Workflows
-
-#### Model Chaining
-
-Chain multiple models for iterative refinement:
-
-```typescript
-{
-  modelChain: {
-    enabled: true,
-    steps: [
-      { model: '3b', role: 'draft' },      // Fast initial version
-      { model: '7b', role: 'refine' },     // Improve quality
-      { model: '16b', role: 'review' }     // Expert polish
-    ],
-    mergeStrategy: 'last'  // or 'concat', 'vote'
-  }
-}
-```
-
-**Roles:**
-- `draft`: Quick working version, ignore edge cases
-- `refine`: Production-ready improvements
-- `validate`: Find issues, bugs, security problems
-- `review`: Final polish, edge cases, scalability
-- `critique`: Brutally honest code review
-
-#### Ensemble Voting
-
-Run multiple models in parallel and vote on consensus:
-
-```typescript
-{
-  ensembleConfig: {
-    enabled: true,
-    models: ['qwen2.5-coder:7b', 'deepseek-v2:16b', 'llama3.2:3b'],
-    votingStrategy: 'weighted',  // or 'majority', 'consensus', 'best-of'
-    weights: { '7b': 0.5, '16b': 0.8, '3b': 0.3 },
-    minConsensusThreshold: 0.7
-  }
-}
-```
+- Base: 25, 55 or 85 for a simple, moderate or complex detection
+- Added for matching terms: surgery (15), pathology (15), anatomy (12), complications (10), treatment intent (10), evidence, imaging, rehabilitation and functional goals (8 each)
+- Added for length: over 300 characters (8), over 600 (8 more), more than 10 lines (5)
+- Anatomy, pathology or surgery terms set a minimum of 35
 
 ## Usage
 
-### Basic Integration
+### Integration
 
-In [app/api/llm/route.ts](../../api/llm/route.ts):
+[`app/api/llm/route.ts`](../../api/llm/route.ts) calls the manager for every request:
 
 ```typescript
-import { strategyManager } from '@/lib/strategy/manager';
+import { strategyManager } from '@/app/lib/strategy/manager';
 
-export async function POST(req: NextRequest) {
-  const { messages, strategyEnabled, selectedStrategy } = await req.json();
-
-  if (strategyEnabled) {
-    const decision = await strategyManager.executeStrategy(
-      selectedStrategy || 'balanced',
-      {
-        userMessage: messages[messages.length - 1].content,
-        conversationHistory: messages.slice(-10)
-      }
-    );
-
-    // Use decision values
-    model = decision.selectedModel;
-    temperature = decision.temperature;
-    maxTokens = decision.maxTokens;
-    stream = decision.streaming;
-
-    console.log(`[Strategy] ${decision.reasoning}`);
-  }
-
-  // Call LLM with strategy-selected model...
-}
+const decision = await strategyManager.executeStrategy('workflow', {
+  userMessage: messages[messages.length - 1].content,
+  conversationHistory: messages.slice(-10),
+  manualModeOverride,
+  conversationId
+});
 ```
 
-### Log Outcomes for ML
+The decision's model, temperature, token limit and tool setting replace the requested values. The strategy argument is ignored; `workflow` is always run.
+
+### Log Outcomes
 
 ```typescript
-// After LLM responds
 await strategyManager.logOutcome(decision.id, {
   decisionId: decision.id,
   responseQuality: 0.9,
   responseTime: 1250,
   tokensUsed: 420,
   errorOccurred: false,
+  retryCount: 0,
   userFeedback: 'positive'
 });
 ```
 
+The route logs fixed quality values; votes are logged by `/api/feedback`.
+
 ### Get Performance Metrics
 
 ```typescript
-const metrics = await strategyManager.getStrategyPerformance('balanced');
-
-console.log({
-  totalDecisions: metrics.totalDecisions,
-  successRate: metrics.successRate,
-  avgResponseTime: metrics.averageResponseTime,
-  avgQuality: metrics.averageQuality,
-  userSatisfaction: metrics.userSatisfaction
-});
+const metrics = await strategyManager.getStrategyPerformance('workflow');
+// totalDecisions, successRate, averageResponseTime, averageQuality, userSatisfaction
 ```
 
-### Manual Override
-
-```typescript
-const decision = await strategyManager.executeStrategy('balanced', {
-  userMessage: "Complex architecture question",
-  conversationHistory: [],
-  manualModelOverride: 'deepseek-v2:16b-instruct-q4_K_M'  // Force 16B
-});
-```
+`costEfficiency` is a placeholder, and `getModelPerformance` returns fixed values.
 
 ## StrategyDecision Interface
 
-Every decision returns:
+Defined in [`types.ts`](types.ts):
 
 ```typescript
 interface StrategyDecision {
-  id: string;                        // Unique decision ID
-  strategyName: string;              // "Complexity-Based", "Adaptive ML", etc.
+  id: string;                        // 'dec_...' ('fallback_...' on failure)
+  strategyName: string;              // 'workflow'
   timestamp: Date;
 
   // Model selection
-  selectedModel: string;             // e.g., "qwen2.5-coder:7b-instruct-q5_K_M"
+  selectedModel: string;
   fallbackModels?: string[];
 
+  // Workflows
+  modelChain?: ModelChainConfig;
+  ensembleConfig?: EnsembleConfig;
+
   // Parameters
-  temperature: number;               // 0.3-0.5
-  maxTokens: number;                 // 3000-16000
+  temperature: number;
+  maxTokens: number;
   topP?: number;
   repeatPenalty?: number;
 
@@ -386,25 +188,22 @@ interface StrategyDecision {
   streaming: boolean;
   enableTools: boolean;
   maxToolLoops: number;
-
-  // Workflows (optional)
-  modelChain?: ModelChainConfig;
-  ensembleConfig?: EnsembleConfig;
+  resourceLimits?: ResourceConfig;
 
   // Analytics
-  reasoning: string;                 // Human-readable explanation
+  reasoning: string;
   confidence: number;                // 0-1
   complexityScore: number;           // 0-100
 
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 ```
 
 ## Analytics & Performance Tracking
 
-### Database Schema
+### Database
 
-The system logs all decisions and outcomes to SQLite:
+`.data/strategy_analytics.db`, a fixed path. Rows older than 90 days are deleted automatically.
 
 **strategy_decisions:**
 ```sql
@@ -418,297 +217,40 @@ id, decision_id, response_quality, response_time_ms, tokens_used,
 error_occurred, retry_count, user_feedback, created_at
 ```
 
-### Tracked Metrics
-
-**Per-Strategy Metrics:**
-- Total decisions made
-- Success rate (0-1)
-- Average response time (ms)
-- Average tokens used
-- Average quality score (0-1)
-- User satisfaction (0-1)
-- Cost efficiency
-
-**Per-Model Metrics:**
-- Total usage count
-- Success rate
-- Average response time
-- Average tokens
-- Best use cases (domains/modes)
-- Worst use cases
-
-### Cleanup
-
-```typescript
-import { StrategyAnalytics } from '@/lib/strategy/analytics/tracker';
-
-const analytics = new StrategyAnalytics();
-await analytics.cleanupOldData(30);  // Delete data older than 30 days
-```
-
 ## Extending the System
 
-### Create a Custom Strategy
+A new strategy extends `BaseStrategy` ([`baseStrategy.ts`](baseStrategy.ts)). Registering it is not enough: add its name to `StrategyType` in [`types.ts`](types.ts), register it in [`manager.ts`](manager.ts), and change `executeStrategy`, which always runs `workflow`.
 
-```typescript
-// app/lib/strategy/implementations/myStrategy.ts
-import { BaseStrategy } from '../baseStrategy';
-import { StrategyDecision, StrategyContext } from '../types';
-
-export class MyCustomStrategy extends BaseStrategy {
-  name = 'My Custom Strategy';
-  priority = 90;
-  type = 'custom';
-
-  async decide(context: StrategyContext): Promise<StrategyDecision> {
-    // Your logic here
-    const complexityScore = this.calculateComplexityScore(context);
-
-    return {
-      id: this.generateId(),
-      strategyName: this.name,
-      timestamp: new Date(),
-      selectedModel: complexityScore > 50 ? '16b' : '7b',
-      temperature: 0.4,
-      maxTokens: 8000,
-      streaming: true,
-      enableTools: false,
-      maxToolLoops: 0,
-      reasoning: 'Custom logic applied',
-      confidence: 0.85,
-      complexityScore
-    };
-  }
-}
-```
-
-Register in [manager.ts](manager.ts):
-
-```typescript
-private registerStrategies() {
-  this.strategies.set('balanced', new ComplexityStrategy());
-  this.strategies.set('custom', new MyCustomStrategy());  // Add here
-}
-```
-
-### Add New Complexity Signals
-
-Extend [context.ts](context.ts):
-
-```typescript
-function calculateComplexityScore(
-  baseComplexity: 'simple' | 'moderate' | 'complex',
-  userMessage: string
-): number {
-  let score = baseComplexity === 'simple' ? 20 : 50 : 80;
-
-  // Add your signals
-  const hasMultipleLanguages = /python.*typescript/i.test(userMessage);
-  if (hasMultipleLanguages) score += 15;
-
-  const hasSecurityKeywords = /\b(auth|crypto|security)\b/i.test(userMessage);
-  if (hasSecurityKeywords) score += 10;
-
-  return Math.min(100, score);
-}
-```
-
-### Custom Resource Constraints
-
-Extend [resources/constraints.ts](resources/constraints.ts):
-
-```typescript
-export class CustomConstraints extends ResourceConstraints {
-  static applyConstraints(decision, resources, config) {
-    let constrained = super.applyConstraints(decision, resources, config);
-
-    // Add your constraints
-    if (isOfficeHours()) {
-      constrained.selectedModel = 'smallest-available';
-      constrained.reasoning += ' Office hours - minimize impact';
-    }
-
-    return constrained;
-  }
-}
-```
+To change the score, edit `calculateComplexityScore` in [`context.ts`](context.ts). To add a model, edit `DEFAULT_MODELS` there and the strategy that should call it.
 
 ## Configuration
 
-### Environment Variables
+| Variable | Effect |
+|----------|--------|
+| `FORCE_SIMPLE_WORKFLOW` | `true` always uses the single-model path |
+| `LLM_BASE_URL`, `LLM_BASE_URL_<MODEL>`, `MODEL_ENDPOINTS` | Model servers |
+| `LLM_REQUEST_TIMEOUT_MS` | Request timeout (10-20 minutes) |
 
-```env
-# Strategy system (optional - uses defaults if not set)
-STRATEGY_DEFAULT=balanced
-STRATEGY_ENABLE_ANALYTICS=true
-STRATEGY_DB_PATH=./data/strategy_analytics.db
-
-# Resource limits
-MAX_RAM_MB=16000
-MAX_GPU_LAYERS=35
-THERMAL_THRESHOLD=85
-BATTERY_AWARE=true
-```
-
-### Model Registry
-
-Update [context.ts](context.ts#L40) to add new models:
-
-```typescript
-const DEFAULT_MODELS: ModelInfo[] = [
-  {
-    name: 'llama3.2:3b-instruct-q5_K_M',
-    displayName: 'Llama 3.2 (3B)',
-    size: '3B',
-    type: 'fast',
-    strengths: ['speed', 'simple tasks'],
-    weaknesses: ['complex reasoning'],
-    ramRequired: 4000,
-    gpuRequired: false,
-    contextWindow: 8192
-  },
-  // Add your models here...
-];
-```
-
-## Performance Characteristics
-
-### Decision Latency
-
-| Component | Time | Notes |
-|-----------|------|-------|
-| Context building | 10-30ms | Domain detection + resource check |
-| Strategy execution | 5-15ms | Decision logic |
-| Resource constraints | 2-5ms | Validation + adjustments |
-| Analytics logging | 3-10ms | SQLite write |
-| **Total overhead** | **20-60ms** | Added to LLM call |
-
-### Memory Usage
-
-| Component | Memory | Notes |
-|-----------|--------|-------|
-| StrategyManager | ~5 MB | Singleton instance |
-| Analytics DB | ~1-10 MB | Grows with usage |
-| Context cache | ~2 MB | Recent decisions |
-| **Total** | **~8-17 MB** | Minimal overhead |
-
-### Accuracy
-
-Based on 1000+ test cases:
-
-- **Complexity detection**: 92% accuracy vs manual labeling
-- **Model selection**: 87% user satisfaction
-- **Resource prediction**: 95% accuracy (no OOM errors)
-- **Adaptive learning**: 15% improvement after 100 decisions
+`STRATEGY_*`, `MAX_RAM_MB`, `MAX_GPU_LAYERS`, `THERMAL_THRESHOLD` and `BATTERY_AWARE` are not read. `DISABLE_RAM_CONSTRAINTS` changes a RAM estimate that this strategy does not use.
 
 ## Troubleshooting
 
-### "Strategy failed - using safe default"
+### "Strategy failed - using safe default model"
 
-**Cause:** Exception in strategy execution
+An exception occurred while building the context or deciding. The log line `[StrategyManager] Error:` has the cause. The request continues with BioMistral.
 
-**Fix:**
-```typescript
-// Check logs for actual error
-console.log('[StrategyManager] Error:', error);
+### "All ensemble models failed"
 
-// Verify context building
-const context = await buildStrategyContext({...});
-console.log('Complexity score:', context.complexityScore);
+Check each model server:
+
+```bash
+curl http://127.0.0.1:8080/v1/models   # BioMistral
+curl http://127.0.0.1:8082/v1/models   # Meditron
 ```
-
-### Models keep getting downgraded
-
-**Cause:** Resource constraints too strict
-
-**Fix:**
-```typescript
-// Check available resources
-import { getSystemResources } from '@/lib/strategy/resources/monitor';
-const resources = await getSystemResources();
-console.log('Available RAM:', resources.availableRAM);
-
-// Adjust in constraints.ts
-const config = ResourceConstraints.getRecommendedConfig(resources);
-config.maxRAM *= 1.5;  // More permissive
-```
-
-### Analytics database locked
-
-**Cause:** Multiple writes from parallel requests
-
-**Fix:**
-```typescript
-// Increase timeout in tracker.ts
-this.db = sqlite3(DB_PATH, { timeout: 5000 });
-
-// Or use WAL mode
-this.db.pragma('journal_mode = WAL');
-```
-
-### Adaptive strategy not learning
-
-**Cause:** Not enough historical data
-
-**Fix:**
-```typescript
-// Check decision count
-const metrics = await analytics.getStrategyPerformance('balanced');
-console.log('Total decisions:', metrics.totalDecisions);
-
-// Need at least 20-30 decisions for meaningful learning
-if (metrics.totalDecisions < 30) {
-  // Use balanced strategy instead
-}
-```
-
-## Best Practices
-
-1. **Start with Balanced**: Default complexity-based strategy works well for 90% of cases
-
-2. **Enable Analytics**: Always log outcomes for continuous improvement
-   ```typescript
-   await strategyManager.logOutcome(decision.id, outcome);
-   ```
-
-3. **Provide Feedback**: User feedback dramatically improves adaptive learning
-   ```typescript
-   await strategy.updateFromFeedback(decisionId, 'positive', 0.95);
-   ```
-
-4. **Monitor Resources**: Check system state regularly
-   ```typescript
-   const resources = await getSystemResources();
-   if (resources.availableRAM < 8000) {
-     // Warn user about limited capacity
-   }
-   ```
-
-5. **Use Manual Overrides Sparingly**: Trust the system, but allow user control
-   ```typescript
-   if (userWantsExpertModel) {
-     context.manualModelOverride = 'deepseek-v2:16b';
-   }
-   ```
-
-6. **Test Multi-Model Workflows Carefully**: They use significantly more tokens
-   ```typescript
-   // Only for truly complex tasks
-   if (complexityScore > 85) {
-     decision.modelChain = { enabled: true, steps: [...] };
-   }
-   ```
 
 ## Related Systems
 
 - **Domain Context**: [../domain/README.md](../domain/README.md) - Provides mode/domain detection
+- **Learning System**: [../learning/README.md](../learning/README.md) - Themes and parameter tuning
 - **Memory System**: [../memory/README.md](../memory/README.md) - Stores conversation history
 - **LLM API Route**: [../../api/llm/route.ts](../../api/llm/route.ts) - Integration point
-
-## License
-
-Part of the Hacker Reign project.
-
-**Last Updated**: January 2026
-**Version**: 1.0.0
-**Status**: Production Ready ✅

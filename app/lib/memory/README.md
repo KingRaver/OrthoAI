@@ -1,28 +1,23 @@
 # Memory System
 
 Type: spec
-Status: complete-with-open-items (C-05)
-Last verified: 2026-12-01 at `4162edf`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
-A production-ready, local-first memory system for LLM applications with persistent conversation history, hybrid semantic search, conversation summaries, user profiles, and strategy analytics.
+A local-first memory system with persistent conversation history, semantic and optional full-text retrieval, conversation summaries and a consent-gated user profile.
 
 ## Overview
 
-The Hacker Reign memory system combines powerful technologies to provide long-term memory for your local LLM:
+The OrthoAI memory system provides long-term memory for the local LLM:
 
-1. **SQLite Storage**: Persistent conversation history, user preferences, and analytics (7 migrations applied)
-2. **Hybrid RAG** (Phase 3 - ENABLED): Semantic + lexical search with intelligent reranking
-   - Dense search via ChromaDB vector embeddings
-   - FTS5 full-text search with BM25 scoring
-   - Code identifier matching
-   - Weighted reranking algorithm
-3. **Conversation Summaries** (Phase 2): Automatic summarization every 5 messages
-4. **User Profiles** (Phase 2): Structured 5-field profile with consent management
-5. **Strategy Analytics**: Track model selection decisions and outcomes for optimization
+1. **SQLite Storage**: Conversations, messages, chunks, summaries, profile, preferences and metrics (17 migrations)
+2. **RAG**: Vector search through ChromaDB, with an OpenAI-compatible embedding server
+3. **Hybrid Retrieval** (off by default): Adds FTS5/BM25 full-text search and code identifier matching, then reranks
+4. **Chunking** (off by default): Chunk-level retrieval for long messages
+5. **Conversation Summaries**: Every 5 assistant messages by default, only with profile consent
+6. **User Profile**: Five fields, only with consent
 
-All data stays local. No external services required.
-
-**Current Version**: 1.3.0 (Phase 3 - Hybrid Retrieval ENABLED)
+Memory data is stored on this machine, and text is sent to the model and embedding servers set by `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. Outside the memory system, Research mode sends the text of a chat message to PubMed. See [Security & Privacy](#security--privacy).
 
 ## Architecture
 
@@ -42,12 +37,12 @@ All data stays local. No external services required.
      ▼               ▼               ▼
 ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
 │   Storage    │ │     RAG      │ │  Analytics   │
-│  (SQLite)    │ │  (Chroma +   │ │ (Strategy    │
-│              │ │  Ollama)     │ │  Tracking)   │
+│  (SQLite)    │ │  (Chroma +   │ │ (Retrieval   │
+│              │ │  llama.cpp)  │ │  Metrics)    │
 │ • Messages   │ │              │ │              │
-│ • Chats      │ │ • Embeddings │ │ • Decisions  │
-│ • Metadata   │ │ • Similarity │ │ • Outcomes   │
-│ • Prefs      │ │ • Search     │ │ • Analytics  │
+│ • Chats      │ │ • Embeddings │ │ • Latency    │
+│ • Metadata   │ │ • Similarity │ │ • Sources    │
+│ • Prefs      │ │ • Search     │ │ • Queries    │
 └──────────────┘ └──────────────┘ └──────────────┘
      │               │               │
      └───────────────┼───────────────┘
@@ -58,7 +53,7 @@ All data stays local. No external services required.
      └───────────────┬───────────────┘
                      │
      ┌───────────────▼───────────────┐
-     │  Ollama LLM (Inference)       │
+     │  llama.cpp LLM (Inference)    │
      └───────────────┬───────────────┘
                      │
      ┌───────────────▼───────────────┐
@@ -72,272 +67,206 @@ All data stays local. No external services required.
 app/lib/memory/
 ├── index.ts                      # MemoryManager (main public API)
 ├── schemas.ts                    # TypeScript types & interfaces
+├── config.ts                     # Variables and defaults
+├── preferences.ts                # Saved retrieval preferences
+├── chunking.ts                   # Message chunking
+├── metrics.ts                    # Retrieval metrics
+├── ops.ts                        # Operation counters
+├── fetch.ts                      # Timeouts and retries
+├── debug.ts                      # Debug logging
 │
 ├── storage/
-│   ├── index.ts                  # Storage abstraction & singleton
+│   ├── index.ts                  # Storage singleton
 │   └── sqlite.ts                 # SQLite implementation
 │
 ├── rag/
 │   ├── index.ts                  # RAGManager (orchestrator)
-│   ├── embeddings.ts             # OllamaEmbeddings (text → vectors)
-│   └── retrieval.ts              # ChromaRetrieval (vector search)
+│   ├── embeddings.ts             # LocalEmbeddings (text → vectors)
+│   ├── retrieval.ts              # ChromaRetrieval (vector and full-text search)
+│   └── rerank.ts                 # Hybrid reranking
 │
-├── migrations/
-│   ├── init.sql                  # Migration 001: Base schema (conversations, messages, prefs)
-│   ├── 002_strategy_analytics.sql # Migration 002: Strategy tracking tables
-│   ├── 003_memory_summaries.sql  # Migration 003: Summaries & user profile (Phase 2)
-│   ├── 004_retrieval_metrics.sql # Migration 004: RAG metrics tracking (Phase 1)
-│   ├── 005_normalize_strategy_names.sql # Migration 005: Strategy name normalization
-│   ├── 006_fts_index.sql         # Migration 006: FTS5 full-text index (Phase 3)
-│   └── 007_fts_triggers.sql      # Migration 007: FTS backfill triggers (Phase 3)
+├── migrations/                   # init.sql first, then 002–017 in name order
 │
 └── README.md                     # This file
 ```
+
+`MemoryManager.initialize()` applies pending migrations. The folder also creates tables used by other modules (cases, knowledge, codes, imaging, clinical learning, benchmarks).
 
 ## Core Features
 
 ### 1. Conversation Management
 
-Store and retrieve complete conversation history:
+Store and retrieve conversation history:
 
 ```typescript
-import { getMemoryManager } from '@/lib/memory';
+import { getMemoryManager } from '@/app/lib/memory';
 
 const memory = getMemoryManager();
+await memory.initialize();
 
 // Create a new conversation
 const conversation = memory.createConversation(
-  'Python Async Patterns',
-  'qwen2.5-coder',
-  ['python', 'async', 'learning']
+  'ACL reconstruction consult',
+  'biomistral-7b-instruct'
 );
 
-// Save messages
+// Save messages (each one is queued for embedding)
 await memory.saveMessage(
   conversation.id,
   'user',
-  'How does async/await work?'
+  'Graft options for a revision ACL reconstruction?'
 );
 
 await memory.saveMessage(
   conversation.id,
   'assistant',
-  'async/await is syntactic sugar for Promises...',
-  { model_used: 'qwen2.5-coder', tokens_used: 150 }
+  'Options include ...',
+  { model_used: 'biomistral-7b-instruct', tokens_used: 150 }
 );
 
 // Retrieve messages
 const messages = memory.getConversationMessages(conversation.id);
-const recent = memory.getLastMessages(conversation.id, 10);
+const recent = memory.getConversationMessages(conversation.id, { limit: 10, order: 'desc' });
 ```
 
 ### 2. Semantic Search (RAG)
 
-Find similar conversations using vector embeddings:
+Retrieve related messages for a query:
 
 ```typescript
-// Find past discussions about a topic
-const results = await memory.retrieveSimilarMessages(
-  'coroutines and event loops',
-  topK = 5
-);
-
-results.forEach((result, i) => {
-  console.log(`${i+1}. Similarity: ${(result.similarity_score * 100).toFixed(0)}%`);
-  console.log(`   ${result.message.content.substring(0, 100)}...`);
-});
-
-// Augment prompt with retrieved context
 const augmented = await memory.augmentWithMemory(
-  "I'm confused about asyncio"
+  'rehab after meniscal repair',
+  5,               // topK
+  conversation.id  // optional
 );
 
-// Use the enhanced prompt in your LLM call
-const response = await ollama.chat({
-  messages: [
-    { role: 'system', content: augmented.enhanced_system_prompt },
-    ...currentMessages
-  ]
-});
+// Append the retrieved context to your own system prompt
+systemPrompt += memory.buildMemoryContextBlock(augmented);
 ```
+
+Retrieval searches the given conversation first. It **searches all conversations** when no conversation ID is given, when that conversation has no earlier messages, or, with hybrid retrieval off, when nothing in it matches. Dense results below a similarity of 0.3 are dropped.
+
+Replies from the combined workflow carry no conversation ID, so chat turns often start a new conversation and search all of them ([REVIEW_02 C2](../../../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation)).
 
 ### 3. Strategy Analytics
 
-Track model selection decisions and outcomes:
-
-```typescript
-// Save a strategy decision
-await memory.saveStrategyDecision({
-  conversation_id: 'conv_123',
-  strategy_name: 'complexity-aware',
-  selected_model: 'qwen2.5-coder:32b',
-  reasoning: 'High complexity detected',
-  confidence: 0.87,
-  complexity_score: 72
-});
-
-// Track the outcome
-await memory.saveStrategyOutcome({
-  decision_id: 'decision_456',
-  response_quality: 0.9,
-  user_feedback: 'positive',
-  response_time_ms: 1250,
-  tokens_used: 420
-});
-
-// Analyze strategy performance
-const analytics = await memory.getStrategyAnalytics();
-console.log('Best performing strategy:', analytics.best_strategy);
-console.log('Average response quality:', analytics.avg_quality);
-```
+Strategy decisions and outcomes are recorded by [`strategy/analytics/tracker.ts`](../strategy/analytics/tracker.ts) in `.data/strategy_analytics.db`, not by `MemoryManager`. The memory database has strategy tables and `SQLiteStorage` methods for them, which nothing calls.
 
 ### 4. User Preferences
 
-Store and retrieve user settings:
+Preferences are stored through `SQLiteStorage`, not `MemoryManager`:
 
 ```typescript
-// Set preferences
-memory.setPreference('preferred_model', 'qwen2.5-coder');
-memory.setPreference('theme', { color: 'dark', fontSize: 14 });
+import { getStorage } from '@/app/lib/memory';
 
-// Get preferences
-const model = memory.getPreference('preferred_model');
-const allPrefs = memory.getAllPreferences();
-
-// System preferences
-memory.setSystemPreferences({
-  preferred_model: 'qwen2.5-coder',
-  rag_top_k: 5,
-  max_context_tokens: 16000
-});
+const storage = getStorage();
+storage.setPreference('memory_rag_token_budget', 1200, 'number');
+const preference = storage.getPreference('memory_rag_token_budget');
+const all = storage.getAllPreferences();
 ```
 
-### 5. Conversation Summaries (Phase 2 - ENABLED)
+The saved retrieval preferences (`memory_rag_hybrid`, `memory_rag_chunking`, `memory_rag_token_budget`, `memory_rag_summary_frequency`) replace the matching variables when memory initializes. The values sent with a chat request replace them for the whole server. `GET` and `POST /api/memory/preferences` read and save them.
 
-Automatic conversation summarization for long-term memory compression:
+### 5. Conversation Summaries
+
+Summaries are generated in the background, from the last 10 messages, after every N assistant messages in a conversation. They require profile consent.
 
 ```typescript
-// Summaries are automatically generated every 5 messages (configurable via RAG_SUMMARY_FREQUENCY)
-// No manual code required - happens in background
-
-// Retrieve conversation with summaries
-const conversation = await memory.getConversation(conv_id);
-console.log(conversation.summary); // AI-generated summary
-
-// Summaries are included in RAG context automatically
-// Helps LLM understand conversation arc without loading all messages
+const summary = memory.getConversationSummary(conversation.id);
+console.log(summary?.summary);
 ```
+
+A summary is embedded and retrieved with its conversation.
 
 **Configuration:**
 ```env
-RAG_SUMMARY_FREQUENCY=5  # Generate summary every N assistant messages (0 = disabled)
+RAG_SUMMARY_FREQUENCY=5  # Every N assistant messages (0 = disabled)
 ```
 
-### 6. User Profile Management (Phase 2 - ENABLED)
+### 6. User Profile Management
 
-Structured user profile with consent-based memory:
+A single profile, stored as text, used only with consent:
 
 ```typescript
-// Create/update user profile via API
-const profile = await fetch('/api/profile', {
-  method: 'POST',
-  body: JSON.stringify({
-    name: 'John Doe',
-    role: 'Full-stack Developer',
-    experience_level: 'Senior (5+ years)',
-    preferred_languages: 'Python, TypeScript, React',
-    learning_goals: 'Master async patterns, Next.js optimization'
-  })
-});
-
 // Grant memory consent
 await fetch('/api/memory/consent', {
   method: 'POST',
   body: JSON.stringify({ consent: true })
 });
 
-// Check consent status
-const consentStatus = await fetch('/api/memory/consent').then(r => r.json());
+// Create or update the profile
+await fetch('/api/profile', {
+  method: 'POST',
+  body: JSON.stringify({
+    consent: true,
+    profile: [
+      'clinicalFocus: sports medicine',
+      'researchFocus: tendon healing',
+      'preferredEvidence: RCTs',
+      'dataSources: PubMed',
+      'notes: ...'
+    ].join('\n')
+  })
+});
 
-// Profile is automatically injected into LLM context when consent is granted
-// Helps AI personalize responses based on user's experience and goals
+// Read and clear it
+await fetch('/api/profile').then(r => r.json());
+await fetch('/api/profile', { method: 'DELETE' });
 ```
+
+Turning consent off deletes the profile and its embedding.
 
 **UI Integration:**
-- Profile editor available in LeftToolbar component
-- Consent toggle with clear explanation
+- Profile editor and consent toggle in the LeftToolbar component
 - Persisted in SQLite (`user_profile` table)
 
-### 7. Hybrid Retrieval System (Phase 3 - ENABLED)
+### 7. Hybrid Retrieval System
 
-Advanced dual-search system combining semantic and lexical search:
+Combines dense and lexical search. Off by default.
 
-```typescript
-// Hybrid search is automatic when RAG_HYBRID=true (default)
-// No code changes required - drop-in replacement for dense-only search
-
-const results = await memory.retrieveSimilarMessages('async file handling', 5);
-
-// Behind the scenes (Phase 3):
-// 1. Dense search: Vector similarity via ChromaDB (semantic understanding)
-// 2. FTS search: BM25 keyword matching via SQLite FTS5 (exact term matches)
-// 3. Code matching: Extract identifiers (camelCase, PascalCase, function names)
-// 4. Reranking: Weighted combination
-//    - α = 0.6 × dense_score (semantic similarity)
-//    - β = 0.3 × bm25_score (keyword relevance)
-//    - γ = 0.1 × code_match_score (identifier overlap)
-//    - final_score = α + β + γ
-
-// Performance: <10ms total overhead vs dense-only
-```
+1. Dense search: vector similarity through ChromaDB
+2. Full-text search: BM25 through SQLite FTS5
+3. Code matching: identifiers such as camelCase, snake_case and function names
+4. Reranking: `α × dense + β × bm25 + γ × code_match`
 
 **Configuration:**
 ```env
-RAG_HYBRID=true              # Enable hybrid retrieval (Phase 3)
+RAG_HYBRID=true             # Default: false
 RAG_RERANK_ALPHA=0.6        # Dense (semantic) weight
 RAG_RERANK_BETA=0.3         # BM25 (lexical) weight
 RAG_RERANK_GAMMA=0.1        # Code identifier weight
 ```
 
-**Benefits:**
-- **Better recall**: Finds results missed by semantic search alone
-- **Exact matches**: Catches specific function names, variables, error messages
-- **Code-aware**: Understands programming identifiers and patterns
-- **Minimal overhead**: <10ms vs 50-100ms for dense-only search
+Triggers keep the FTS5 index up to date. Queries containing uppercase `OR`, `AND` or `NOT` can fail ([REVIEW_02 H4](../../../audits/REVIEW_02.md#r02-h4--full-text-search-fails-on-uppercase-or-and-and-not)).
 
-**FTS5 Index:**
-- 346 messages currently indexed
-- Auto-updates on new messages (trigger-based)
-- Supports phrase search, prefix matching, boolean operators
+### 8. Retrieval Metrics
 
-### 8. Retrieval Metrics (Phase 1 - ENABLED)
-
-Performance tracking for memory system optimization:
+Each retrieval can record its latency, source counts and **query text**.
 
 ```typescript
-// Get metrics via API
-const metrics = await fetch('/api/memory/metrics').then(r => r.json());
+const { summary } = await fetch('/api/memory/metrics?days=7').then(r => r.json());
+console.log(summary.totalQueries, summary.avgLatencyMs, summary.maxLatencyMs);
 
-console.log('FTS search latency:', metrics.fts_avg_latency); // <5ms
-console.log('Dense search latency:', metrics.dense_avg_latency); // 10-50ms
-console.log('Reranking latency:', metrics.rerank_avg_latency); // <1ms
-console.log('Total overhead:', metrics.total_overhead); // <10ms
-
-// Metrics auto-cleanup after RAG_RETENTION_DAYS (default: 30)
+// Delete metrics older than METRICS_RETENTION_DAYS (nothing runs this automatically)
+await fetch('/api/memory/metrics', {
+  method: 'POST',
+  body: JSON.stringify({ action: 'cleanup' })
+});
 ```
 
 **Configuration:**
 ```env
-METRICS_RETENTION_DAYS=30   # Auto-delete metrics older than N days
+METRICS_RETENTION_DAYS=30   # Age limit used by the cleanup action
 ```
 
 ## Installation & Setup
 
+The full setup, including the model servers and ChromaDB, is in [`guides/SETUP.md`](../../../guides/SETUP.md).
+
 ### 1. Install Dependencies
 
 ```bash
-npm install better-sqlite3 chromadb
-npm install --save-dev @types/better-sqlite3
+npm ci
 ```
 
 ### 2. Configure Environment Variables
@@ -345,34 +274,29 @@ npm install --save-dev @types/better-sqlite3
 Create or update `.env.local`:
 
 ```env
-# Memory System - Database Paths
 MEMORY_DB_PATH=./.data/orthoai.db
-CHROMA_DB_PATH=./.data/chroma
-CHROMA_HOST=localhost
+CHROMA_HOST=127.0.0.1
 CHROMA_PORT=8000
-
-# Memory System - Track E Release Defaults
-RAG_HYBRID=true                  # Hybrid retrieval (dense + FTS5/BM25)
-RAG_CHUNKING=true                # Chunk retrieval pipeline
-RAG_TOKEN_BUDGET=1000            # Max tokens for memory context
-RAG_SUMMARY_FREQUENCY=5          # Auto-summarize every N messages
-RAG_METRICS_ENABLED=true         # Retrieval metrics collection
-RAG_METRICS_SAMPLE_RATE=0.25     # Sampled metrics writes
-RAG_SEARCH_QUERY_LOGGING=true    # Search query analytics
-RAG_SEARCH_QUERY_SAMPLE_RATE=0.1 # Sampled search-query writes
-RAG_RERANK_ALPHA=0.6            # Dense (semantic) search weight
-RAG_RERANK_BETA=0.3             # BM25 (lexical) search weight
-RAG_RERANK_GAMMA=0.1            # Code identifier match weight
-METRICS_RETENTION_DAYS=30        # Analytics retention period
-
-# Ollama embedding model
-OLLAMA_EMBED_HOST=http://localhost:11434
-OLLAMA_EMBED_MODEL=nomic-embed-text
-
-# RAG settings
-RAG_TOP_K=5
-RAG_SIMILARITY_THRESHOLD=0.3
+EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
+EMBEDDING_MODEL=nomic-embed-text
 ```
+
+Retrieval defaults:
+
+| Variable | Default |
+|----------|---------|
+| `RAG_HYBRID` | `false` |
+| `RAG_CHUNKING` | `false` |
+| `RAG_TOKEN_BUDGET` | `1000` |
+| `RAG_SUMMARY_FREQUENCY` | `5` |
+| `RAG_METRICS_ENABLED` | `true` |
+| `RAG_METRICS_SAMPLE_RATE` | `1` |
+| `RAG_SEARCH_QUERY_LOGGING` | `true` |
+| `RAG_SEARCH_QUERY_SAMPLE_RATE` | `1` |
+| `RAG_RERANK_ALPHA` / `BETA` / `GAMMA` | `0.6` / `0.3` / `0.1` |
+| `METRICS_RETENTION_DAYS` | `30` |
+
+All memory variables are listed in [`guides/CONFIGURATION.md`](../../../guides/CONFIGURATION.md#memory).
 
 ### Track E release gate commands
 
@@ -384,27 +308,31 @@ npm run memory:canary:report -- --hours=24
 npm run memory:benchmark:retrieval -- --hours=24 --min-samples=20
 ```
 
-Release checklist and rollback toggles:
-- `guides/MEMORY_RELEASE_CHECKLIST.md`
+Release checklist and rollback procedure:
+- [`guides/MEMORY_RELEASE_CHECKLIST.md`](../../../guides/MEMORY_RELEASE_CHECKLIST.md)
 
-### 3. Pull Embedding Model
+### 3. Start the Embedding Server
 
 ```bash
-# Start Ollama
-ollama serve
-
-# Pull embedding model (one-time)
-ollama pull nomic-embed-text
+llama-server \
+  --hf-repo nomic-ai/nomic-embed-text-v1.5-GGUF \
+  --hf-file nomic-embed-text-v1.5.Q5_K_M.gguf \
+  --embedding \
+  --alias nomic-embed-text \
+  --port 8081
 ```
 
 ### 4. Initialize Memory System
 
-```typescript
-import { initializeMemory } from '@/lib/memory';
+The app calls this at startup ([`instrumentation.ts`](../../../instrumentation.ts)). Elsewhere:
 
-// Call once at app startup
+```typescript
+import { initializeMemory } from '@/app/lib/memory';
+
 await initializeMemory();
 ```
+
+Initialization errors are logged, not thrown.
 
 ## How It Works
 
@@ -425,17 +353,17 @@ where ||Vector|| = sqrt(sum(x_i^2))
 ### Conversation Flow Example
 
 ```
-User: "How do I use async/await in Python?"
+User: "How should I stage rehab after a rotator cuff repair?"
   │
   ├─► Memory augments the query
-  │   Searches all past conversations
-  │   Finds: "Previous conversation about coroutines" (82% similar)
+  │   Searches the conversation, or all conversations
+  │   Finds: an earlier related message
   │
   ├─► Enhanced system prompt is created
-  │   "You are Hacker Reign. Here's a relevant memory: [past response]"
+  │   [Memory Context] block appended to the system prompt
   │
-  ├─► Ollama generates response
-  │   Uses extended context window + RAG context
+  ├─► llama.cpp generates the response
+  │   Uses the system prompt with memory context
   │
   └─► Response is saved and embedded
       For future retrieval
@@ -450,7 +378,7 @@ User: "How do I use async/await in Python?"
 - Individual messages (content, role, tokens)
 - User preferences (settings, system config)
 - Embedding tracking (which messages are in Chroma)
-- Strategy decisions and outcomes
+- Message chunks, summaries, the user profile and retrieval metrics
 
 **Why SQLite?**
 - No external services (fully local)
@@ -464,7 +392,7 @@ User: "How do I use async/await in Python?"
 
 ```
 Step 1: Text → Embedding (768 dimensions with nomic-embed-text)
-  "How do I use async/await?"
+  "How should I stage rehab?"
   → [0.245, -0.891, 0.123, ..., 0.456]
 
 Step 2: Store in Chroma
@@ -473,13 +401,13 @@ Step 2: Store in Chroma
   Metadata: { role: 'user', conversation_id: 'conv_1', ... }
 
 Step 3: Similarity Search
-  Query: "Tell me about coroutines"
+  Query: "Rehab phases after cuff repair"
   → Embedding: [0.234, -0.879, ...]
 
   Similarity Score = Cosine similarity of normalized vectors
                    = 0.87 (very similar!)
 
-  Result: "async/await message" (87% match)
+  Result: the earlier message (87% match)
 ```
 
 **Why Chroma?**
@@ -514,21 +442,21 @@ id, message_id, conversation_id, chroma_id,
 created_at, embedding_status, error_message
 ```
 
-### Analytics Tables (New)
+`messages` also has `code_identifiers`.
 
-**strategy_decisions**: Model selection tracking
+**message_chunks**: Chunks of long messages
 ```sql
-id, conversation_id, message_id, strategy_name, selected_model,
-reasoning, confidence, context_complexity, complexity_score,
-decision_time_ms, created_at
+id, parent_message_id, conversation_id, chunk_index, chunk_kind,
+content, language, token_estimate, created_at
 ```
 
-**strategy_outcomes**: Performance tracking
+**conversation_summaries** and **user_profile**
 ```sql
-id, decision_id, response_quality, user_feedback,
-response_time_ms, tokens_used, error_occurred,
-retry_count, created_at
+conversation_id, summary, updated_at, content_hash, embedding_status, error_message
+id, profile, updated_at, content_hash, embedding_status, error_message
 ```
+
+Other memory tables include `retrieval_metrics`, `search_queries`, `summary_health`, `summary_events` and the FTS5 indexes `messages_fts` and `chunks_fts`. See [`migrations/`](migrations/).
 
 ## Performance
 
@@ -554,126 +482,76 @@ retry_count, created_at
 
 ## Configuration & Tuning
 
-### RAG_TOP_K (Number of Similar Messages)
+### Number of Similar Messages and Match Quality
 
-```env
-RAG_TOP_K=5  # Default: find 5 most similar messages
-```
-
-| Value | Pros | Cons | Use Case |
-|-------|------|------|----------|
-| 1-3 | Fast, focused context | May miss relevant info | Quick lookups |
-| 5-10 | Good balance (DEFAULT) | Slightly slower | General use |
-| 15-20 | Comprehensive context | Slow, token-heavy | Deep analysis |
-
-### RAG_SIMILARITY_THRESHOLD (Minimum Match Quality)
-
-```env
-RAG_SIMILARITY_THRESHOLD=0.3  # Range: 0.0-1.0
-```
-
-| Value | Behavior |
-|-------|----------|
-| 0.1 | Very loose (includes noise) |
-| 0.3 | Default (good balance) |
-| 0.5 | Strict (only very similar) |
-| 0.7+ | Extremely strict (exact matches only) |
+The chat route asks for 5 results, and dense results need a similarity of at least 0.3. Neither has an environment variable; `RAG_TOP_K` and `RAG_SIMILARITY_THRESHOLD` are not read.
 
 ### Embedding Model Selection
 
-```env
-OLLAMA_EMBED_MODEL=nomic-embed-text  # 768-dimensional
-```
+`EMBEDDING_MODEL` (default `nomic-embed-text`) names the model served at `EMBEDDING_BASE_URL`.
 
-| Model | Dimensions | Speed | Quality | Use Case |
-|-------|-----------|-------|---------|----------|
-| `all-minilm:22m` | 384 | Fast | Good | Budget-conscious |
-| `nomic-embed-text` | 768 | Medium | Excellent | Default (RECOMMENDED) |
-| `bge-large:en-v1.5` | 1024 | Slow | Best | Maximum accuracy |
+**Warning:** when the embedding model or its dimension differs from the stored value, or no value is stored (for example with a new SQLite database), initialization **deletes the Chroma collection** and creates an empty one. Nothing rebuilds it.
 
 ## API Reference
 
 ```typescript
-import { getMemoryManager } from '@/lib/memory';
+import { getMemoryManager } from '@/app/lib/memory';
 const memory = getMemoryManager();
 
 // === Initialization ===
 await memory.initialize();
 
 // === Conversations ===
-memory.createConversation(title, model?, tags?)
+memory.createConversation(title, model?)
 memory.getConversation(id)
 memory.getAllConversations(limit?, offset?)
 memory.updateConversation(id, updates)
-memory.deleteConversation(id)
+memory.deleteConversation(id)            // SQLite only; see Data Deletion
 
 // === Messages ===
 await memory.saveMessage(convId, role, content, metadata?)
-memory.getMessage(id)
-memory.getConversationMessages(convId)
-memory.getLastMessages(convId, count)
-
-// === User Preferences ===
-memory.setPreference(key, value)
-memory.getPreference(key)
-memory.getAllPreferences()
+memory.getConversationMessages(convId, options?)   // { limit?, order? }
+memory.getConversationMessageCount(convId, role?)
 
 // === RAG ===
-await memory.augmentWithMemory(query)
-await memory.retrieveSimilarMessages(query, topK?)
+await memory.augmentWithMemory(query, topK?, conversationId?)
+memory.buildMemoryContextBlock(augmented)
+memory.formatContextForLogging(augmented)
+
+// === Summaries ===
+await memory.generateConversationSummary(convId)
+await memory.saveConversationSummary(convId, summary)
+memory.getConversationSummary(convId)
+memory.getSummaryHealth(convId)
+memory.getSummaryEvents(limit?, conversationId?)
+
+// === Profile and consent ===
+await memory.saveUserProfile(profile, consent)
+memory.getUserProfile()
+await memory.clearUserProfile()
+await memory.updateProfileConsent(consent)
+memory.setProfileConsent(consent)
+memory.isProfileConsentGranted()
 
 // === System ===
 await memory.getStats()
-memory.formatContextForLogging(augmented)
+memory.getQueueDepths()
+memory.getSummaryOperationalSnapshot(limit?)
+await memory.waitForBackgroundIdle(timeoutMs?)
 ```
 
-## Integration Example
+## Integration
 
-See [MEMORY_INTEGRATION_GUIDE.md](../../../guides/MEMORY_INTEGRATION_GUIDE.md) for complete integration steps.
+The memory system is already wired into [`app/api/llm/route.ts`](../../api/llm/route.ts). For each request the route:
 
-Basic integration in [app/api/llm/route.ts](../../api/llm/route.ts):
-
-```typescript
-import { getMemoryManager } from '@/lib/memory';
-
-export async function POST(req: NextRequest) {
-  const { messages, conversationId } = await req.json();
-  const memory = getMemoryManager();
-
-  // Create or get conversation
-  let currentConvId = conversationId ||
-    memory.createConversation('New Chat').id;
-
-  // Augment with memory
-  const lastUserMsg = messages[messages.length - 1];
-  const augmented = await memory.augmentWithMemory(lastUserMsg.content);
-
-  // Save user message
-  await memory.saveMessage(currentConvId, 'user', lastUserMsg.content);
-
-  // Call LLM with enhanced prompt
-  const response = await ollama.chat({
-    messages: [
-      { role: 'system', content: augmented.enhanced_system_prompt },
-      ...messages
-    ]
-  });
-
-  // Save assistant response
-  await memory.saveMessage(
-    currentConvId,
-    'assistant',
-    response.message.content,
-    { model_used: 'qwen2.5-coder', tokens_used: 420 }
-  );
-
-  return NextResponse.json(response);
-}
-```
+1. Applies any retrieval preferences sent with the request
+2. Initializes memory, and creates a conversation if the request has no ID
+3. When `useMemory` is on, appends retrieved context to the system prompt
+4. Saves the user message and the reply, **whether or not `useMemory` is on**
 
 ## PostgreSQL Migration
 
-The schema is designed for easy PostgreSQL migration:
+Not implemented: there is no PostgreSQL storage, and `DATABASE_URL` is not read. The schema is designed for a later migration:
 
 ### 1. Install pgvector Extension
 
@@ -718,39 +596,43 @@ const storage = usePostgres
 ### Data Sensitivity
 
 The memory system stores:
-- User queries (exact questions to the LLM)
+- User queries (exact questions to the LLM), including in the metrics and search tables
 - LLM responses (full conversation history)
 - Metadata (topics, models used, timestamps)
 
-**All data stays local.** Nothing is sent to external services except Ollama (which runs locally).
+Storage is on this machine, in SQLite and ChromaDB. Text goes to the model and embedding servers you configure. Outside this module:
+
+- Research mode sends the text of a chat message to PubMed ([REVIEW_02 H3](../../../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches))
+- Feedback votes copy your message into `.data/learning_patterns.db`
+- The app has no authentication, and the default run commands and `chroma-start` listen on every network interface; see [`guides/SETUP.md`](../../../guides/SETUP.md#7-start-chromadb-vector-store)
+
+Turning memory off stops retrieval. It does **not** stop messages being saved and embedded.
 
 ### Best Practices
 
-```typescript
-// ✅ DO: Store in secure location
-const dbPath = '/secure/location/hackerreign.db';
+```bash
+# .gitignore already excludes .data/ and *.db
 
-// ❌ DON'T: Commit database to Git
-// .gitignore:
-//   .data/
-//   *.db
+# Control file permissions
+chmod 600 .data/orthoai.db
 
-// ✅ DO: Backup periodically
-cp .data/hackerreign.db .data/hackerreign.db.backup
-
-// ✅ DO: Control file permissions
-chmod 600 .data/hackerreign.db
+# Back up with the app stopped (copy any -wal and -shm files too)
+cp .data/orthoai.db .data/orthoai.db.backup
 ```
 
 ### Data Deletion
 
-```typescript
-// Delete a single conversation
-await memory.deleteConversation(conversationId);
+**There is no complete way to delete a conversation** ([REVIEW_02 H2](../../../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data)).
 
-// Export before deletion
-const json = memory.exportConversation(conversationId);
-```
+`memory.deleteConversation(id)` deletes the conversation from SQLite, with its messages, chunks and summary. It leaves:
+
+- The conversation's vectors and text in ChromaDB. Retrieval skips deleted whole messages, but can still return the conversation's chunks and summary, which carry their own text
+- Query text in `retrieval_metrics` and `search_queries`
+- Copies in the other databases under `.data/`
+
+No API route or screen calls it, and there is no export method on `MemoryManager`. Deleting a patient case does not delete its conversations.
+
+The profile and its embedding can be removed from the toolbar, by clearing it or turning memory off. A failure to delete the embedding is only logged.
 
 ## Troubleshooting
 
@@ -759,73 +641,49 @@ const json = memory.exportConversation(conversationId);
 **Fix:**
 ```bash
 mkdir -p .data
-npm install
 ```
 
 ### "Cannot find module 'better-sqlite3'"
 
 **Fix:**
 ```bash
-rm -rf node_modules package-lock.json
-npm install
-npm run build
+npm ci
 ```
 
-### "Model not found: nomic-embed-text"
+After switching Node versions, run `npm rebuild better-sqlite3`.
 
-**Fix:**
+### "Embedding model not available" or "Connection refused"
+
+**Fix:** start the embedding server (step 3 above), then check it:
 ```bash
-ollama pull nomic-embed-text
-ollama list  # Verify
+curl http://127.0.0.1:8081/v1/models
 ```
 
-### "Connection refused" (Ollama)
-
-**Fix:**
-```bash
-ollama serve  # Terminal 1
-# Then run your app in Terminal 2
-```
+The model `id` must match `EMBEDDING_MODEL`. Check that ChromaDB is running too (`docker ps`).
 
 ### "No similar context found"
 
-This is normal! It means:
+It means:
 1. No past conversations yet
-2. Query is very different from past messages
-3. `RAG_SIMILARITY_THRESHOLD` is too strict
-
-**Solution:** Increase threshold or create more conversations.
+2. Nothing reached the 0.3 similarity threshold
 
 ## Debugging
 
-Enable debug logging:
+Set in `.env.local` and restart:
 
-```typescript
-process.env.DEBUG_RAG = 'true';
-process.env.DEBUG_SQL = 'true';
-
-const memory = getMemoryManager();
-await memory.initialize();
+```env
+DEBUG_MEMORY=true
 ```
 
 Check logs for:
-- `[SQLite]` - Database operations
-- `[OllamaEmbeddings]` - Embedding generation
-- `[ChromaRetrieval]` - Vector search
+- `[ChromaRetrieval]` - Vector and full-text search
+- `[LocalEmbeddings]` - Embedding generation
 - `[RAGManager]` - RAG operations
 - `[MemoryManager]` - High-level operations
+- `[SQLite]` - Database operations
 
 ## Related Files
 
-- **Integration Guide**: [MEMORY_INTEGRATION_GUIDE.md](../../../guides/MEMORY_INTEGRATION_GUIDE.md)
-- **File Manifest**: [MEMORY_FILE_MANIFEST.md](../../../guides/MEMORY_FILE_MANIFEST.md)
 - **API Usage**: [app/api/llm/route.ts](../../api/llm/route.ts)
 - **Domain Context**: [../domain/README.md](../domain/README.md)
-
-## License
-
-Part of the Hacker Reign project.
-
-**Last Updated**: January 2026
-**Version**: 1.1.0
-**Status**: Production Ready ✅
+- **Superseded guides**: [MEMORY_INTEGRATION_GUIDE.md](../../../guides/MEMORY_INTEGRATION_GUIDE.md), [MEMORY_FILE_MANIFEST.md](../../../guides/MEMORY_FILE_MANIFEST.md)

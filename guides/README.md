@@ -2,15 +2,15 @@
 
 Type: guide
 Status: complete
-Last verified: 2026-12-01 at `647b381`
+Last verified: 2026-12-01 at `531386f`
 
 Setup, operation, runbooks, and configuration. How to run, test, or operate the system.
 
 | Document | Path | Status |
 |----------|------|--------|
-| OrthoAI Setup (llama.cpp + ChromaDB) | [`guides/SETUP.md`](SETUP.md) | complete-with-open-items (C-02) |
-| Toolbar Guide | [`guides/TOOLBAR.md`](TOOLBAR.md) | complete-with-open-items (C-03) |
-| 🗳️ Mode Voting & Feedback System | [`guides/MODE_VOTING.md`](MODE_VOTING.md) | complete-with-open-items (C-04) |
+| OrthoAI Setup (llama.cpp + ChromaDB) | [`guides/SETUP.md`](SETUP.md) | complete |
+| Toolbar Guide | [`guides/TOOLBAR.md`](TOOLBAR.md) | complete |
+| 🗳️ Mode Voting & Feedback System | [`guides/MODE_VOTING.md`](MODE_VOTING.md) | complete |
 | Memory Release Checklist (Track E) | [`guides/MEMORY_RELEASE_CHECKLIST.md`](MEMORY_RELEASE_CHECKLIST.md) | complete-with-open-items (C-06) |
 | Memory System Integration Guide | [`guides/MEMORY_INTEGRATION_GUIDE.md`](MEMORY_INTEGRATION_GUIDE.md) | superseded-by app/lib/memory/README.md |
 | Memory System Files Manifest | [`guides/MEMORY_FILE_MANIFEST.md`](MEMORY_FILE_MANIFEST.md) | superseded-by app/lib/memory/README.md |
