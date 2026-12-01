@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { PatientCase } from '@/app/lib/cases/types';
 
 interface CaseFormProps {
@@ -25,46 +25,53 @@ interface FormData {
   tags: string;
 }
 
+const emptyForm: FormData = {
+  title: '',
+  status: 'active',
+  complaints: '',
+  history: '',
+  medications: '',
+  allergies: '',
+  demographics: { age: '', sex: '', occupation: '' },
+  tags: '',
+};
+
+function formFromCase(patientCase: PatientCase): FormData {
+  const demographics = patientCase.demographics ?? {};
+  const demographyRecord = (demographics && typeof demographics === 'object')
+    ? (demographics as Record<string, unknown>)
+    : {};
+  const ageRaw = demographyRecord.age;
+  const sexRaw = demographyRecord.sex;
+  const occupationRaw = demographyRecord.occupation;
+  return {
+    title: patientCase.title || '',
+    status: patientCase.status || 'active',
+    complaints: patientCase.complaints || '',
+    history: patientCase.history || '',
+    medications: patientCase.medications || '',
+    allergies: patientCase.allergies || '',
+    demographics: {
+      age: ageRaw === null || ageRaw === undefined ? '' : String(ageRaw),
+      sex: typeof sexRaw === 'string' ? sexRaw : '',
+      occupation: typeof occupationRaw === 'string' ? occupationRaw : '',
+    },
+    tags: patientCase.tags?.join(', ') || '',
+  };
+}
+
 export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: CaseFormProps) {
-  const [form, setForm] = useState<FormData>({
-    title: '',
-    status: 'active',
-    complaints: '',
-    history: '',
-    medications: '',
-    allergies: '',
-    demographics: { age: '', sex: '', occupation: '' },
-    tags: '',
-  });
+  const [form, setForm] = useState<FormData>(() => initialCase ? formFromCase(initialCase) : emptyForm);
+  const [formSource, setFormSource] = useState(initialCase);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  useEffect(() => {
-    if (initialCase) {
-      const demographics = initialCase.demographics ?? {};
-      const demographyRecord = (demographics && typeof demographics === 'object')
-        ? (demographics as Record<string, unknown>)
-        : {};
-      const ageRaw = demographyRecord.age;
-      const sexRaw = demographyRecord.sex;
-      const occupationRaw = demographyRecord.occupation;
-      setForm({
-        title: initialCase.title || '',
-        status: initialCase.status || 'active',
-        complaints: initialCase.complaints || '',
-        history: initialCase.history || '',
-        medications: initialCase.medications || '',
-        allergies: initialCase.allergies || '',
-        demographics: {
-          age: ageRaw === null || ageRaw === undefined ? '' : String(ageRaw),
-          sex: typeof sexRaw === 'string' ? sexRaw : '',
-          occupation: typeof occupationRaw === 'string' ? occupationRaw : '',
-        },
-        tags: initialCase.tags?.join(', ') || '',
-      });
-    }
-  }, [initialCase]);
+  // Reset the form when a different case is passed in
+  if (initialCase !== formSource) {
+    setFormSource(initialCase);
+    if (initialCase) setForm(formFromCase(initialCase));
+  }
 
   const handleChange = <K extends keyof FormData>(key: K, value: FormData[K]) => {
     setForm(prev => ({ ...prev, [key]: value }));

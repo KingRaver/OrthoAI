@@ -170,7 +170,7 @@ export default function Chat() {
   const voicePanelRef = useRef<VoicePanelHandle | null>(null);
   const pendingSpeechRef = useRef<{ text: string; autoResume: boolean } | null>(null);
   const [visibleCount, setVisibleCount] = useState(MESSAGE_WINDOW_STEP);
-  const renderStartRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : 0);
+  const [renderStart] = useState(() => (typeof performance !== 'undefined' ? performance.now() : 0));
 
   const attachVoicePanelRef = useCallback((instance: VoicePanelHandle | null) => {
     voicePanelRef.current = instance;
@@ -206,11 +206,10 @@ export default function Chat() {
     scrollToBottom();
   }, [messages.length, isLoading, scrollToBottom]);
 
-  useEffect(() => {
-    if (messages.length <= visibleCount) {
-      setVisibleCount(messages.length);
-    }
-  }, [messages.length, visibleCount]);
+  // Keep the visible window no larger than the message list
+  if (messages.length < visibleCount) {
+    setVisibleCount(messages.length);
+  }
 
   useEffect(() => {
     return () => {
@@ -222,10 +221,10 @@ export default function Chat() {
 
   useEffect(() => {
     if (DEBUG_METRICS && typeof performance !== 'undefined') {
-      const renderTime = performance.now() - renderStartRef.current;
+      const renderTime = performance.now() - renderStart;
       console.log(`[Metrics] Chat initial render: ${Math.round(renderTime)}ms`);
     }
-  }, []);
+  }, [renderStart]);
 
   // Memory consent is now handled by LeftToolbar
 

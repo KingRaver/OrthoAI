@@ -169,7 +169,7 @@ export async function getMetricsSummary(
     WHERE created_at BETWEEN ? AND ?
   `);
 
-  const row = stmt.get(start.toISOString(), end.toISOString()) as any;
+  const row = stmt.get(start.toISOString(), end.toISOString()) as RetrievalSummaryRow;
 
   return {
     totalQueries: row.total_queries || 0,
@@ -186,6 +186,30 @@ export async function getMetricsSummary(
       ftsLexical: row.total_fts_lexical || 0,
     },
   };
+}
+
+/** Row shape of the aggregate query above; SQL aggregates are null on no rows */
+interface RetrievalSummaryRow {
+  total_queries: number | null;
+  avg_latency_ms: number | null;
+  max_latency_ms: number | null;
+  avg_top_similarity: number | null;
+  hybrid_enabled_count: number | null;
+  chunking_enabled_count: number | null;
+  total_conversation_dense: number | null;
+  total_global_dense: number | null;
+  total_summaries: number | null;
+  total_profile: number | null;
+  total_fts_lexical: number | null;
+}
+
+/** Row shape of the retrieval_metrics_summary view */
+interface DailyMetricsRow {
+  date: string;
+  total_queries: number | null;
+  avg_latency_ms: number | null;
+  max_latency_ms: number | null;
+  avg_top_similarity: number | null;
 }
 
 /**
@@ -208,7 +232,7 @@ export async function getDailyMetrics(days: number = 30): Promise<DailyMetrics[]
     LIMIT ?
   `);
 
-  const rows = stmt.all(days) as any[];
+  const rows = stmt.all(days) as DailyMetricsRow[];
 
   return rows.map(row => ({
     date: row.date,

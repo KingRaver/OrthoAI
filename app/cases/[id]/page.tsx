@@ -69,50 +69,60 @@ export default function CaseDetailPage() {
   const [newStudyBodyPart, setNewStudyBodyPart] = useState('');
   const [addingStudy, setAddingStudy] = useState(false);
 
-  const fetchCase = useCallback(async () => {
+  // Show the loading state again when navigating to a different case
+  const [loadingCaseId, setLoadingCaseId] = useState(caseId);
+  if (caseId !== loadingCaseId) {
+    setLoadingCaseId(caseId);
     setLoading(true);
-    try {
-      const [caseResponse, dashboardResponse, imagingResponse] = await Promise.all([
-        fetch(`/api/cases/${caseId}`),
-        fetch(`/api/cases/${caseId}/dashboard`),
-        fetch(`/api/imaging?caseId=${caseId}&limit=100`),
-      ]);
+  }
 
-      if (!caseResponse.ok) throw new Error('Failed to fetch case');
+  const requestCase = useCallback(() =>
+    Promise.all([
+      fetch(`/api/cases/${caseId}`),
+      fetch(`/api/cases/${caseId}/dashboard`),
+      fetch(`/api/imaging?caseId=${caseId}&limit=100`),
+    ])
+      .then(async ([caseResponse, dashboardResponse, imagingResponse]) => {
+        if (!caseResponse.ok) throw new Error('Failed to fetch case');
 
-      const caseData = await caseResponse.json();
-      setPatientCase(caseData.case || null);
-      setEvents(caseData.events || []);
-      setLinks(caseData.conversations || []);
+        const caseData = await caseResponse.json();
+        setPatientCase(caseData.case || null);
+        setEvents(caseData.events || []);
+        setLinks(caseData.conversations || []);
 
-      if (dashboardResponse.ok) {
-        const dashboardData = await dashboardResponse.json();
-        setDashboard(dashboardData.dashboard || null);
-      } else {
+        if (dashboardResponse.ok) {
+          const dashboardData = await dashboardResponse.json();
+          setDashboard(dashboardData.dashboard || null);
+        } else {
+          setDashboard(null);
+        }
+
+        if (imagingResponse.ok) {
+          const imagingData = await imagingResponse.json();
+          setImagingStudies(imagingData.studies || []);
+        } else {
+          setImagingStudies([]);
+        }
+      })
+      .catch(error => {
+        console.error('Error fetching case:', error);
+        setPatientCase(null);
         setDashboard(null);
-      }
-
-      if (imagingResponse.ok) {
-        const imagingData = await imagingResponse.json();
-        setImagingStudies(imagingData.studies || []);
-      } else {
         setImagingStudies([]);
-      }
-    } catch (error) {
-      console.error('Error fetching case:', error);
-      setPatientCase(null);
-      setDashboard(null);
-      setImagingStudies([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [caseId]);
+      })
+      .finally(() => setLoading(false)),
+  [caseId]);
+
+  const fetchCase = useCallback(() => {
+    setLoading(true);
+    return requestCase();
+  }, [requestCase]);
 
   useEffect(() => {
     if (caseId) {
-      fetchCase();
+      void requestCase();
     }
-  }, [caseId, fetchCase]);
+  }, [caseId, requestCase]);
 
   const handleCaseSaved = (updatedCase: PatientCase) => {
     setPatientCase(updatedCase);

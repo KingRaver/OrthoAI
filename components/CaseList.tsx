@@ -1,12 +1,19 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { PatientCase } from '@/app/lib/cases/types';
 
 interface CaseListProps {
   onSelectCase?: (patientCase: PatientCase) => void;
   onCreateNew?: () => void;
   selectedCaseId?: string | null;
+}
+
+async function fetchCases() {
+  const res = await fetch('/api/cases?limit=100');
+  if (!res.ok) throw new Error('Failed to load cases');
+  const data = await res.json();
+  return (data.cases || []) as PatientCase[];
 }
 
 export default function CaseList({ onSelectCase, onCreateNew, selectedCaseId }: CaseListProps) {
@@ -16,24 +23,23 @@ export default function CaseList({ onSelectCase, onCreateNew, selectedCaseId }: 
   const [filter, setFilter] = useState<'all' | 'active' | 'closed'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    loadCases();
-  }, []);
+  const applyCases = useCallback(() =>
+    fetchCases()
+      .then(setCases)
+      .catch(e => setError((e as Error).message))
+      .finally(() => setLoading(false)),
+  []);
 
-  const loadCases = async () => {
+  const loadCases = () => {
     setLoading(true);
     setError(null);
-    try {
-      const res = await fetch('/api/cases?limit=100');
-      if (!res.ok) throw new Error('Failed to load cases');
-      const data = await res.json();
-      setCases(data.cases || []);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
+    return applyCases();
   };
+
+  useEffect(() => {
+    // Initial state is already loading with no error
+    void applyCases();
+  }, [applyCases]);
 
   const filteredCases = cases.filter(c => {
     if (filter !== 'all' && c.status !== filter) return false;
