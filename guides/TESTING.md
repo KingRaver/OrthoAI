@@ -1,0 +1,144 @@
+# Testing
+
+Type: guide
+Status: complete
+Last verified: 2026-12-01 at `647b381`
+
+How to check, test and benchmark OrthoAI.
+
+## Setup
+
+Use Node 24, as CI does, and install with `npm ci`. `npm ci` was recorded failing on Node 20.19.6 because `better-sqlite3` has no prebuilt binary for it ([DOCS_REORG constraint 6](../plans/DOCS_REORG.md#constraints-found-during-planning)).
+
+After switching Node versions, run `npm rebuild better-sqlite3`.
+
+## Checks
+
+| Command | What it does |
+|---------|--------------|
+| `npm run test:run` | Run the Vitest suite once |
+| `npm run test` | Run Vitest in watch mode |
+| `npm run type-check` | `tsc --noEmit` |
+| `npx eslint .` | Lint without changing files |
+| `npm run lint` | Lint **and rewrite files**: the script passes `--fix` |
+| `npm run build` | Production build (`next build --webpack`) |
+
+Two other scripts do not work as defined:
+
+- `npm run test:coverage` needs `@vitest/coverage-v8`, which `package.json` does not declare.
+- `npm run analyze` calls `@next/bundle-analyzer` as a command, but that package has none.
+
+## CI
+
+[`ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main`, `tests` and `auto`, and on pull requests to `main`. Each job runs on Node 24 after `npm ci`.
+
+| Job | Command |
+|-----|---------|
+| Lint | `npm run lint` |
+| Type check | `npm run type-check` |
+| Test | `npm run test:run` |
+| Build | `npm run build` with `NEXT_TELEMETRY_DISABLED=1` |
+
+Because the Lint job uses `--fix`, problems that ESLint can fix are fixed on the runner and do not fail the job.
+
+[`codeql.yml`](../.github/workflows/codeql.yml) analyzes JavaScript and TypeScript on pushes and pull requests to `main`, and every Monday at 04:23 UTC. It does not analyze Python.
+
+## Test suite
+
+[`vitest.config.ts`](../vitest.config.ts) picks up `**/*.{test,spec}.{ts,tsx}`, uses the `jsdom` environment with globals, loads `vitest.setup.ts`, and maps `@` to the repository root.
+
+Run one file:
+
+```bash
+npx vitest run __tests__/calc.test.ts
+```
+
+At `647b381` there are 18 files with 91 tests, all in `__tests__/`:
+
+| File | Covers |
+|------|--------|
+| `calc.test.ts` | Calculator tool |
+| `tools.test.ts` | Tool flags and tool execution |
+| `llm.config.test.ts` | Model URLs, per-model endpoints, timeout limits |
+| `domain.context-builder.test.ts` | Prompt context building |
+| `domain.context-detector.test.ts` | Mode and content detection |
+| `domain.mode-definitions.test.ts` | Mode definitions |
+| `domain.mode-analytics.test.ts` | Mode analytics rows and feedback |
+| `domain.mode-analytics.integration.test.ts` | Quality score lifecycle in mode analytics |
+| `strategy.context.test.ts` | Strategy context and complexity score |
+| `strategy.orchestrator.test.ts` | Ensemble and chain orchestration |
+| `knowledge.ranking.test.ts` | Evidence levels and ranking |
+| `memory.chunking.test.ts` | Message chunking |
+| `memory.config-preferences.test.ts` | Memory config and preferences |
+| `memory.fetch.test.ts` | Timeouts and retries |
+| `memory.ops.test.ts` | Memory operation counters |
+| `memory.rerank.test.ts` | Hybrid ranking |
+| `memory.track-c.test.ts` | Summary and profile reliability (`node` environment, real SQLite) |
+| `clinical.benchmark.scorer.test.ts` | Clinical benchmark scoring |
+
+`memory.track-c.test.ts` is skipped, not failed, when the `better-sqlite3` binary cannot load. Check the skip count.
+
+No test covers an API route.
+
+## Clinical benchmarks
+
+The method and rubric are in [`specs/CLINICAL_REASONING_BENCHMARK.md`](../specs/CLINICAL_REASONING_BENCHMARK.md).
+
+| Command | Target | Writes a report |
+|---------|--------|-----------------|
+| `npm run benchmark:clinical:decision-support` | `/api/clinical/decision-support` (rules, no model calls) | No |
+| `npm run benchmark:clinical:llm` | `/api/llm` | No |
+| `npm run benchmark:clinical:all` | Both | Yes, to [`audits/reports/`](../audits/reports/README.md) |
+| `npm run benchmark:clinical:gate` | Both, with `--enforce-gates --fail-on-regression` | Yes |
+
+Before running:
+
+- Start the app. The LLM target also needs the model servers.
+- The scripts write to the SQLite database at `MEMORY_DB_PATH` (default `.data/orthoai.db`) and apply any pending migrations to it.
+- LLM cases go through the running app with memory and tools off. The app still saves those messages ([REVIEW_02 H2](../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data)).
+
+Options, passed after `--`, for example `npm run benchmark:clinical:all -- --timeout-ms=600000`:
+
+| Option | Default |
+|--------|---------|
+| `--base-url=` | `BENCHMARK_BASE_URL`, else `http://127.0.0.1:3000` |
+| `--db=` | `MEMORY_DB_PATH`, else `.data/orthoai.db` |
+| `--fixtures=` | `app/lib/benchmarks/clinicalReasoning/cases.v1.json` (8 cases) |
+| `--review-file=` | none; see [`clinical-review-template.json`](../audits/clinical-review-template.json) |
+| `--report-dir=` | `audits/reports` |
+| `--model=` | none. It is sent with LLM requests, but the workflow strategy chooses the models |
+| `--timeout-ms=` | `BENCHMARK_REQUEST_TIMEOUT_MS`, else `120000`; at least 5000 |
+| `--regression-threshold=` | `0.2` |
+| `--enforce-gates` | off |
+| `--fail-on-regression` | off |
+
+A case that exceeds the timeout fails the whole run. The app itself allows model requests 10 to 20 minutes.
+
+Pass thresholds ([`types.ts`](../app/lib/benchmarks/clinicalReasoning/types.ts)): overall average 3.0, each dimension 3.0, red flag detection 3.5, on a scale of 0 to 4.
+
+Regressions are measured against the latest completed run of the same type in the database. A dimension regresses when it drops by more than the threshold.
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Finished |
+| `1` | Error |
+| `2` | `--enforce-gates` and a gate failed. In the combined run this includes clinician gates when reviews are supplied |
+| `3` | `--fail-on-regression` and a dimension regressed |
+
+## Memory checks
+
+These read or change the SQLite database and need `/usr/bin/sqlite3`. All accept `--db=`; the default is `MEMORY_DB_PATH`, else `.data/orthoai.db`.
+
+| Command | What it does | Options |
+|---------|--------------|---------|
+| `npm run memory:fts:check` | Check full-text index integrity (read-only). Exit `1` on failure | `--json`, `--no-strict` |
+| `npm run memory:fts:rebuild` | **Rewrite** the full-text index, after a backup to `backups/` beside the database | `--no-backup` |
+| `npm run memory:canary:report` | Retrieval and summary report (read-only) | `--hours=` (24, up to 720) |
+| `npm run memory:benchmark:retrieval` | Retrieval latency gate (read-only). Exit `1` no metrics table, `2` too few samples, `3` too slow | `--hours=` (24), `--min-samples=` (20), `--slo-avg=` (180), `--slo-p95=` (450), `--slo-p99=` (700) |
+
+The release procedure is in [`MEMORY_RELEASE_CHECKLIST.md`](MEMORY_RELEASE_CHECKLIST.md).
+
+## Other scripts
+
+- `node scripts/embedding-load-test.mjs` sends load to the embedding server; its variables are in [`CONFIGURATION.md`](CONFIGURATION.md#scripts).
+- `scripts/run-migration.ts` and [`scripts/legacy/`](../scripts/legacy/README.md) need `tsx`, which is not installed by this repository.

@@ -3,6 +3,7 @@
 Type: audit
 Status: complete-with-open-items (R02-C1 to R02-L7; carried by `plans/REVIEW_02_REMEDIATION.md` from R4)
 Last verified: 2026-12-01 at `5cbffd3`
+Remediation plan: plans/REVIEW_02_REMEDIATION.md
 
 - **Date**: 2026-11-30
 - **Reviewer**: Claude Code
@@ -23,6 +24,8 @@ Last verified: 2026-12-01 at `5cbffd3`
 [COMPLIANCE_AUDIT.md](COMPLIANCE_AUDIT.md) says the app is single-user, still under development, and that many decisions are intentional. Severity here is graded against that. Two things raise it: the repository is public, and its defaults (network binding, setup docs, README claims) are what anyone who clones it gets.
 
 ## How to use this checklist
+
+> **Note 2026-12-01 (R02-C1 to R02-L7):** progress is tracked in [`plans/REVIEW_02_REMEDIATION.md`](../plans/REVIEW_02_REMEDIATION.md). The checkboxes in this audit are not updated.
 
 - Findings are numbered `R02-C1` to `R02-L7` by phase (Critical, High, Medium, Low). Cross-references below use the short form (C1, H4).
 - Each finding has a task checkbox, **Evidence**, **Why** and **Done when**.
@@ -423,6 +426,8 @@ Last verified: 2026-12-01 at `5cbffd3`
   - **Why**: Removing a bad document shouldn't need a raw API call, and patient-identifying case titles shouldn't reach the server logs by default.
 
 ## REVIEW_01 reconciliation
+
+> **Note 2026-12-01 (R02-H1):** current patch states are in [`plans/REVIEW_02_REMEDIATION.md`](../plans/REVIEW_02_REMEDIATION.md#review_01-reconciliation).
 
 REVIEW_01 ticks all twelve patches as done. Their state at `9b3ae72`:
 

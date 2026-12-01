@@ -1,5 +1,35 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R4)
+
+### Added
+- **Configuration guide** (`guides/CONFIGURATION.md`)
+  - The 91 environment variables read outside tests and legacy scripts, plus the per-model URL pattern, with defaults and effects taken from the code.
+- **Testing guide** (`guides/TESTING.md`)
+  - Checks, CI jobs, the test suite, clinical benchmarks and memory checks.
+- **REVIEW_02 remediation plan** (`plans/REVIEW_02_REMEDIATION.md`)
+  - The 29 findings' tasks and Done-when lines, progress notes, and the REVIEW_01 patch states at `647b381`.
+
+### Changed
+- **Pointer lines**
+  - `README.md` §Configuration and §Scripts point to the new guides.
+  - `audits/REVIEW_02.md` gets a `Remediation plan` header line and dated notes at its checklist and reconciliation table. Its recorded text is unchanged.
+- **Folder indexes**
+  - `guides/README.md` lists the two new guides and drops the `Pending R4` line; `plans/README.md` lists the remediation plan as open.
+- **Reorganization plan** (`plans/DOCS_REORG.md`)
+  - Marks R4 complete.
+
+### Files Modified
+- `guides/CONFIGURATION.md`
+- `guides/TESTING.md`
+- `plans/REVIEW_02_REMEDIATION.md`
+- `README.md`
+- `audits/REVIEW_02.md`
+- `guides/README.md`
+- `plans/README.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R3)
 
 ### Changed

@@ -2,7 +2,7 @@
 
 Type: plan
 Status: open
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `647b381`
 Source audit: audits/2026-12-01_DOCS_AUDIT.md
 
 **Goal:** make every document's job obvious from where it lives and what its header says.
@@ -201,9 +201,13 @@ Each phase has four gates: **Moves/Writes** done, **References** updated (or rec
 - Indexes: 2026-12-01, the moved docs are listed in the `plans/`, `audits/`, `guides/`, `specs/` and `incidents/` READMEs with the status from each header; the `Pending R3` lines are gone. `audits/reports/README.md` is not listed in an index.
 - Gate: 2026-12-01 on Node 24.18.0, `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0.
 
-### [ ] R4 — Extract durable content
-- [ ] Write each new file.
-- [ ] Add a pointer line in each source section.
+### [x] R4 — Extract durable content
+- [x] Write each new file.
+  - Verified: 2026-12-01 against code at `647b381`. `guides/CONFIGURATION.md` has one table row for each of the 91 variable names read outside `__tests__/` and `scripts/legacy/` (scripted comparison: none missing, extra or duplicated), plus the `LLM_BASE_URL_<MODEL>` pattern. `guides/TESTING.md` built from `package.json`, both workflow files, `vitest.config.ts`, `__tests__/` and the benchmark and memory scripts; the benchmarks and memory checks were not run. `plans/REVIEW_02_REMEDIATION.md` carries all 29 findings in audit order with their task and Done-when lines (scripted comparison: none missing), all unticked, with progress notes on C1, C4, H1 and M8, the reconciliation states at `647b381`, and A7 with the link to `research/FEATURE_UPDATES_BRANCH.md` under H1.
+- [x] Add a pointer line in each source section.
+  - Verified: 2026-12-01, `README.md` §Configuration and §Scripts link to the new guides; `audits/REVIEW_02.md` has dated notes under "How to use this checklist" and "REVIEW_01 reconciliation" and a `Remediation plan` header line, with no other change.
+- Indexes: 2026-12-01, `guides/README.md` lists `CONFIGURATION.md` and `TESTING.md` and the `Pending R4` line is gone; `plans/README.md` lists `REVIEW_02_REMEDIATION.md` under Open.
+- Gate: 2026-12-01 on Node 24.18.0, existing local install: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0. A script resolving every relative link and anchor in the repo's Markdown reports 338 links, with only the 2 already broken in `MODE_VOTING.md` (C-04).
 
 ### [ ] R5 — Content corrections
 - [ ] **C-01** `README.md`, `.github/PULL_REQUEST_TEMPLATE.md`: code execution claim, network exposure, Research mode, Meditron setup, prerequisites, commands, features, API table, lint wording. (DA-01, DA-02, DA-03, DA-07, DA-08, DA-09, DA-31)
