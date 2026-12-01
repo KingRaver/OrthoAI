@@ -1,0 +1,267 @@
+# DOCS_REORG — Documentation Organization Plan
+
+Type: plan
+Status: open
+Last verified: 2026-12-01 at `ebc50d8`
+Source audit: audits/2026-12-01_DOCS_AUDIT.md
+
+**Goal:** make every document's job obvious from where it lives and what its header says.
+
+**Scope:** the location, labeling, and accuracy of documentation. Code, config, and operator-action findings are listed under "Needs its own plan". The one code edit this plan allows is a path constant that must follow a moved folder (constraint 1).
+
+---
+
+## Rules (adopted at R0)
+
+- Nothing is deleted or archived. Every tracked doc is labeled or listed as "stays".
+- Status is shown by a label header, not by sub-folders.
+- Each plan owns its own progress. Dependencies are links, not copied summaries.
+- Guides, specs and root docs are corrected in place. Plans and audits keep their recorded text; a correction is a dated note citing the finding ID.
+- One phase per commit and PR.
+
+## Agreed decisions (operator, 2026-12-01)
+
+| # | Decision |
+|---|----------|
+| A1 | (Q1) `plans/`, `audits/`, `guides/`, `specs/` and `incidents/` are top-level folders. Private git-ignored files stay in `docs/`. |
+| A2 | (Q2) The benchmark reports folder and the clinical review template move to `audits/`, with the one path constant changed in R3. |
+| A3 | (Q3) The six non-README docs under `app/lib/` move into the folders. Module `README.md` files stay beside the code. |
+| A4 | (Q4) REVIEW_02 progress is tracked in `plans/REVIEW_02_REMEDIATION.md`. The audit keeps its recorded text and gets a pointer. |
+| A5 | (Q5) Nothing outside the repository links to files under `docs/` or `app/lib/*.md`. No stubs or redirects are left behind. |
+| A6 | The file mapping is approved, and with it the proposed rules below. |
+
+## Folder purposes
+
+| Folder | Holds | Question it answers |
+|--------|-------|---------------------|
+| `plans/` | Plans, open or closed | What is being built, and what was |
+| `audits/` | Audit reports: scope, method, findings with evidence | What was found wrong, and when |
+| `guides/` | Setup, operation, runbooks, configuration | How do I run, test, or operate it |
+| `specs/` | Normative descriptions of system behavior | What is the system and how must it behave |
+| `incidents/` | What went wrong, how it was found, what fixed it | What has gone wrong before |
+
+Each folder has a `README.md` index. `decisions/` and `research/` are not created because no tracked doc belongs in them.
+
+## Label header
+
+Goes directly under the H1 title of every labeled file.
+
+```
+Type: plan | audit | guide | spec | decision | research | incident
+Status: open | complete | complete-with-open-items (<items, or the plan that carries them>) | superseded-by <path>
+Last verified: <YYYY-MM-DD> at `<short sha>`
+```
+
+Optional: `Source audit:` (plan), `Remediation plan:` (audit), `Completed:` (closed plan or audit).
+
+Files without an H1: in `docs/audits/COMPLIANCE_AUDIT.md` the header goes under the `**Compliance Audit**` line. In `app/lib/memory/INTEGRATION_GUIDE.md` it goes under the first `#` heading, which is on line 2.
+
+---
+
+## Constraints found during planning
+
+Each was verified against `ebc50d8`.
+
+1. **Code writes to a doc folder.** `scripts/lib/clinical-benchmark-core.mjs:27` sets the report directory to `docs/audits/reports`. Moving that folder requires changing the constant in the same commit.
+2. **Files that tools and links load by path.** `DISCLAIMER.md` is linked from `.github/ISSUE_TEMPLATE/config.yml:4` and `bug_report.yml:10`; `README.md`, `CHANGELOG.md`, `LICENSE.md` and the PR template stay where they are.
+3. **Private docs inside `docs/`.** `docs/STARTUP.md` and `docs/build/` are git-ignored (`.gitignore:77-79`) and the repository is public. They are never moved or added by this plan. Moving them without changing `.gitignore` would make them committable. `docs/` therefore remains on disk.
+4. **A local branch edits docs this plan moves.** `git diff --stat main...feature/updates` lists 14 Markdown files, including `docs/TOOLBAR.md`, `docs/MODE_VOTING.md` and `docs/audits/REVIEW_01.md`. REVIEW_02 H1 plans to port from that branch; after R3, doc hunks must be applied to the new paths. This plan does not touch the branch.
+5. **Relative links break on a move.** Moved files with links to repoint include `REVIEW_02.md` (the large majority), `OPTIMIZATION_AUDIT.md` (22, already broken), the four voice and memory docs, and `dl-codegen/INTEGRATION.md`.
+6. **Test gate.** At baseline `npm run build` and `npx eslint .` fail, and REVIEW_02 C1 records CI as disabled. The gate for each phase is `npm run test:run` (91/91 at baseline) and `npm run type-check`, run locally on Node 20. Do not run `npm run lint`: it rewrites files.
+7. **No immutable code citers.** `git grep` found no doc paths in migrations, hashed content or governed config. Past `CHANGELOG.md` entries cite old paths and stay as written.
+8. **Runtime config.** No phase edits runtime config.
+9. **Branch base.** `origin/main` is at `96d3f04` with the same tree as the baseline. Local `main` is behind; start phase branches from `origin/main`.
+
+---
+
+## File mapping
+
+`Action`: **label** = add the header in place; **move** = `git mv` to the new path, then label; **new** = written in R4; **stays** = no header. Statuses are those at labeling time; R5 changes `complete-with-open-items (C-xx)` to `complete` when the task closes.
+
+### Root
+
+| File | Action |
+|------|--------|
+| `README.md` | stays |
+| `CHANGELOG.md` | stays |
+| `LICENSE.md` | stays |
+| `DISCLAIMER.md` | stays |
+| `.github/PULL_REQUEST_TEMPLATE.md` | stays |
+
+### Moves (22 Markdown files and 1 JSON template)
+
+| Current | New path | Type | Status |
+|---------|----------|------|--------|
+| `docs/SETUP.md` | `guides/SETUP.md` | guide | complete-with-open-items (C-02) |
+| `docs/TOOLBAR.md` | `guides/TOOLBAR.md` | guide | complete-with-open-items (C-03) |
+| `docs/MODE_VOTING.md` | `guides/MODE_VOTING.md` | guide | complete-with-open-items (C-04) |
+| `docs/UNDICI_TIMEOUT_FIX.md` | `incidents/UNDICI_TIMEOUT_FIX.md` | incident | complete |
+| `docs/audits/MEMORY_RELEASE_CHECKLIST.md` | `guides/MEMORY_RELEASE_CHECKLIST.md` | guide | complete-with-open-items (C-06) |
+| `docs/audits/CLINICAL_REASONING_BENCHMARK.md` | `specs/CLINICAL_REASONING_BENCHMARK.md` | spec | complete |
+| `docs/audits/ROADMAP.md` | `plans/ROADMAP.md` | plan | open |
+| `docs/audits/IMPLEMENT_BENCHMARKS.md` | `plans/IMPLEMENT_BENCHMARKS.md` | plan | complete |
+| `docs/audits/IMPROVEMENTS.md` | `plans/IMPROVEMENTS.md` | plan | complete |
+| `docs/audits/COMPLIANCE_AUDIT.md` | `audits/COMPLIANCE_AUDIT.md` | audit | complete |
+| `docs/audits/OPTIMIZATION_AUDIT.md` | `audits/OPTIMIZATION_AUDIT.md` | audit | complete |
+| `docs/audits/REVIEW_01.md` | `audits/REVIEW_01.md` | audit | complete-with-open-items (carried by REVIEW_02 H1) |
+| `docs/audits/REVIEW_02.md` | `audits/REVIEW_02.md` | audit | complete-with-open-items (R02-C1 to R02-L7; carried by `plans/REVIEW_02_REMEDIATION.md` from R4) |
+| `docs/audits/ROADMAP_VERIFICATION.md` | `audits/ROADMAP_VERIFICATION.md` | audit | complete |
+| `docs/audits/YAML.md` | `audits/YAML.md` | audit | complete-with-open-items (its three action items) |
+| `docs/audits/reports/README.md` | `audits/reports/README.md` | guide | complete |
+| `docs/audits/clinical-review-template.json` | `audits/clinical-review-template.json` | — | no header (JSON) |
+| `app/lib/memory/INTEGRATION_GUIDE.md` | `guides/MEMORY_INTEGRATION_GUIDE.md` | guide | superseded-by app/lib/memory/README.md |
+| `app/lib/memory/FILE_MANIFEST.md` | `guides/MEMORY_FILE_MANIFEST.md` | guide | superseded-by app/lib/memory/README.md |
+| `app/lib/voice/QUICK_TEST.md` | `guides/VOICE_QUICK_TEST.md` | guide | superseded-by app/lib/voice/README.md |
+| `app/lib/voice/VOICE_OPTIMIZATION.md` | `incidents/VOICE_OPTIMIZATION.md` | incident | superseded-by app/lib/voice/README.md |
+| `app/lib/voice/SPEECH_DETECTION_FIX.md` | `incidents/SPEECH_DETECTION_FIX.md` | incident | complete |
+| `app/lib/dl-codegen/INTEGRATION.md` | `guides/DL_CODEGEN_INTEGRATION.md` | guide | superseded-by app/lib/dl-codegen/README.md |
+
+After these moves no tracked file remains in `docs/`.
+
+### Docs that stay in place and are labeled (listed in their folder's index)
+
+| File | Type | Status | Listed in |
+|------|------|--------|-----------|
+| `app/lib/memory/README.md` | spec | complete-with-open-items (C-05) | `specs/README.md` |
+| `app/lib/strategy/README.md` | spec | complete-with-open-items (C-08) | `specs/README.md` |
+| `app/lib/learning/README.md` | spec | complete-with-open-items (C-09) | `specs/README.md` |
+| `app/lib/domain/README.md` | spec | complete-with-open-items (C-10) | `specs/README.md` |
+| `app/lib/voice/README.md` | spec | complete-with-open-items (C-11) | `specs/README.md` |
+| `app/lib/dl-codegen/README.md` | spec | complete-with-open-items (C-12) | `specs/README.md` |
+| `scripts/legacy/README.md` | guide | complete | `guides/README.md` |
+
+### Not documentation or not tracked, untouched
+
+- `app/lib/dl-codegen/requirements.txt`, `public/codesnippets.json`.
+- `docs/STARTUP.md`, `docs/build/` (private, constraint 3).
+
+### New files (written in R4)
+
+| Path | Built from |
+|------|-----------|
+| `guides/CONFIGURATION.md` | Direct inspection of every environment variable read in code; `README.md` §Configuration |
+| `guides/TESTING.md` | `package.json` scripts, `.github/workflows/ci.yml`, `__tests__/`, `scripts/benchmark-*.mjs`, `README.md` §Scripts |
+| `plans/REVIEW_02_REMEDIATION.md` | The checklist and reconciliation table in `audits/REVIEW_02.md` |
+
+Extraction copies content forward. The source keeps its text and gets a pointer line.
+
+---
+
+## Phases
+
+Each phase has four gates: **Moves/Writes** done, **References** updated (or recorded as frozen), **Tests** (`npm run test:run` and `npm run type-check` green on Node 20), **Docs** (changelog entry, this file updated).
+
+### [x] R0 — Adopt this plan
+- [x] Operator answers Q1–Q5.
+  - Verified: 2026-12-01, answers recorded as A1–A5.
+- [x] Operator approves the file mapping.
+  - Verified: 2026-12-01, approval recorded as A6.
+
+### [ ] R1 — Folders and indexes
+- [ ] Create `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, each with a `README.md` index.
+- [ ] `plans/README.md`: open first, closed below; name, path, header status only; empty "Frozen references" section.
+
+### [ ] R2 — Label everything in place
+- [ ] Add the header to the 7 files in "Docs that stay in place". Header only, no other edits.
+
+### [ ] R3 — Moves
+- [ ] `git mv` the 23 files in the move table, one commit; label the 22 Markdown files at their new paths.
+- [ ] Same commit: set `DEFAULT_REPORT_DIR` in `scripts/lib/clinical-benchmark-core.mjs` to the new reports folder (A2).
+- [ ] Update live references: `README.md:191`, `app/lib/memory/README.md` (lines 90-92, 386, 630, 818-819), `app/lib/voice/README.md` (tree and related-docs links), and every relative link inside moved files. Recorded evidence paths in plan and audit text are frozen; clickable links are repointed.
+- [ ] Repoint `Remediation plan` / `Source audit` lines if needed.
+- [ ] Immutable citers left as written and listed under "Frozen references" in `plans/README.md`.
+- [ ] Sweep with `git grep -n -F` for every old path; zero hits outside frozen ones and this plan's and the audit's text.
+- [ ] No cross-plan "update plan X in the same commit" rule was found; confirm by search.
+
+### [ ] R4 — Extract durable content
+- [ ] Write each new file.
+- [ ] Add a pointer line in each source section.
+
+### [ ] R5 — Content corrections
+- [ ] **C-01** `README.md`, `.github/PULL_REQUEST_TEMPLATE.md`: code execution claim, network exposure, Research mode, Meditron setup, prerequisites, commands, features, API table, lint wording. (DA-01, DA-02, DA-03, DA-07, DA-08, DA-09, DA-31)
+- [ ] **C-02** `guides/SETUP.md`: network exposure and loopback commands, Meditron server (from code, not from private docs), unused variable, Node version. (DA-02, DA-07, DA-08)
+- [ ] **C-03** `guides/TOOLBAR.md`: actual controls, Research mode, retrieval fallback, built features. (DA-03, DA-04, DA-10, DA-11)
+- [ ] **C-04** `guides/MODE_VOTING.md`: current modes, paths, IDs, navigation, dead links. (DA-12)
+- [ ] **C-05** `app/lib/memory/README.md`: deletion limits, privacy statement, setup, defaults, API. (DA-03, DA-05, DA-08, DA-14)
+- [ ] **C-06** `guides/MEMORY_RELEASE_CHECKLIST.md`: a rollback procedure that works today (toolbar controls and stored preferences). (DA-06)
+- [ ] **C-07** Superseded guides and incidents: one dated note each. `MEMORY_INTEGRATION_GUIDE` (DA-05, DA-15), `MEMORY_FILE_MANIFEST` (DA-16), `VOICE_QUICK_TEST` and `VOICE_OPTIMIZATION` (DA-20), `DL_CODEGEN_INTEGRATION` (DA-22)
+- [ ] **C-08** `app/lib/strategy/README.md`: workflow-only strategy, models, variables, database path. (DA-17)
+- [ ] **C-09** `app/lib/learning/README.md`: what chooses models today. (DA-18)
+- [ ] **C-10** `app/lib/domain/README.md`: seven modes, file list. (DA-26)
+- [ ] **C-11** `app/lib/voice/README.md`: services, setup, variables, thresholds. (DA-19)
+- [ ] **C-12** `app/lib/dl-codegen/README.md`: disabled state, missing scripts. (DA-22)
+- [ ] **C-13** `incidents/UNDICI_TIMEOUT_FIX.md`, `incidents/SPEECH_DETECTION_FIX.md`: dated correction notes. (DA-13, DA-21)
+- [ ] **C-14** `plans/ROADMAP.md`: dated note on phase status, linking the verification audit. (DA-23)
+- [ ] **C-15** `audits/REVIEW_01.md`, `audits/OPTIMIZATION_AUDIT.md`, `audits/ROADMAP_VERIFICATION.md`: dated notes. (DA-24, DA-27, DA-28)
+- [ ] **C-16** `plans/IMPLEMENT_BENCHMARKS.md`, `plans/IMPROVEMENTS.md`: dated notes; benchmark operations written into `guides/TESTING.md` from code. (DA-25, DA-30)
+
+### Audit coverage
+
+| Finding | Handled by |
+|---------|-----------|
+| DA-01 | C-01 |
+| DA-02 | C-01, C-02 |
+| DA-03 | C-01, C-03, C-05 |
+| DA-04 | C-03 |
+| DA-05 | C-05, C-07 |
+| DA-06 | C-06 |
+| DA-07 | C-01, C-02 |
+| DA-08 | C-01, C-02, C-05 |
+| DA-09 | C-01 |
+| DA-10 | C-03 |
+| DA-11 | C-03 |
+| DA-12 | C-04 |
+| DA-13 | C-13 |
+| DA-14 | C-05 |
+| DA-15 | C-07 |
+| DA-16 | C-07 |
+| DA-17 | C-08 |
+| DA-18 | C-09 |
+| DA-19 | C-11 |
+| DA-20 | C-07 |
+| DA-21 | C-13 |
+| DA-22 | C-07, C-12 |
+| DA-23 | C-14 |
+| DA-24 | C-15 |
+| DA-25 | C-16 |
+| DA-26 | C-10 |
+| DA-27 | C-15 |
+| DA-28 | C-15 |
+| DA-29 | R6 (past entries stay as written; new entries go newest first with unique headings) |
+| DA-30 | C-16 |
+| DA-31 | C-01 |
+
+### [ ] R6 — Keeping it current
+- [ ] Every plan update also updates its `Last verified` line.
+- [ ] Progress is recorded only in the plan that owns it.
+- [ ] `README.md` links to `plans/README.md` instead of stating plan status.
+- [ ] New changelog entries go at the top with unique headings.
+
+---
+
+## Open questions
+
+None. Q1–Q5 were answered on 2026-12-01 (A1–A5).
+
+---
+
+## Needs its own plan
+
+REVIEW_02 already records most of these; its text owns their status.
+
+**Code**
+- **DA-01** code-execution isolation (R02-H8)
+- **DA-02** bind app and Chroma to loopback (R02-C3)
+- **DA-03** what Research mode sends (R02-H3)
+- **DA-04** cross-conversation retrieval fallback (R02-C2)
+- **DA-05** complete data deletion (R02-H2)
+- **DA-06** environment rollback overridden by stored and per-request preferences (related: R02-M2)
+- **DA-07** detect and label a missing second model (R02-H5)
+- **DA-08**, **DA-31** build, `analyze` and `lint` scripts (R02-C1, R02-M7)
+
+**Configuration**
+- A committed `.env.example` and pinned Node version (R02-M8)
+
+**Operator actions**
+- Re-enable CI and CodeQL (R02-C1)
+- Push or retire `feature/updates` (R02-H1), ideally before R3 (constraint 4)

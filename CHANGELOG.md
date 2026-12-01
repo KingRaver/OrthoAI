@@ -1,5 +1,19 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R0)
+
+### Added
+- **Documentation audit** (`audits/2026-12-01_DOCS_AUDIT.md`)
+  - Checks the 34 tracked Markdown files against the code at `ebc50d8`: 7 high, 18 medium, and 6 low findings.
+- **Documentation reorganization plan** (`plans/DOCS_REORG.md`)
+  - Maps each document to a purpose-named folder and sets out phases R0–R6. R0 (adoption) is complete.
+  - Documentation only; no files are moved and no findings are fixed by this change.
+
+### Files Modified
+- `audits/2026-12-01_DOCS_AUDIT.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01
 
 ### Added
