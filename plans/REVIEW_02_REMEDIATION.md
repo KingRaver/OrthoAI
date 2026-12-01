@@ -1,0 +1,307 @@
+# REVIEW_02 Remediation
+
+Type: plan
+Status: open
+Last verified: 2026-12-01 at `647b381`
+Source audit: audits/REVIEW_02.md
+
+Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4](DOCS_REORG.md#agreed-decisions-operator-2026-12-01)). The audit keeps its recorded text, including evidence and reasons.
+
+## How to use this checklist
+
+- Tasks and Done-when lines are copied from the audit. Short forms such as C1 and H4 refer to its finding numbers.
+- Line numbers in copied text refer to the audit's baseline, `9b3ae72`.
+- Tick a box only together with the SHA of the commit on `main` that lands it, for example `- [x] … (landed in abc1234)`.
+- Progress notes describe `main` at `647b381`. A finding without one has no progress recorded since the audit.
+
+## Phase 1 — Critical
+
+### R02-C1 — The build fails from a clean checkout, and CI and CodeQL are switched off
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-c1--the-build-fails-from-a-clean-checkout-and-ci-and-codeql-are-switched-off)
+
+- [ ] **R02-C1** Fix the build: switch `build` to `next build --webpack`, or remove the unused `@chroma-core/default-embed` and re-test Turbopack. Fix the 13 lint errors, and make `lint` check-only by moving `--fix` into a `lint:fix` script. Then re-enable the CI and CodeQL workflows.
+  - **Done when**:
+    - On a clean checkout under Node 20, `npm run build` and `npx eslint .` exit 0.
+    - `gh workflow enable CI` and `gh workflow enable CodeQL` have been run, and both workflows pass on `main`.
+  - **Progress (2026-12-01)**: Partly landed.
+    - Landed: `build` is `next build --webpack` (6127bbe). The lint errors are fixed (f5538a4): `npx eslint .` reports 0 errors and 6 warnings. The CI and CodeQL workflows are active, and every check passes on `main` at `647b381`.
+    - Open: `lint` still passes `--fix`, and there is no `lint:fix` script.
+    - The Done-when line names Node 20. CI has run Node 24 since 7796477, and `npm ci` was recorded failing on Node 20.19.6 ([DOCS_REORG constraint 6](DOCS_REORG.md#constraints-found-during-planning)).
+
+### R02-C2 — Workflow replies drop `conversationId`, so memory searches every conversation
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation)
+
+- [ ] **R02-C2** Return `conversationId` from the workflow branch of `/api/llm`. Make cross-conversation retrieval opt-in, or limit it to the active case.
+  - **Done when**:
+    - A route test sends two turns that take the workflow branch, and both land in one conversation.
+    - A retrieval test gets nothing from other conversations unless that is explicitly enabled.
+
+### R02-C3 — The app and Chroma listen on every network interface, with no authentication
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-c3--the-app-and-chroma-listen-on-every-network-interface-with-no-authentication)
+
+- [ ] **R02-C3** Bind to loopback:
+  - `next dev -H 127.0.0.1` and `next start -H 127.0.0.1` ([package.json:7](../package.json#L7), [:9](../package.json#L9)).
+  - Publish Chroma as `-p 127.0.0.1:8000:8000` ([package.json:25](../package.json#L25)).
+  - Optionally, add a `proxy.ts` (Next 16's replacement for `middleware.ts`) that rejects requests whose `Host` or `Origin` isn't loopback.
+  - **Done when**: `lsof -nP -iTCP -sTCP:LISTEN` shows the app's port and port 8000 bound to `127.0.0.1` only.
+
+### R02-C4 — Known-vulnerable dependencies, and an image optimizer open to any host
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-c4--known-vulnerable-dependencies-and-an-image-optimizer-open-to-any-host)
+
+- [ ] **R02-C4** Delete `images.remotePatterns` ([next.config.ts:20](../next.config.ts#L20)). Upgrade `next` to a release that `npm audit` reports clean, and `mathjs` to 15.2.0 or later (PR #24). Remove the unused `ai` dependency, and `zod` too unless M1 adopts it.
+  - **Done when**: `npm audit --omit=dev` lists no critical or high advisory for `next` or `mathjs`, and `next.config.ts` has no `remotePatterns`.
+  - **Progress (2026-12-01)**: Partly landed.
+    - Landed: `next` is `^16.4.6` (dd28f98) and `mathjs` is `^15.3.0` (993ce70). `npm audit --omit=dev` lists no advisory for either.
+    - Open: `images.remotePatterns` is still in `next.config.ts`, and `ai` and `zod` are still declared and not imported.
+    - The same audit run reports 1 critical, 18 high, 6 moderate and 3 low advisories in other packages, including `undici`, which `package.json` declares directly.
+
+## Phase 2 — High
+
+### R02-H1 — REVIEW_01's fixes sit in an unpushed local commit, while its checklist reached `main` marked done
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h1--review_01s-fixes-sit-in-an-unpushed-local-commit-while-its-checklist-reached-main-marked-done)
+
+- [ ] **R02-H1** Push `feature/updates` so the work exists somewhere other than one disk. Then port these from `2e049a0` onto `main`:
+  - the P02, P03, P05, P08 and P11 changes
+  - the four test files `main` lacks
+
+  Finish P10 too. Port hunk by hunk rather than merging: `main` has 28 commits (including merges) that the branch lacks, and the commit touches 58 files.
+  - **Done when**: every row in the reconciliation table names a commit on `main`, and `feature/updates` is either on GitHub or deliberately deleted.
+  - **Progress (2026-12-01)**: Open. The operator decided to delete `feature/updates` and not keep its code ([DOCS_REORG A7](DOCS_REORG.md#agreed-decisions-operator-2026-12-01)). What it held is recorded in [`research/FEATURE_UPDATES_BRANCH.md`](../research/FEATURE_UPDATES_BRANCH.md).
+    - Under A7, the push and the port from `2e049a0`, including its four test files, no longer apply. P02, P03, P05, P08 and P11 are still missing from `main` and P10 is still partial (see the [reconciliation table](#review_01-reconciliation)). The record describes [what the branch did for each](../research/FEATURE_UPDATES_BRANCH.md#fixes-that-main-lacks).
+    - `origin` no longer lists `feature/updates`. The local branch still exists at `2e049a0`; deleting it is an operator action.
+
+### R02-H2 — The Memory toggle doesn't control what is stored, and there's no way to delete data
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data)
+
+- [ ] **R02-H2** Make persistence follow the Memory setting, or add an explicit no-store mode. Stop storing raw query text in metrics tables. Add a conversation list and delete that also removes Chroma vectors, and make deleting a case delete its linked conversations.
+  - **Done when**:
+    - With Memory off, a chat turn adds no rows to messages, metrics or Chroma (route test).
+    - A delete endpoint removes a conversation from both SQLite and Chroma.
+
+### R02-H3 — Research mode sends raw messages to PubMed, and a date cursor starves later searches
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches)
+
+- [ ] **R02-H3** Build PubMed queries from extracted clinical terms instead of the raw message. Stop using the sync cursor as `mindate` for ad-hoc searches, and surface fetch failures.
+  - **Done when**:
+    - A unit test shows that a second, unrelated search isn't date-limited by the first.
+    - The outgoing `term` contains no free-text narrative.
+
+### R02-H4 — Full-text search fails on uppercase "OR", "AND" and "NOT"
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h4--full-text-search-fails-on-uppercase-or-and-and-not)
+
+- [ ] **R02-H4** Add one shared FTS5 query builder that wraps each token in double quotes, and use it in all six places.
+  - **Done when**: unit tests run every builder on input containing `OR`, `AND`, `NOT` and `"` with no error.
+
+### R02-H5 — The ensemble's confidence signals overstate certainty
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h5--the-ensembles-confidence-signals-overstate-certainty)
+
+- [ ] **R02-H5** Do all of the following:
+  - Document and health-check the Meditron server.
+  - Fail, or label the run, when a model has no configured URL.
+  - Report agreement as unknown when fewer than two models answered.
+  - Show the low-consensus flag in the UI.
+  - **Done when**: with the Meditron server stopped, `/api/health` reports degraded, the response flags its agreement, and the UI shows low consensus.
+
+### R02-H6 — A red-flag detector exists, but chat never runs it
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h6--a-red-flag-detector-exists-but-chat-never-runs-it)
+
+- [ ] **R02-H6** Make `detectRedFlags` ([decisionSupport.ts:231](../app/lib/clinical/decisionSupport.ts#L231)) negation- and context-aware. Then run it on chat input before generation, and show what it finds in the reply and the UI.
+  - **Done when**:
+    - A route test describing saddle anesthesia with urinary retention gets a red-flag block.
+    - Unit tests cover the three false-positive phrasings above.
+
+### R02-H7 — The learning loop trains on constants and on broken latency figures
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h7--the-learning-loop-trains-on-constants-and-on-broken-latency-figures)
+
+- [ ] **R02-H7** Measure latency on the server, learn quality only from explicit feedback, and remove the hard-coded quality scores.
+  - **Done when**: stored latencies match server-side timings, and no quality constants remain on the request path.
+
+### R02-H8 — The code-execution tool's "sandbox" is `node:vm`, and its Python path can't run
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)
+
+- [ ] **R02-H8** Do this before tools are re-enabled (M3):
+  - Remove the JavaScript executor, or move it to a separate process with no host bindings.
+  - Fix or remove the Pyodide path.
+  - Correct the README's "Sandboxed" claim.
+  - **Done when**: no tool handler imports `node:vm`, and the README describes the isolation that actually exists.
+  - **Note (2026-12-01), not reproduced**: from reading the code, code execution may be reachable today: with `ENABLE_CODE_EXEC=true`, a failed combined workflow falls through to a path where tools can be on. See the [audit note](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run).
+
+## Phase 3 — Medium
+
+### R02-M1 — Request bodies aren't validated
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m1--request-bodies-arent-validated)
+
+- [ ] **R02-M1** Add schemas for request bodies, starting with `/api/llm`: require a `messages` array, accept only `user` and `assistant` roles, and type `model`. Enforce size limits before reading upload and audio bodies.
+  - **Done when**:
+    - `/api/llm` returns 400 for a `system` role or a missing `messages` array.
+    - Oversized uploads are rejected before the body is read.
+
+### R02-M2 — Requests rewrite server-wide settings
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m2--requests-rewrite-server-wide-settings)
+
+- [ ] **R02-M2** Pass RAG preferences as per-request options instead of writing them to `process.env`.
+  - **Done when**: no request-handling code under `app/` assigns to `process.env`.
+
+### R02-M3 — Retrieved text carries system-prompt authority, and the tool allowlist only controls what the model is told
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m3--retrieved-text-carries-system-prompt-authority-and-the-tool-allowlist-only-controls-what-the-model-is-told)
+
+- [ ] **R02-M3** Move memory, case, knowledge and evidence blocks out of the system prompt into a clearly delimited context message. Make the executor refuse tools that `getTools()` doesn't list, and respect the user's Tools toggle.
+  - **Done when**: a test shows the executor refusing a tool that `getTools()` doesn't list, and the system prompt contains no retrieved text.
+
+### R02-M4 — Token budgets ignore the model's context window
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m4--token-budgets-ignore-the-models-context-window)
+
+- [ ] **R02-M4** Read each `llama-server`'s `n_ctx` from `/props`, size `max_tokens` and injected context to fit, and truncate knowledge chunks.
+  - **Done when**: each request logs that prompt tokens plus `max_tokens` fit within that server's `n_ctx`.
+
+### R02-M5 — Chroma's data is probably not persisted to `.data/chroma`, and there's no way to rebuild it
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m5--chromas-data-is-probably-not-persisted-to-datachroma-and-theres-no-way-to-rebuild-it)
+
+- [ ] **R02-M5** Confirm where the container writes (`docker inspect chromadb`), fix the volume mount, and pin the image tag. Add a `memory:reindex` script built on the existing `getPendingEmbeddings` ([sqlite.ts:1101](../app/lib/memory/storage/sqlite.ts#L1101)).
+  - **Done when**: `.data/chroma` grows after a chat turn, and `npm run memory:reindex` rebuilds the collection from SQLite.
+
+### R02-M6 — The reference data is empty out of the box
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m6--the-reference-data-is-empty-out-of-the-box)
+
+- [ ] **R02-M6** Seed the bundled reference items and guideline templates at startup, idempotently (for example from `instrumentation.ts`). Ship an import script for ICD-10-CM, which is public domain. Document an import path for CPT, which is AMA-licensed (import it, don't bundle it), and for drugs.
+  - **Done when**: a fresh `.data/` has rows in `clinical_reference_items` after the first start, and `GET /api/codes/icd10` returns results after the import script runs.
+
+### R02-M7 — Dead code, and features the README advertises that don't exist
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m7--dead-code-and-features-the-readme-advertises-that-dont-exist)
+
+- [ ] **R02-M7** Remove the following, or wire them up, and make the README match:
+  - [DicomViewer.tsx](../components/DicomViewer.tsx) (459 lines), with its `@cornerstonejs/core`, `@cornerstonejs/tools` and `dicom-parser` dependencies
+  - [VoiceOrb.tsx](../components/VoiceOrb.tsx) (215 lines)
+  - the dl-codegen module
+  - the `analyze` and `test:coverage` scripts (fix or delete)
+  - **Done when**: every feature in the README is reachable from the UI, and every `package.json` script runs.
+  - **Operator decision (2026-12-01)**: `DicomViewer.tsx` will be wired in, not removed, so its `@cornerstonejs/core`, `@cornerstonejs/tools` and `dicom-parser` dependencies stay. This decision covers only the viewer.
+
+### R02-M8 — The setup can't be reproduced from the repo
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m8--the-setup-cant-be-reproduced-from-the-repo)
+
+- [ ] **R02-M8** Make a fresh clone reproducible:
+  - Add `.nvmrc`, pinned to a Node version CI tests (20.19 or later, or 22.13 or later), and `"engines": { "node": "^20.19.0 || ^22.13.0 || >=24.0.0" }`.
+  - Fix the README's "Node.js 18+" ([README.md:74](../README.md#L74)).
+  - Commit a `.env.example`, adding `!.env.example` after `.env*` in [.gitignore:34](../.gitignore#L34).
+  - Move the multi-model setup out of the git-ignored `docs/STARTUP.md` into tracked docs.
+  - Add a `requirements.txt` for the voice workers.
+  - **Done when**: `nvm use && npm ci && npm run test:run` passes on a fresh clone, and `.env.example` lists every variable the code reads.
+  - **Progress (2026-12-01)**: Open.
+    - CI has run Node 24 since 7796477. There is no `.nvmrc`, `engines` field, `.env.example` or voice `requirements.txt`, `README.md` still says Node.js 18+, and the Meditron server setup is not in tracked docs.
+    - The environment variables are now documented in [`guides/CONFIGURATION.md`](../guides/CONFIGURATION.md).
+
+### R02-M9 — No error boundaries, errors are hidden, and requests can't be cancelled
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m9--no-error-boundaries-errors-are-hidden-and-requests-cant-be-cancelled)
+
+- [ ] **R02-M9** Add `app/error.tsx`, `app/global-error.tsx` and `app/not-found.tsx`. Show the server's error message in Chat ([Chat.tsx:308](../components/Chat.tsx#L308)). Add a Cancel button backed by `AbortController`, and pass `req.signal` through to model calls.
+  - **Done when**: a thrown render error shows the boundary, and Cancel aborts the upstream `llama-server` request.
+
+### R02-M10 — No tests at the API-route level
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-m10--no-tests-at-the-api-route-level)
+
+- [ ] **R02-M10** Add route tests for `/api/llm` covering:
+  - the response shape, including `conversationId` on every branch
+  - `saveMessage` metadata
+  - persistence with Memory off
+  - conversation scoping
+
+  Add unit tests for `decisionSupport.ts` and the shared FTS builder.
+  - **Done when**: these tests run in CI.
+
+## Phase 4 — Low / Enhancements
+
+### R02-L1 — Modernize the security headers
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l1--modernize-the-security-headers)
+
+- [ ] **R02-L1** Drop the deprecated `X-XSS-Protection` header ([next.config.ts:38](../next.config.ts#L38)). Add `Content-Security-Policy`, `Referrer-Policy: no-referrer` and `Permissions-Policy: microphone=(self), camera=(), geolocation=()`.
+
+### R02-L2 — Consolidate the six SQLite files
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l2--consolidate-the-six-sqlite-files)
+
+- [ ] **R02-L2** Move the auxiliary stores into `orthoai.db`, or at least honor `MEMORY_DB_PATH`. Close connections on shutdown, reuse one connection in analytics, and delete the orphaned files.
+
+### R02-L3 — Split the LLM route handler, and delete the dead client code
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l3--split-the-llm-route-handler-and-delete-the-dead-client-code)
+
+- [ ] **R02-L3** Split the `POST` handler ([llm/route.ts:77-981](../app/api/llm/route.ts#L77-L981)) into separate modules:
+  - request parsing
+  - context assembly
+  - the workflow branch
+  - the streaming branch
+  - the tool loop
+  - persistence
+
+  Remove Chat.tsx's dead streaming branch (P08, H1), and use the shared FTS builder (H4).
+
+### R02-L4 — Bring the streaming path up to parity
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l4--bring-the-streaming-path-up-to-parity)
+
+- [ ] **R02-L4** Send the `Authorization` header on streaming fetches ([llm/route.ts:561-569](../app/api/llm/route.ts#L561-L569)). Support streamed tool calls. Keep `temperature`, `top_p` and `tools` on tool-loop follow-up calls ([llm/route.ts:783-788](../app/api/llm/route.ts#L783-L788)).
+
+### R02-L5 — The consensus score measures topic similarity, not agreement
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l5--the-consensus-score-measures-topic-similarity-not-agreement)
+
+- [ ] **R02-L5** Compare the diagnosis and plan extracted from each ensemble answer, instead of the similarity of the whole responses.
+
+### R02-L6 — Extra CI checks
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l6--extra-ci-checks)
+
+- [ ] **R02-L6** Add these checks:
+  - Run `npm run benchmark:clinical:decision-support` in CI. It scores the rule-based engine and makes no model calls.
+  - Add `python` to CodeQL's language matrix ([codeql.yml:22](../.github/workflows/codeql.yml#L22)).
+  - Add a `pip` entry to Dependabot once M8 adds a requirements file.
+  - Make the Track-C tests fail in CI instead of skipping.
+
+### R02-L7 — Small fixes
+
+[Finding and evidence](../audits/REVIEW_02.md#r02-l7--small-fixes)
+
+- [ ] **R02-L7** Add a delete action for knowledge documents in the UI, and log case titles only in debug mode ([llm/route.ts:303](../app/api/llm/route.ts#L303)).
+
+## REVIEW_01 reconciliation
+
+States at `647b381`. The audit's own table gives the states at `9b3ae72`.
+
+| Patch | State | Evidence |
+|---|---|---|
+| P01 — route context signatures (R01-001) | Landed | `4b4d866` (2026-02-27) |
+| P02 — workflow `conversationId` (R01-002) | **Missing** | [llm/route.ts:495-510](../app/api/llm/route.ts#L495-L510) |
+| P03 — `saveMessage` metadata (R01-003) | **Missing** | [llm/route.ts:480](../app/api/llm/route.ts#L480) |
+| P04 — mode interaction logging (R01-004, R01-005) | Landed | `0e72b7d` (2026-02-27) |
+| P05 — workflow-only analytics (R01-006) | **Missing** | [analytics/route.ts:42](../app/api/analytics/route.ts#L42) |
+| P06 — dashboard copy (R01-007) | Landed | `0e72b7d` (2026-02-27) |
+| P07 — exclude `scripts/legacy` from type-check (R01-008) | Landed | `4b4d866` (2026-02-27) |
+| P08 — remove dead streaming client code (R01-009) | **Missing** | [Chat.tsx:351-507](../components/Chat.tsx#L351-L507) |
+| P09 — timeout defaults (R01-010) | Landed | `26c89ec` (2026-02-06) |
+| P10 — stale docs (R01-011) | **Partial** | [MODE_VOTING.md:86](../guides/MODE_VOTING.md#L86) and [voice/README.md:1](../app/lib/voice/README.md#L1) still say "Hacker Reign" |
+| P11 — DL codegen gate (R01-012) | **Missing** | No code on `main` reads `ENABLE_DL_CODEGEN` |
+| P12 — rebuild `better-sqlite3` (R01-013) | Resolved on the development machine | 91/91 tests pass under Node 24.18.0; local state, so no commit |

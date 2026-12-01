@@ -152,6 +152,8 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ## Configuration
 
+Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGURATION.md).
+
 ### Environment Variables
 
 | Variable | Default | Description |
@@ -176,6 +178,8 @@ Open [http://localhost:3000](http://localhost:3000)
 - Nomic Embed Text v1.5
 
 ## Scripts
+
+Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING.md).
 
 | Command | Description |
 |---------|-------------|

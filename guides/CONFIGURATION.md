@@ -1,0 +1,272 @@
+# Configuration
+
+Type: guide
+Status: complete
+Last verified: 2026-12-01 at `647b381`
+
+Every environment variable the code reads, outside `__tests__/` and `scripts/legacy/`. Defaults and effects are taken from the code.
+
+## How values are set
+
+- The app reads `.env.local` through Next.js. Restart the app after a change.
+- `.env*` files are git-ignored. The repository has no `.env.example`.
+- Scripts under `scripts/` do not load `.env` files. Export variables in the shell that runs them.
+- `NEXT_PUBLIC_*` values are built into the browser bundle, so a production build must be rebuilt after a change.
+- Unless a table says otherwise, a switch is on only when its value is exactly `true`.
+- Limits shown in the tables are applied by the code. The range checks in [`app/lib/memory/config.ts`](../app/lib/memory/config.ts) are not run by the app, so other memory values are used as given.
+
+A starting `.env.local`:
+
+```bash
+# LLM Configuration
+LLM_BASE_URL=http://127.0.0.1:8080/v1
+LLM_DEFAULT_MODEL=biomistral-7b-instruct
+EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
+EMBEDDING_MODEL=nomic-embed-text
+
+# Storage Configuration
+MEMORY_DB_PATH=./.data/orthoai.db
+CHROMA_HOST=localhost
+CHROMA_PORT=8000
+```
+
+## Models
+
+| Role | Model | Notes |
+|------|-------|-------|
+| Primary (clinical decision support) | BioMistral 7B (Q4_K_M or Q5_K_M quantization) | Model name `biomistral-7b-instruct` |
+| Second ensemble model | Meditron 7B | Model name `meditron-7b`; the combined workflow calls it ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)) |
+| Embeddings | Nomic Embed Text v1.5 | Model name `nomic-embed-text` |
+
+## Model servers
+
+Read in [`app/lib/llm/config.ts`](../app/lib/llm/config.ts).
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `LLM_BASE_URL` | `http://localhost:8080/v1` | OpenAI-compatible server. Used when no per-model URL applies |
+| `LLM_BASE_URL_<MODEL>` | unset | Server for one model. `<MODEL>` is the model name in upper case with `-` replaced by `_`, for example `LLM_BASE_URL_MEDITRON_7B` |
+| `MODEL_ENDPOINTS` | unset | JSON map of model name to base URL, for example `{"meditron-7b":"http://127.0.0.1:8082/v1"}`. Invalid JSON is ignored with a warning |
+| `LLM_API_KEY` | `llama.cpp` | API key for the OpenAI client (non-streaming single-model requests). The other model requests send no key |
+| `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Model for requests that name none, for summaries when `SUMMARY_MODEL` is unset, and in the health report. The workflow strategy chooses its own models |
+| `LLM_REQUEST_TIMEOUT_MS` | `900000` | Request timeout, limited to 600000–1200000 (10 to 20 minutes) |
+| `EMBEDDING_BASE_URL` | `LLM_BASE_URL`, then the default above | Embedding server |
+| `EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model name |
+| `EMBEDDING_CACHE_SIZE` | `1000` | Number of embeddings cached in memory ([`embeddings.ts`](../app/lib/memory/rag/embeddings.ts)) |
+
+For each model, the URL is chosen in this order: `LLM_BASE_URL_<MODEL>`, then `MODEL_ENDPOINTS`, then `LLM_BASE_URL`. A model with no URL of its own is sent to `LLM_BASE_URL`.
+
+Per-model URLs apply to the ensemble, the model chain and streaming single-model requests. Non-streaming single-model requests and conversation summaries always use `LLM_BASE_URL`.
+
+## Retries and circuit breaker
+
+Read in [`app/lib/llm/resilience.ts`](../app/lib/llm/resilience.ts). These apply to single-model requests, not to the ensemble or the model chain.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `LLM_FALLBACK_MODELS` | `biomistral-7b-instruct,meditron-7b` | Comma-separated models tried after the selected model fails |
+| `LLM_REQUEST_RETRIES` | `2` | Retries per model for retryable errors |
+| `LLM_RETRY_BASE_DELAY_MS` | `500` | First retry delay, doubled each time; at least 50 |
+| `LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `4` | Consecutive failures that stop calls to a model |
+| `LLM_CIRCUIT_BREAKER_COOLDOWN_MS` | `30000` | How long calls to that model stay stopped |
+
+## Strategy
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `FORCE_SIMPLE_WORKFLOW` | off | Always use the single-model decision ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)) |
+
+## Storage
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `MEMORY_DB_PATH` | `./.data/orthoai.db` | Main SQLite database ([`storage/index.ts`](../app/lib/memory/storage/index.ts)). Also read by the benchmark and memory scripts |
+| `CHROMA_HOST` | `localhost` | ChromaDB host ([`retrieval.ts`](../app/lib/memory/rag/retrieval.ts)) |
+| `CHROMA_PORT` | `8000` | ChromaDB port. `npm run chroma-start` always publishes 8000 |
+
+These databases have fixed paths under `.data/` that no variable changes: `mode_analytics.db`, `parameter_tuning.db`, `learning_patterns.db`, `quality_predictions.db` and `strategy_analytics.db`.
+
+## Memory
+
+Read in [`app/lib/memory/config.ts`](../app/lib/memory/config.ts) unless noted.
+
+### Retrieval preferences
+
+| Variable | Default | Range | Effect |
+|----------|---------|-------|--------|
+| `RAG_HYBRID` | off | on / off | Combine vector search with full-text search |
+| `RAG_CHUNKING` | off | on / off | Chunk messages for retrieval |
+| `RAG_TOKEN_BUDGET` | `1000` | 100–5000 | Token budget for memory context in the prompt |
+| `RAG_SUMMARY_FREQUENCY` | `5` | 0–100 | Summarize after this many assistant messages; `0` disables |
+
+These four are starting values only. Two things replace them while the app runs:
+
+1. Preferences saved in the database replace them when memory initializes.
+2. The values sent with a chat request replace them for the whole server. The chat screen sends its toolbar values with every message.
+
+### Ranking
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `RAG_RERANK_ALPHA` | `0.6` | Vector similarity weight in hybrid ranking |
+| `RAG_RERANK_BETA` | `0.3` | Full-text (BM25) weight in hybrid ranking |
+| `RAG_RERANK_GAMMA` | `0.1` | Code identifier match weight in hybrid ranking |
+
+### Analytics
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `RAG_METRICS_ENABLED` | `true` | Record retrieval metrics, including the query text. Only `false` turns it off |
+| `RAG_METRICS_SAMPLE_RATE` | `1` | Fraction of retrievals recorded, 0 to 1 |
+| `RAG_SEARCH_QUERY_LOGGING` | `true` | Record search queries. Only `false` turns it off |
+| `RAG_SEARCH_QUERY_SAMPLE_RATE` | `1` | Fraction of searches recorded, 0 to 1 |
+| `METRICS_RETENTION_DAYS` | `30` | Age limit used by the cleanup action, `POST /api/memory/metrics` with `{"action":"cleanup"}` |
+
+### Summaries
+
+Summaries are generated only after profile consent is granted.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `SUMMARY_MODEL` | `LLM_DEFAULT_MODEL` | Model used for summaries ([`memory/index.ts`](../app/lib/memory/index.ts)) |
+| `SUMMARY_REQUEST_TIMEOUT_MS` | `45000` | Timeout per summary request |
+| `SUMMARY_REQUEST_RETRIES` | `1` | Retries per summary request |
+| `SUMMARY_QUEUE_MAX_DEPTH` | `64` | Summary jobs allowed at once; further jobs are dropped |
+| `SUMMARY_JOB_MAX_ATTEMPTS` | `3` | Attempts per summary job |
+| `SUMMARY_RETRY_BASE_DELAY_MS` | `400` | First delay between job attempts, doubled each time |
+| `SUMMARY_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `5` | Consecutive failures that pause summaries |
+| `SUMMARY_CIRCUIT_BREAKER_COOLDOWN_MS` | `60000` | Length of the pause |
+
+### Embedding requests
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `EMBEDDING_REQUEST_TIMEOUT_MS` | `15000` | Timeout per embedding request |
+| `EMBEDDING_REQUEST_RETRIES` | `2` | Retries per embedding request |
+
+## Tools and external services
+
+Setting any of these can send data off the machine or run code on it.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `ENABLE_GENERIC_TOOLS` | off | Offer the weather and calculator tools to the model ([`tools/index.ts`](../app/lib/tools/index.ts)). The workflow strategy decides whether a request uses tools, and a combined workflow reply returns before the tool loop |
+| `ENABLE_CODE_EXEC` | off | Allow the code execution tool; it is offered only when generic tools are also on. It uses `node:vm`, which is not a security boundary ([REVIEW_02 H8](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)) |
+| `OPENWEATHER_API_KEY` | unset | Key for the weather tool, which sends the city name to OpenWeather ([`weather.ts`](../app/lib/tools/handlers/weather.ts)) |
+| `PUBMED_API_KEY` | unset | Optional key for PubMed and Cochrane searches ([`clinicalKnowledgeBase.ts`](../app/lib/knowledge/clinicalKnowledgeBase.ts)). Research mode searches PubMed with or without a key |
+
+## Voice
+
+### Speech-to-text
+
+Read in [`sttService.ts`](../app/lib/voice/server/sttService.ts); `STT_MAX_AUDIO_BYTES` in [`api/stt/route.ts`](../app/api/stt/route.ts).
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `STT_BACKEND_PREFERENCE` | `auto` | `auto` tries the whisper.cpp server, then the Python worker. `worker` skips the server. `whispercpp` requires the server |
+| `STT_MAX_AUDIO_BYTES` | `15728640` (15 MiB) | Largest accepted audio upload |
+| `STT_REQUEST_TIMEOUT_MS` | `90000` | Transcription timeout, server and worker |
+| `STT_SERVER_HEALTH_TIMEOUT_MS` | `3000` | Timeout for each server reachability probe |
+| `STT_SERVER_BOOT_TIMEOUT_MS` | `20000` | Wait for an auto-started server |
+| `STT_SERVER_COOLDOWN_MS` | `15000` | After a server failure, how long it is skipped |
+
+### whisper.cpp server
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `WHISPER_SERVER_URL` | `http://127.0.0.1:8178` | Server address |
+| `WHISPER_SERVER_ENDPOINT` | `/inference` | Transcription path |
+| `WHISPER_SERVER_AUDIO_FIELD` | `file` | Form field that carries the audio |
+| `WHISPER_SERVER_AUTO_START` | off | Start the server if it is not reachable |
+| `WHISPER_SERVER_COMMAND` | `whisper-server` | Command used to start it. Setting it also turns auto-start on |
+| `WHISPER_SERVER_ARGS` | empty | Arguments, split on spaces |
+
+### Whisper Python worker
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `WHISPER_PYTHON_CMD` | `PIPER_PYTHON_CMD`, then `python3` | Python interpreter |
+| `WHISPER_MODEL` | `small` | Whisper model |
+| `WHISPER_DEVICE` | `cpu` | Device the model runs on |
+| `WHISPER_WORKER_STARTUP_TIMEOUT_MS` | `90000` | Wait for the worker to be ready |
+
+### Piper text-to-speech
+
+Read in [`piperService.ts`](../app/lib/voice/server/piperService.ts).
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `PIPER_PYTHON_CMD` | `python3` | Python interpreter |
+| `PIPER_MODELS_DIR` | `~/.piper/models` | Folder of `.onnx` voices |
+| `PIPER_USE_CUDA` | off | Use CUDA |
+| `PIPER_LENGTH_SCALE` | `0.85` | Speech length scale |
+| `PIPER_VOLUME` | `1` | Volume |
+| `PIPER_TEXT_LIMIT` | `5000` | Longest text, in characters |
+| `PIPER_REQUEST_TIMEOUT_MS` | `60000` | Synthesis timeout |
+| `PIPER_WORKER_STARTUP_TIMEOUT_MS` | `45000` | Wait for the worker to be ready |
+
+### Browser
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `NEXT_PUBLIC_VOICE_MAX_RECORDING_MS` | `45000` | Longest recording ([`useVoiceInput.ts`](../app/lib/voice/useVoiceInput.ts)) |
+
+## Logging and debugging
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `LOG_LEVEL` | `info` | Minimum level of the structured logger: `debug`, `info`, `warn` or `error` |
+| `DEBUG` | off | The structured logger writes every level |
+| `DEBUG_METRICS` | off | Server timing logs. Also turns on memory debug logs and every logger level |
+| `DEBUG_MEMORY` | off | Memory subsystem logs |
+| `DEBUG_CONTEXT` | off | Log mode detection for each request |
+| `DEBUG_VOICE_SERVER` | off | Log voice worker and server activity |
+| `NEXT_PUBLIC_DEBUG_VOICE` | off | Browser console logs for voice |
+| `NEXT_PUBLIC_DEBUG_METRICS` | off | Browser console timing logs for the chat screen |
+
+## Shutdown
+
+Read in [`shutdownRegistry.ts`](../app/lib/system/shutdownRegistry.ts).
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `SHUTDOWN_DRAIN_TIMEOUT_MS` | `15000` | Wait for requests in progress |
+| `SHUTDOWN_HANDLER_TIMEOUT_MS` | `8000` | Timeout for each cleanup handler; at least 500 |
+
+## Scripts
+
+See [`TESTING.md`](TESTING.md) for the commands.
+
+| Variable | Default | Used by |
+|----------|---------|---------|
+| `BENCHMARK_BASE_URL` | `http://127.0.0.1:3000` | Clinical benchmarks: app to test |
+| `BENCHMARK_REQUEST_TIMEOUT_MS` | `120000` | Clinical benchmarks: timeout per case |
+| `EMBEDDING_LOAD_REQUESTS` | `50` | `scripts/embedding-load-test.mjs`: total requests |
+| `EMBEDDING_LOAD_CONCURRENCY` | `5` | Same: parallel requests |
+| `EMBEDDING_LOAD_BATCH_SIZE` | `4` | Same: texts per request |
+| `EMBEDDING_LOAD_TEXT` | a sample clinical sentence | Same: text to embed |
+
+The embedding load test also reads `EMBEDDING_BASE_URL`, `LLM_BASE_URL` and `EMBEDDING_MODEL`.
+
+## Set by the app or the framework
+
+Do not set these.
+
+| Variable | Set by | Purpose |
+|----------|--------|---------|
+| `NEXT_RUNTIME` | Next.js | Startup code runs only in the `nodejs` runtime |
+| `PIPER_MODEL_PATH` | The app | Voice file passed to the Piper worker |
+| `PIPER_CONFIG_PATH` | The app | Voice config passed to the Piper worker. If the voice has no `.onnx.json` file, a value already in the environment is passed through |
+
+## Read but without effect
+
+| Variable | Why |
+|----------|-----|
+| `BACKFILL_CHUNKS` | Loaded into the memory config; nothing uses it |
+| `DISABLE_RAM_CONSTRAINTS` | Changes a RAM estimate that the registered workflow strategy does not use |
+| `DL_SERVER_HOST` | Belongs to the code generation module (default `http://127.0.0.1:5001`). Its API routes return HTTP 410 |
+| `PYTHON_BIN` | Fallback interpreter in the worker client; both voice services always pass their own |
+
+## Not read
+
+`CHROMA_DB_PATH` appears in other docs, but no code reads it. `npm run chroma-start` sets the data folder in its Docker volume mount.

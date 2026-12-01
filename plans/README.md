@@ -2,7 +2,7 @@
 
 Type: guide
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `647b381`
 
 Plans, open or closed. What is being built, and what was.
 
@@ -12,6 +12,7 @@ Plans, open or closed. What is being built, and what was.
 |------|------|--------|
 | DOCS_REORG — Documentation Organization Plan | [`plans/DOCS_REORG.md`](DOCS_REORG.md) | open |
 | OrthoAI Development Roadmap | [`plans/ROADMAP.md`](ROADMAP.md) | open |
+| REVIEW_02 Remediation | [`plans/REVIEW_02_REMEDIATION.md`](REVIEW_02_REMEDIATION.md) | open |
 
 ## Closed
 
