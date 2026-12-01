@@ -1,5 +1,21 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (`feature/updates` record)
+
+### Added
+- **Branch record** (`research/FEATURE_UPDATES_BRANCH.md`)
+  - Describes the work that exists only on the local `feature/updates` branch, which is to be deleted: missing review fixes, features, constants, tests, and local data files.
+  - A description only; the branch's code is not included.
+
+### Changed
+- **Reorganization plan** (`plans/DOCS_REORG.md`)
+  - Records decision A7 and adds the `research/` folder.
+
+### Files Modified
+- `research/FEATURE_UPDATES_BRANCH.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R0)
 
 ### Added

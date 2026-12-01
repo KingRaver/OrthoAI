@@ -29,6 +29,7 @@ Source audit: audits/2026-12-01_DOCS_AUDIT.md
 | A4 | (Q4) REVIEW_02 progress is tracked in `plans/REVIEW_02_REMEDIATION.md`. The audit keeps its recorded text and gets a pointer. |
 | A5 | (Q5) Nothing outside the repository links to files under `docs/` or `app/lib/*.md`. No stubs or redirects are left behind. |
 | A6 | The file mapping is approved, and with it the proposed rules below. |
+| A7 | `feature/updates` will be deleted and its code is not kept. Its contents are recorded in `research/FEATURE_UPDATES_BRANCH.md`, and `research/` is added to the folders. |
 
 ## Folder purposes
 
@@ -39,8 +40,9 @@ Source audit: audits/2026-12-01_DOCS_AUDIT.md
 | `guides/` | Setup, operation, runbooks, configuration | How do I run, test, or operate it |
 | `specs/` | Normative descriptions of system behavior | What is the system and how must it behave |
 | `incidents/` | What went wrong, how it was found, what fixed it | What has gone wrong before |
+| `research/` | Reference notes, external studies, idea pools | What did we look at, and what might we use |
 
-Each folder has a `README.md` index. `decisions/` and `research/` are not created because no tracked doc belongs in them.
+Each folder has a `README.md` index. `decisions/` is not created because no tracked doc belongs in it.
 
 ## Label header
 
@@ -65,7 +67,7 @@ Each was verified against `ebc50d8`.
 1. **Code writes to a doc folder.** `scripts/lib/clinical-benchmark-core.mjs:27` sets the report directory to `docs/audits/reports`. Moving that folder requires changing the constant in the same commit.
 2. **Files that tools and links load by path.** `DISCLAIMER.md` is linked from `.github/ISSUE_TEMPLATE/config.yml:4` and `bug_report.yml:10`; `README.md`, `CHANGELOG.md`, `LICENSE.md` and the PR template stay where they are.
 3. **Private docs inside `docs/`.** `docs/STARTUP.md` and `docs/build/` are git-ignored (`.gitignore:77-79`) and the repository is public. They are never moved or added by this plan. Moving them without changing `.gitignore` would make them committable. `docs/` therefore remains on disk.
-4. **A local branch edits docs this plan moves.** `git diff --stat main...feature/updates` lists 14 Markdown files, including `docs/TOOLBAR.md`, `docs/MODE_VOTING.md` and `docs/audits/REVIEW_01.md`. REVIEW_02 H1 plans to port from that branch; after R3, doc hunks must be applied to the new paths. This plan does not touch the branch.
+4. **A local branch edits docs this plan moves.** `git diff --stat main...feature/updates` lists 14 Markdown files, including `docs/TOOLBAR.md`, `docs/MODE_VOTING.md` and `docs/audits/REVIEW_01.md`. REVIEW_02 H1 plans to port from that branch. This plan does not touch the branch; under A7 the operator deletes it, so it does not constrain R3.
 5. **Relative links break on a move.** Moved files with links to repoint include `REVIEW_02.md` (the large majority), `OPTIMIZATION_AUDIT.md` (22, already broken), the four voice and memory docs, and `dl-codegen/INTEGRATION.md`.
 6. **Test gate.** At baseline `npm run build` and `npx eslint .` fail, and REVIEW_02 C1 records CI as disabled. The gate for each phase is `npm run test:run` (91/91 at baseline) and `npm run type-check`, run locally on Node 20. Do not run `npm run lint`: it rewrites files.
 7. **No immutable code citers.** `git grep` found no doc paths in migrations, hashed content or governed config. Past `CHANGELOG.md` entries cite old paths and stay as written.
@@ -130,6 +132,14 @@ After these moves no tracked file remains in `docs/`.
 | `app/lib/dl-codegen/README.md` | spec | complete-with-open-items (C-12) | `specs/README.md` |
 | `scripts/legacy/README.md` | guide | complete | `guides/README.md` |
 
+### Added after R0, labeled when written
+
+| File | Type | Status | Listed in |
+|------|------|--------|-----------|
+| `research/FEATURE_UPDATES_BRANCH.md` (A7) | research | complete | `research/README.md` |
+
+Its link to `docs/audits/REVIEW_02.md` is repointed in R3.
+
 ### Not documentation or not tracked, untouched
 
 - `app/lib/dl-codegen/requirements.txt`, `public/codesnippets.json`.
@@ -141,7 +151,7 @@ After these moves no tracked file remains in `docs/`.
 |------|-----------|
 | `guides/CONFIGURATION.md` | Direct inspection of every environment variable read in code; `README.md` §Configuration |
 | `guides/TESTING.md` | `package.json` scripts, `.github/workflows/ci.yml`, `__tests__/`, `scripts/benchmark-*.mjs`, `README.md` §Scripts |
-| `plans/REVIEW_02_REMEDIATION.md` | The checklist and reconciliation table in `audits/REVIEW_02.md` |
+| `plans/REVIEW_02_REMEDIATION.md` | The checklist and reconciliation table in `audits/REVIEW_02.md`; H1 notes A7 and links `research/FEATURE_UPDATES_BRANCH.md` |
 
 Extraction copies content forward. The source keeps its text and gets a pointer line.
 
@@ -158,7 +168,7 @@ Each phase has four gates: **Moves/Writes** done, **References** updated (or rec
   - Verified: 2026-12-01, approval recorded as A6.
 
 ### [ ] R1 — Folders and indexes
-- [ ] Create `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, each with a `README.md` index.
+- [ ] Create `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, `research/`, each with a `README.md` index.
 - [ ] `plans/README.md`: open first, closed below; name, path, header status only; empty "Frozen references" section.
 
 ### [ ] R2 — Label everything in place
@@ -264,4 +274,4 @@ REVIEW_02 already records most of these; its text owns their status.
 
 **Operator actions**
 - Re-enable CI and CodeQL (R02-C1)
-- Push or retire `feature/updates` (R02-H1), ideally before R3 (constraint 4)
+- Delete `feature/updates` (A7; see R02-H1)
