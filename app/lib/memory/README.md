@@ -1,5 +1,9 @@
 # Memory System
 
+Type: spec
+Status: complete-with-open-items (C-05)
+Last verified: 2026-12-01 at `4162edf`
+
 A production-ready, local-first memory system for LLM applications with persistent conversation history, hybrid semantic search, conversation summaries, user profiles, and strategy analytics.
 
 ## Overview

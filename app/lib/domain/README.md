@@ -1,5 +1,9 @@
 # OrthoAI Domain Context System
 
+Type: spec
+Status: complete-with-open-items (C-10)
+Last verified: 2026-12-01 at `4162edf`
+
 Orthopedic clinical context detection and prompt injection for OrthoAI.
 
 ## What It Does

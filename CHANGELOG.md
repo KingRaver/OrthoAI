@@ -1,5 +1,25 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R2)
+
+### Changed
+- **Documentation labels**
+  - Adds the `Type` / `Status` / `Last verified` header to the seven docs that stay beside the code.
+  - Header only; no other text is changed and no files are moved.
+- **Reorganization plan** (`plans/DOCS_REORG.md`)
+  - Marks R2 complete.
+
+### Files Modified
+- `app/lib/memory/README.md`
+- `app/lib/strategy/README.md`
+- `app/lib/learning/README.md`
+- `app/lib/domain/README.md`
+- `app/lib/voice/README.md`
+- `app/lib/dl-codegen/README.md`
+- `scripts/legacy/README.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R1)
 
 ### Added
