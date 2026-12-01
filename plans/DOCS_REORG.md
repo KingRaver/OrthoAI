@@ -70,6 +70,7 @@ Each was verified against `ebc50d8`.
 4. **A local branch edits docs this plan moves.** `git diff --stat main...feature/updates` lists 14 Markdown files, including `docs/TOOLBAR.md`, `docs/MODE_VOTING.md` and `docs/audits/REVIEW_01.md`. REVIEW_02 H1 plans to port from that branch. This plan does not touch the branch; under A7 the operator deletes it, so it does not constrain R3.
 5. **Relative links break on a move.** Moved files with links to repoint include `REVIEW_02.md` (the large majority), `OPTIMIZATION_AUDIT.md` (22, already broken), the four voice and memory docs, and `dl-codegen/INTEGRATION.md`.
 6. **Test gate.** At baseline `npm run build` and `npx eslint .` fail, and REVIEW_02 C1 records CI as disabled. The gate for each phase is `npm run test:run` (91/91 at baseline) and `npm run type-check`, run locally on Node 20. Do not run `npm run lint`: it rewrites files.
+   > **Note 2026-12-01 (operator):** run the gate on Node 24, as CI does since PR #35. At `8353f6d`, `npm ci` fails on Node 20.19.6: `better-sqlite3` has no prebuilt binary for it, and the source build fails.
 7. **No immutable code citers.** `git grep` found no doc paths in migrations, hashed content or governed config. Past `CHANGELOG.md` entries cite old paths and stay as written.
 8. **Runtime config.** No phase edits runtime config.
 9. **Branch base.** `origin/main` is at `96d3f04` with the same tree as the baseline. Local `main` is behind; start phase branches from `origin/main`.
@@ -161,15 +162,20 @@ Extraction copies content forward. The source keeps its text and gets a pointer 
 
 Each phase has four gates: **Moves/Writes** done, **References** updated (or recorded as frozen), **Tests** (`npm run test:run` and `npm run type-check` green on Node 20), **Docs** (changelog entry, this file updated).
 
+> **Note 2026-12-01 (operator):** from R1, "Node 20" above reads as Node 24 (constraint 6).
+
 ### [x] R0 — Adopt this plan
 - [x] Operator answers Q1–Q5.
   - Verified: 2026-12-01, answers recorded as A1–A5.
 - [x] Operator approves the file mapping.
   - Verified: 2026-12-01, approval recorded as A6.
 
-### [ ] R1 — Folders and indexes
-- [ ] Create `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, `research/`, each with a `README.md` index.
-- [ ] `plans/README.md`: open first, closed below; name, path, header status only; empty "Frozen references" section.
+### [x] R1 — Folders and indexes
+- [x] Create `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, `research/`, each with a `README.md` index.
+  - Verified: 2026-12-01, `guides/`, `specs/` and `incidents/` created (the other three existed); 6 indexes written, each with a label header; all 10 relative links resolve; listed statuses match the 3 labeled docs' headers.
+- [x] `plans/README.md`: open first, closed below; name, path, header status only; empty "Frozen references" section.
+  - Verified: 2026-12-01, Open lists `DOCS_REORG.md` (open); Closed has no rows; "Frozen references" is empty.
+- Gate: 2026-12-01 on Node 24.18.0, clean `npm ci` at `8353f6d` plus the 6 indexes: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0.
 
 ### [ ] R2 — Label everything in place
 - [ ] Add the header to the 7 files in "Docs that stay in place". Header only, no other edits.
