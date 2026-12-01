@@ -1,5 +1,9 @@
 # Deep Learning Code Generation System
 
+Type: spec
+Status: complete-with-open-items (C-12)
+Last verified: 2026-12-01 at `4162edf`
+
 A production-ready neural network system for intelligent code completion and generation, powered by PyTorch, Flask, and Ollama embeddings.
 
 ## Architecture Overview

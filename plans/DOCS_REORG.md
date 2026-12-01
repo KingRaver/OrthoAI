@@ -177,8 +177,11 @@ Each phase has four gates: **Moves/Writes** done, **References** updated (or rec
   - Verified: 2026-12-01, Open lists `DOCS_REORG.md` (open); Closed has no rows; "Frozen references" is empty.
 - Gate: 2026-12-01 on Node 24.18.0, clean `npm ci` at `8353f6d` plus the 6 indexes: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0.
 
-### [ ] R2 — Label everything in place
-- [ ] Add the header to the 7 files in "Docs that stay in place". Header only, no other edits.
+### [x] R2 — Label everything in place
+- [x] Add the header to the 7 files in "Docs that stay in place". Header only, no other edits.
+  - Verified: 2026-12-01, 7 files labeled, 4 lines added to each and none removed; types and statuses match the table; each file is listed in the index the table names. None of the 7 changed between `ebc50d8` and `4162edf`.
+  - The header moves later lines down by 4: R3's `app/lib/memory/README.md` line numbers (taken before labeling) are now 94-96, 390, 634 and 822-823.
+- Gate: 2026-12-01 on Node 24.18.0, clean `npm ci` at `4162edf` plus the 7 headers: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0.
 
 ### [ ] R3 — Moves
 - [ ] `git mv` the 23 files in the move table, one commit; label the 22 Markdown files at their new paths.

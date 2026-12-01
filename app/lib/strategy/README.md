@@ -1,5 +1,9 @@
 # Strategy System
 
+Type: spec
+Status: complete-with-open-items (C-08)
+Last verified: 2026-12-01 at `4162edf`
+
 An intelligent multi-model orchestration system that automatically selects optimal models, parameters, and execution strategies based on task complexity, system resources, and historical performance.
 
 > **Note:** The system is now workflow-first and always-on. See `app/lib/strategy/implementations/workflowStrategy.ts` and `app/lib/strategy/orchestrator.ts` for the current behavior.

@@ -1,5 +1,9 @@
 # Continuous Learning & Adaptation (OrthoAI)
 
+Type: spec
+Status: complete-with-open-items (C-09)
+Last verified: 2026-12-01 at `4162edf`
+
 ## Overview
 
 OrthoAI’s learning system continuously improves model selection and generation parameters based on your feedback. It is designed for attending-level orthopedic clinical workflows (clinical consults, surgical planning, complications/risk, imaging dx, rehab/RTP, evidence briefs), not coding tasks.

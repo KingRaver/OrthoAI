@@ -1,5 +1,9 @@
 # Hacker Reign Voice System - Complete Documentation
 
+Type: spec
+Status: complete-with-open-items (C-11)
+Last verified: 2026-12-01 at `4162edf`
+
 ## Overview
 
 The Hacker Reign voice system is a **production-ready, hands-free conversational AI interface** that combines speech-to-text (STT) and text-to-speech (TTS) for seamless voice interactions with your local LLM. It creates a natural conversation loop: listen → transcribe → think → speak → auto-resume.
