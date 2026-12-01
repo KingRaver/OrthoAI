@@ -1,5 +1,18 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01
+
+### Added
+- **REVIEW_02 audit document** (`docs/audits/REVIEW_02.md`)
+  - Records a full review of `main` at `9b3ae72`: 4 critical, 8 high, 10 medium, and 7 low findings.
+  - Each finding has a task checkbox, evidence, impact, and completion criteria.
+  - Includes a validation snapshot, a reconciliation with `REVIEW_01`, and reproduction commands.
+  - Documentation only; no findings are fixed by this change.
+
+### Files Modified
+- `docs/audits/REVIEW_02.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-02-28
 
 ### Added
