@@ -81,9 +81,7 @@ app/lib/voice/
 ├── useVoiceOutput.ts            # TTS (Piper) - text to speech
 ├── voiceStateManager.ts         # Centralized state management singleton
 ├── audioRecorder.ts             # WebM to WAV conversion utility
-├── audioAnalyzer.ts             # Real-time frequency and beat analysis
-├── SPEECH_DETECTION_FIX.md      # Documentation of silence detection improvements
-└── VOICE_OPTIMIZATION.md        # Performance optimization guide
+└── audioAnalyzer.ts             # Real-time frequency and beat analysis
 ```
 
 ---
@@ -910,8 +908,8 @@ Enable detailed logging by checking console output:
 
 ## Related Documentation
 
-- [SPEECH_DETECTION_FIX.md](SPEECH_DETECTION_FIX.md) - Details on silence detection improvements
-- [VOICE_OPTIMIZATION.md](VOICE_OPTIMIZATION.md) - Performance optimization guide (if exists)
+- [SPEECH_DETECTION_FIX.md](../../../incidents/SPEECH_DETECTION_FIX.md) - Details on silence detection improvements
+- [VOICE_OPTIMIZATION.md](../../../incidents/VOICE_OPTIMIZATION.md) - Performance optimization guide (if exists)
 - [Memory System README](../memory/README.md) - Memory integration with voice
 
 ---

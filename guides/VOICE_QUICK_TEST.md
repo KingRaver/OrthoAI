@@ -1,5 +1,9 @@
 # Quick Test Script
 
+Type: guide
+Status: superseded-by app/lib/voice/README.md
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## Test the fixes immediately:
 
 ```bash
@@ -95,4 +99,4 @@ This will give you ~3x faster speech generation!
 
 ### Still having issues?
 
-Check the full optimization guide: [VOICE_OPTIMIZATION.md](VOICE_OPTIMIZATION.md)
+Check the full optimization guide: [VOICE_OPTIMIZATION.md](../incidents/VOICE_OPTIMIZATION.md)

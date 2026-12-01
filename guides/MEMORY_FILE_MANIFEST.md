@@ -1,5 +1,9 @@
 # Memory System Files Manifest
 
+Type: guide
+Status: superseded-by app/lib/memory/README.md
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## Structure
 ```
 memory-system/

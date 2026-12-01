@@ -1,5 +1,9 @@
 # OrthoAI Development Roadmap
 
+Type: plan
+Status: open
+Last verified: 2026-12-01 at `5cbffd3`
+
 **Document Version:** 1.0
 **Date:** 2026-02-05
 **Status:** Active Development

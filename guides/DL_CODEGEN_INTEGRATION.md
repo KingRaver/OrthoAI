@@ -1,10 +1,14 @@
 # Deep Learning Integration with LLM Pipeline
 
+Type: guide
+Status: superseded-by app/lib/dl-codegen/README.md
+Last verified: 2026-12-01 at `5cbffd3`
+
 This document describes how the deep learning neural network is integrated into the main LLM inference pipeline.
 
 ## Integration Point
 
-The DL code generation system is integrated into [app/api/llm/route.ts](../../api/llm/route.ts) between memory augmentation and LLM inference.
+The DL code generation system is integrated into [app/api/llm/route.ts](../app/api/llm/route.ts) between memory augmentation and LLM inference.
 
 ## Data Flow
 
@@ -88,7 +92,7 @@ ENABLE_DL_PREDICTIONS=false
 
 The system only uses predictions with confidence > 0.5 (50%).
 
-To adjust, modify line 118 in [app/api/llm/route.ts](../../api/llm/route.ts):
+To adjust, modify line 118 in [app/api/llm/route.ts](../app/api/llm/route.ts):
 ```typescript
 if (dlResult.success && dlResult.prediction.confidence > 0.7) {
   // Requires 70% confidence
@@ -303,7 +307,7 @@ npm run dl-train
 
 ### Custom Prediction Endpoint
 
-Modify [app/api/llm/route.ts](../../api/llm/route.ts) line 107:
+Modify [app/api/llm/route.ts](../app/api/llm/route.ts) line 107:
 ```typescript
 const dlResponse = await fetch('http://localhost:3000/api/dl-codegen/predict', {
   // Change to custom endpoint
@@ -347,10 +351,10 @@ const best = predictions.sort((a, b) =>
 
 ## Related Documentation
 
-- [DL System Overview](README.md)
-- [Flask Server API](README.md#flask-server-endpoints)
-- [Training Guide](README.md#training-the-model)
-- [Memory System](../memory/README.md)
+- [DL System Overview](../app/lib/dl-codegen/README.md)
+- [Flask Server API](../app/lib/dl-codegen/README.md#flask-server-endpoints)
+- [Training Guide](../app/lib/dl-codegen/README.md#training-the-model)
+- [Memory System](../app/lib/memory/README.md)
 
 ---
 

@@ -1,5 +1,9 @@
 # Toolbar Guide
 
+Type: guide
+Status: complete-with-open-items (C-03)
+Last verified: 2026-12-01 at `5cbffd3`
+
 This document explains the left-hand toolbar, the controls it exposes, and the memory features it enables. It assumes a local, single-user setup.
 
 ## Left Toolbar Overview

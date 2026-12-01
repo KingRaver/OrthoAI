@@ -1,5 +1,9 @@
 # ROADMAP Verification
 
+Type: audit
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 **Source roadmap:** `docs/audits/ROADMAP.md`  
 **Verification date:** 2026-02-27  
 **Scope:** Repository implementation evidence only (code/docs/config in this repo).

@@ -2,14 +2,13 @@
 
 Type: guide
 Status: complete
-Last verified: 2026-12-01 at `8353f6d`
+Last verified: 2026-12-01 at `5cbffd3`
 
 Normative descriptions of system behavior. What the system is and how it must behave.
 
 | Document | Path | Status |
 |----------|------|--------|
-
-Pending R3: `CLINICAL_REASONING_BENCHMARK.md`.
+| Clinical Reasoning Benchmark (v1) | [`specs/CLINICAL_REASONING_BENCHMARK.md`](CLINICAL_REASONING_BENCHMARK.md) | complete |
 
 Specs that stay beside the code:
 

@@ -1,5 +1,9 @@
 # Memory Release Checklist (Track E)
 
+Type: guide
+Status: complete-with-open-items (C-06)
+Last verified: 2026-12-01 at `5cbffd3`
+
 This checklist is the release gate for memory feature rollout in OrthoAI.
 
 ## 1) SLO Targets (24h canary window)

@@ -1,5 +1,9 @@
-// app/lib/memory/INTEGRATION_GUIDE.md
+// guides/MEMORY_INTEGRATION_GUIDE.md
 # Memory System Integration Guide
+
+Type: guide
+Status: superseded-by app/lib/memory/README.md
+Last verified: 2026-12-01 at `5cbffd3`
 
 This guide shows how to integrate the memory system into your existing Hacker Reign LLM API.
 

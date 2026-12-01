@@ -24,7 +24,7 @@ const DEFAULT_FIXTURE_PATH = path.join(
   process.cwd(),
   'app/lib/benchmarks/clinicalReasoning/cases.v1.json',
 );
-const DEFAULT_REPORT_DIR = path.join(process.cwd(), 'docs/audits/reports');
+const DEFAULT_REPORT_DIR = path.join(process.cwd(), 'audits/reports');
 
 function randomId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;

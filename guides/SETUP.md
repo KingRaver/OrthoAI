@@ -1,5 +1,9 @@
 # OrthoAI Setup (llama.cpp + ChromaDB)
 
+Type: guide
+Status: complete-with-open-items (C-02)
+Last verified: 2026-12-01 at `5cbffd3`
+
 This guide documents the exact setup flow used for local development.
 
 ## 0) Create a Hugging Face account (required for BioMistral)

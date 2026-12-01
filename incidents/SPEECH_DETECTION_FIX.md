@@ -1,5 +1,9 @@
 # Speech Detection Fix
 
+Type: incident
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## Problem
 After the latency optimization (commit 047d65b), the speech recognition system was cutting off user speech prematurely. The system was stopping recording too early because the silence detection was too aggressive.
 
@@ -16,7 +20,7 @@ The silence sensitivity of 1% caused the system to:
 
 ## Solution Applied
 
-### 1. **Improved Silence Detection** ([useVoiceInput.ts:143-148](useVoiceInput.ts#L143-L148))
+### 1. **Improved Silence Detection** ([useVoiceInput.ts:143-148](../app/lib/voice/useVoiceInput.ts#L143-L148))
 
 **Lower Silence Threshold:**
 ```typescript
@@ -37,7 +41,7 @@ Now the system:
 2. **Only counts silence** after detecting initial speech
 3. **Prevents premature stoppage** during the delay before user speaks
 
-### 2. **Faster Audio Analysis** ([useVoiceInput.ts:99](useVoiceInput.ts#L99))
+### 2. **Faster Audio Analysis** ([useVoiceInput.ts:99](../app/lib/voice/useVoiceInput.ts#L99))
 
 ```typescript
 analyser.smoothingTimeConstant = 0.7; // Was 0.8 - faster response
@@ -82,7 +86,7 @@ To verify the fix is working:
 
 ## Configuration
 
-You can adjust the thresholds in [useVoiceInput.ts](useVoiceInput.ts#L143-L146):
+You can adjust the thresholds in [useVoiceInput.ts](../app/lib/voice/useVoiceInput.ts#L143-L146):
 
 ```typescript
 const SILENCE_SENSITIVITY = 0.005;      // Lower = less sensitive to silence
@@ -105,7 +109,7 @@ const silenceThresholdMs = 3000;        // Milliseconds of silence before stoppi
 
 ## Related Files Changed
 
-- [app/lib/voice/useVoiceInput.ts](useVoiceInput.ts) - Main speech detection logic
+- [app/lib/voice/useVoiceInput.ts](../app/lib/voice/useVoiceInput.ts) - Main speech detection logic
   - Line 143-148: Adjusted thresholds and added two-stage detection
   - Line 173-200: Added initial speech detection before silence monitoring
   - Line 99: Reduced analyser smoothing for faster response
