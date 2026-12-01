@@ -222,6 +222,12 @@ Remediation plan: plans/REVIEW_02_REMEDIATION.md
 
 ### R02-H8 — The code-execution tool's "sandbox" is `node:vm`, and its Python path can't run
 
+> **Note 2026-12-01 (R02-H8):** "Nothing can reach it today", below, may be wrong. **This has not been reproduced**; it comes from reading the code at `647b381`.
+>
+> - If the combined workflow throws, the request falls through to the single-model path ([llm/route.ts:514-517](../app/api/llm/route.ts#L514-L517)).
+> - That path keeps the strategy's `enableTools`, which the combined decision sets when complexity is over 50 or the parameter tuner recommends tools ([workflowStrategy.ts:137](../app/lib/strategy/implementations/workflowStrategy.ts#L137)).
+> - With `ENABLE_CODE_EXEC=true`, a model reply that calls `code_exec` would then reach the handler. `ENABLE_GENERIC_TOOLS` would not need to be on, because the executor doesn't check `getTools()` (M3).
+
 - [ ] Do this before tools are re-enabled (M3):
   - Remove the JavaScript executor, or move it to a separate process with no host bindings.
   - Fix or remove the Pyodide path.

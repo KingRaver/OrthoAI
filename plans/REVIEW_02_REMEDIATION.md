@@ -136,6 +136,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - Fix or remove the Pyodide path.
   - Correct the README's "Sandboxed" claim.
   - **Done when**: no tool handler imports `node:vm`, and the README describes the isolation that actually exists.
+  - **Note (2026-12-01), not reproduced**: from reading the code, code execution may be reachable today: with `ENABLE_CODE_EXEC=true`, a failed combined workflow falls through to a path where tools can be on. See the [audit note](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run).
 
 ## Phase 3 — Medium
 
@@ -193,6 +194,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - the dl-codegen module
   - the `analyze` and `test:coverage` scripts (fix or delete)
   - **Done when**: every feature in the README is reachable from the UI, and every `package.json` script runs.
+  - **Operator decision (2026-12-01)**: `DicomViewer.tsx` will be wired in, not removed, so its `@cornerstonejs/core`, `@cornerstonejs/tools` and `dicom-parser` dependencies stay. This decision covers only the viewer.
 
 ### R02-M8 — The setup can't be reproduced from the repo
 

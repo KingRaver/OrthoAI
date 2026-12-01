@@ -14,6 +14,9 @@
 - **Pointer lines**
   - `README.md` §Configuration and §Scripts point to the new guides.
   - `audits/REVIEW_02.md` gets a `Remediation plan` header line and dated notes at its checklist and reconciliation table. Its recorded text is unchanged.
+- **Notes on two findings**
+  - R02-H8 (audit and remediation plan): code execution may be reachable after a failed combined workflow. From reading the code; not reproduced.
+  - R02-M7 (remediation plan): the operator decided `DicomViewer.tsx` will be wired in.
 - **Folder indexes**
   - `guides/README.md` lists the two new guides and drops the `Pending R4` line; `plans/README.md` lists the remediation plan as open.
 - **Reorganization plan** (`plans/DOCS_REORG.md`)
