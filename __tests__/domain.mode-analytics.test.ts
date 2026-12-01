@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-let originalCwd = process.cwd();
+const originalCwd = process.cwd();
 let tempDir = '';
 let ModeAnalyticsClass: (new () => {
   logInteraction: (params: {
@@ -33,8 +33,8 @@ beforeAll(async () => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orthoai-mode-analytics-'));
   process.chdir(tempDir);
 
-  const module = await import('@/app/lib/domain/modeAnalytics');
-  ModeAnalyticsClass = module.ModeAnalytics;
+  const modeAnalyticsModule = await import('@/app/lib/domain/modeAnalytics');
+  ModeAnalyticsClass = modeAnalyticsModule.ModeAnalytics;
 });
 
 afterAll(() => {

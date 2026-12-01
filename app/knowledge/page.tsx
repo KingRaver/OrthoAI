@@ -95,7 +95,10 @@ export default function KnowledgePage() {
     return (data.documents || []) as KnowledgeDocument[];
   };
 
-  const loadPhase5State = async () => {
+  const loadPhase5State = () => fetchPhase5State().then(applyPhase5State);
+
+  const fetchPhase5State = async () => {
+    const state: { sources?: KnowledgeSource[]; jobs?: SyncJob[] } = {};
     try {
       const [sourcesResponse, syncResponse] = await Promise.all([
         fetch('/api/knowledge/sources'),
@@ -104,16 +107,22 @@ export default function KnowledgePage() {
 
       if (sourcesResponse.ok) {
         const data = await sourcesResponse.json();
-        setSources((data.sources || []) as KnowledgeSource[]);
+        state.sources = (data.sources || []) as KnowledgeSource[];
       }
 
       if (syncResponse.ok) {
         const data = await syncResponse.json();
-        setSyncJobs((data.jobs || []) as SyncJob[]);
+        state.jobs = (data.jobs || []) as SyncJob[];
       }
     } catch (error) {
       console.warn('[Knowledge] Failed to load Phase 5 state:', error);
     }
+    return state;
+  };
+
+  const applyPhase5State = (state: { sources?: KnowledgeSource[]; jobs?: SyncJob[] }) => {
+    if (state.sources) setSources(state.sources);
+    if (state.jobs) setSyncJobs(state.jobs);
   };
 
   const loadDocs = async () => {
@@ -150,7 +159,7 @@ export default function KnowledgePage() {
         }
       });
 
-    void loadPhase5State();
+    void fetchPhase5State().then(applyPhase5State);
 
     return () => {
       isActive = false;

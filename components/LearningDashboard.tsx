@@ -79,28 +79,31 @@ export default function LearningDashboard() {
   type TabId = 'themes' | 'parameters' | 'quality' | 'strategies' | 'modes' | 'performance';
   const [activeTab, setActiveTab] = useState<TabId>('themes');
 
-  useEffect(() => {
-    fetchAnalytics();
-  }, []);
+  const requestAnalytics = () =>
+    fetch('/api/analytics?type=all')
+      .then(response => response.json())
+      .then(result => {
+        if (result.success) {
+          setData(result.data);
+        } else {
+          setError('Failed to load analytics');
+        }
+      })
+      .catch(err => {
+        setError('Error fetching analytics');
+        console.error(err);
+      })
+      .finally(() => setLoading(false));
 
-  const fetchAnalytics = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/analytics?type=all');
-      const result = await response.json();
-
-      if (result.success) {
-        setData(result.data);
-      } else {
-        setError('Failed to load analytics');
-      }
-    } catch (err) {
-      setError('Error fetching analytics');
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const fetchAnalytics = () => {
+    setLoading(true);
+    return requestAnalytics();
   };
+
+  useEffect(() => {
+    // Initial state is already loading
+    void requestAnalytics();
+  }, []);
 
   if (loading) {
     return (

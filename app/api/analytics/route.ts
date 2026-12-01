@@ -3,6 +3,7 @@ import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { parameterTuner } from '@/app/lib/learning/parameterTuner';
 import { qualityPredictor } from '@/app/lib/learning/qualityPredictor';
 import { strategyManager } from '@/app/lib/strategy/manager';
+import type { StrategyType } from '@/app/lib/strategy/types';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { getPerformanceSnapshot } from '@/app/lib/system/performance';
 
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const type = searchParams.get('type') || 'all';
 
-    let data: any = {};
+    const data: Record<string, unknown> = {};
 
     if (type === 'all' || type === 'themes') {
       // Get theme analytics
@@ -40,8 +41,8 @@ export async function GET(req: NextRequest) {
       // Get strategy performance for each type
       const strategyTypes = ['balanced', 'speed', 'quality', 'cost', 'adaptive', 'workflow'];
       const strategyPerf = await Promise.all(
-        strategyTypes.map(async (strategyType: any) => {
-          const perf = await strategyManager.getStrategyPerformance(strategyType);
+        strategyTypes.map(async (strategyType) => {
+          const perf = await strategyManager.getStrategyPerformance(strategyType as StrategyType);
           // Get detailed feedback breakdown
           const analytics = new (await import('@/app/lib/strategy/analytics/tracker')).StrategyAnalytics();
           const feedback = await analytics.getFeedbackBreakdown(strategyType);
@@ -72,10 +73,11 @@ export async function GET(req: NextRequest) {
       timestamp: new Date().toISOString()
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Analytics API] Error:', error);
+    const message = error instanceof Error ? error.message : '';
     return NextResponse.json(
-      { error: error.message || 'Failed to retrieve analytics' },
+      { error: message || 'Failed to retrieve analytics' },
       { status: 500 }
     );
   }

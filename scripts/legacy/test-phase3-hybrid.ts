@@ -29,7 +29,7 @@ async function main() {
     const db = storage.getDatabase();
 
     try {
-      const ftsCount = db.prepare('SELECT COUNT(*) as count FROM messages_fts').get() as any;
+      const ftsCount = db.prepare('SELECT COUNT(*) as count FROM messages_fts').get() as { count: number };
       console.log(`   ✓ FTS index exists with ${ftsCount.count} entries\n`);
     } catch (error) {
       console.error('   ✗ FTS index not found!');
@@ -138,7 +138,14 @@ async function main() {
 
     // 6. Test FTS search directly
     console.log('6. Testing FTS search...');
-    const ragManager = (memory as any).rag;
+    // Reaches into private members to exercise FTS search directly
+    const ragManager = (memory as unknown as {
+      rag: {
+        retrieval: {
+          ftsSearch(query: string, conversationId: string, limit: number): Promise<RetrievalResult[]>;
+        };
+      };
+    }).rag;
 
     const ftsQueries = [
       'useState React component',
@@ -147,7 +154,7 @@ async function main() {
     ];
 
     for (const query of ftsQueries) {
-      const ftsResults = await (ragManager as any).retrieval.ftsSearch(
+      const ftsResults = await ragManager.retrieval.ftsSearch(
         query,
         CONVERSATION_ID,
         5

@@ -45,6 +45,48 @@ type DicomParserModule = {
   parseDicom: (byteArray: Uint8Array) => DicomDataSet;
 };
 
+function renderImage(
+  canvas: HTMLCanvasElement,
+  pixelData: Int16Array,
+  imgData: ImageData,
+  cols: number,
+  rows: number,
+  ww: number,
+  wc: number,
+  slope: number,
+  intercept: number
+) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const data = imgData.data;
+  const wwMin = wc - ww / 2;
+  const wwMax = wc + ww / 2;
+
+  for (let i = 0; i < pixelData.length; i++) {
+    const raw = pixelData[i];
+    const hu = raw * slope + intercept;
+
+    // Apply window/level
+    let intensity: number;
+    if (hu <= wwMin) {
+      intensity = 0;
+    } else if (hu >= wwMax) {
+      intensity = 255;
+    } else {
+      intensity = ((hu - wwMin) / ww) * 255;
+    }
+
+    const idx = i * 4;
+    data[idx] = intensity;     // R
+    data[idx + 1] = intensity; // G
+    data[idx + 2] = intensity; // B
+    data[idx + 3] = 255;       // A
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
 export default function DicomViewer({
   studyId,
   imageSrc,
@@ -179,7 +221,7 @@ export default function DicomViewer({
         setImageData(imageDataObj);
 
         // Apply window/level and render
-        renderImage(pixelData, imageDataObj, cols, rows, ww, wc, rescaleSlope, rescaleIntercept);
+        renderImage(canvas, pixelData, imageDataObj, cols, rows, ww, wc, rescaleSlope, rescaleIntercept);
 
         setIsLoading(false);
       } catch (err: unknown) {
@@ -199,50 +241,6 @@ export default function DicomViewer({
     // Note: we'd need to store pixelData in state to re-render on ww/wc change
     // For now, this is a placeholder for the full implementation
   }, [windowWidth, windowCenter, imageData]);
-
-  function renderImage(
-    pixelData: Int16Array,
-    imgData: ImageData,
-    cols: number,
-    rows: number,
-    ww: number,
-    wc: number,
-    slope: number,
-    intercept: number
-  ) {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const data = imgData.data;
-    const wwMin = wc - ww / 2;
-    const wwMax = wc + ww / 2;
-
-    for (let i = 0; i < pixelData.length; i++) {
-      const raw = pixelData[i];
-      const hu = raw * slope + intercept;
-
-      // Apply window/level
-      let intensity: number;
-      if (hu <= wwMin) {
-        intensity = 0;
-      } else if (hu >= wwMax) {
-        intensity = 255;
-      } else {
-        intensity = ((hu - wwMin) / ww) * 255;
-      }
-
-      const idx = i * 4;
-      data[idx] = intensity;     // R
-      data[idx + 1] = intensity; // G
-      data[idx + 2] = intensity; // B
-      data[idx + 3] = 255;       // A
-    }
-
-    ctx.putImageData(imgData, 0, 0);
-  }
 
   const handleToolSelect = useCallback((tool: Tool) => {
     setActiveTool(tool);
