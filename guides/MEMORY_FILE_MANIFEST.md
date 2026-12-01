@@ -2,7 +2,9 @@
 
 Type: guide
 Status: superseded-by app/lib/memory/README.md
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-16): do not follow these steps.** The files below are a stale copy list. The module has many more files, there is no `.env.memory.example`, nothing needs to be copied into the project, and Ollama is not used. See the [memory README](../app/lib/memory/README.md).
 
 ## Structure
 ```

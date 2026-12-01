@@ -2,7 +2,9 @@
 
 Type: audit
 Status: complete
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-27):** the 22 evidence links did not resolve from the report's earlier folder. They were repointed when it moved here (86b07f3). Their line numbers refer to the code reviewed on 2026-02-05.
 
 Date: 2026-02-05
 Scope: Next.js app, API routes, memory/RAG pipeline, voice stack, and DL-codegen modules.

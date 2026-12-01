@@ -26,11 +26,11 @@ OrthoAI automatically detects context and adapts to seven specialized workflows:
 - **RAG + Persistent Memory**: Long-term conversation memory with ChromaDB vector store and SQLite
 - **Knowledge Base**: Ingest and retrieve orthopedic literature (PDF parsing, chunking, embeddings)
 - **Patient Case Management**: Track cases with demographics, history, imaging, labs, and linked conversations
-- **DICOM Viewer**: View and annotate medical imaging with Cornerstone.js integration
+- **DICOM Viewer** (not wired in yet): `components/DicomViewer.tsx` is built on Cornerstone.js, but no page uses it. The case page lists imaging study records
 - **Medical Coding**: ICD-10, CPT code lookup, and drug reference database
 - **Voice Interface**: Speech-to-text input and text-to-speech output
 - **Learning System**: Quality prediction, pattern recognition, and parameter tuning based on feedback
-- **Code Execution**: Sandboxed Python/JavaScript execution via Pyodide for calculations and analysis
+- **Code Execution** (off by default, not sandboxed): JavaScript runs through Node's `node:vm`, which is not a security boundary, so leave it disabled. The Python path runs on the server through Pyodide and cannot load ([REVIEW_02 H8](audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run))
 
 ## Architecture
 
@@ -51,27 +51,32 @@ OrthoAI/
 │   │   ├── memory/       # SQLite + RAG memory system
 │   │   ├── knowledge/    # Knowledge base and PDF parsing
 │   │   ├── cases/        # Case management
-│   │   ├── imaging/      # DICOM handling
+│   │   ├── imaging/      # Imaging study records
 │   │   ├── codes/        # ICD-10, CPT, drugs
 │   │   ├── learning/     # ML-based quality prediction
 │   │   ├── voice/        # Voice input/output
 │   │   ├── tools/        # Calculator, code execution
 │   │   └── llm/          # LLM configuration
-│   └── pages/            # Next.js pages
+│   ├── page.tsx          # Chat page
+│   ├── analytics/        # Analytics page
+│   ├── cases/            # Case list and case pages
+│   ├── clinical/         # Clinical page
+│   └── knowledge/        # Knowledge page
 ├── components/           # React components
 │   ├── Chat.tsx          # Main chat interface
 │   ├── CaseForm.tsx      # Case management UI
-│   ├── DicomViewer.tsx   # DICOM image viewer
+│   ├── DicomViewer.tsx   # DICOM image viewer (not used by a page yet)
 │   ├── LearningDashboard.tsx  # Analytics dashboard
 │   └── ...
 └── .data/                # Local data storage
-    ├── orthoai.db        # SQLite database
-    └── chroma/           # ChromaDB vector store
+    ├── orthoai.db        # Main SQLite database
+    ├── *.db              # Analytics and learning databases
+    └── chroma/           # Folder mounted into the ChromaDB container
 ```
 
 ## Prerequisites
 
-- **Node.js** 18+
+- **Node.js** 24 (the version CI uses)
 - **llama.cpp** (for local LLM inference)
 - **Docker Desktop** (for ChromaDB)
 - **Hugging Face account** (for model downloads)
@@ -107,7 +112,25 @@ Verify the server is running:
 curl http://127.0.0.1:8080/v1/models
 ```
 
-### 4. Start the Embedding Server (Nomic Embed)
+### 4. Start the Second Model Server (Meditron 7B)
+
+The chat workflow calls two models, `biomistral-7b-instruct` and `meditron-7b`. The repository does not name a download for Meditron, so supply your own Meditron 7B GGUF file:
+
+```bash
+llama-server \
+  -m /path/to/your-meditron-7b.gguf \
+  --alias meditron-7b \
+  --port 8082
+```
+
+Verify:
+```bash
+curl http://127.0.0.1:8082/v1/models
+```
+
+Without this server and its URL (step 6), requests for `meditron-7b` go to `LLM_BASE_URL`. BioMistral then answers both calls while the chat screen still reads "Meditron + BioMistral".
+
+### 5. Start the Embedding Server (Nomic Embed)
 
 ```bash
 llama-server \
@@ -118,7 +141,7 @@ llama-server \
   --port 8081
 ```
 
-### 5. Configure Environment
+### 6. Configure Environment
 
 Create `.env.local` in the project root:
 
@@ -126,29 +149,33 @@ Create `.env.local` in the project root:
 # LLM Configuration
 LLM_BASE_URL=http://127.0.0.1:8080/v1
 LLM_DEFAULT_MODEL=biomistral-7b-instruct
+LLM_BASE_URL_MEDITRON_7B=http://127.0.0.1:8082/v1
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
 EMBEDDING_MODEL=nomic-embed-text
 
 # Storage Configuration
 MEMORY_DB_PATH=./.data/orthoai.db
-CHROMA_HOST=localhost
+CHROMA_HOST=127.0.0.1
 CHROMA_PORT=8000
-CHROMA_DB_PATH=./.data/chroma
 ```
 
-### 6. Start ChromaDB (Vector Store)
+### 7. Start ChromaDB (Vector Store)
+
+> **Network exposure:** `npm run dev`, `npm run start` and `npm run chroma-start` listen on every network interface, and no API route checks who is calling. Anyone who can reach the machine can read, export and delete patient cases and query stored message text ([REVIEW_02 C3](audits/REVIEW_02.md#r02-c3--the-app-and-chroma-listen-on-every-network-interface-with-no-authentication)). The commands in steps 7 and 8 listen on this machine only.
 
 ```bash
-npm run chroma-start
+docker run -d --name chromadb -p 127.0.0.1:8000:8000 -v "$(pwd)/.data/chroma:/chroma/chroma" chromadb/chroma:latest
 ```
 
-### 7. Run the Application
+Afterwards `npm run chroma-start` restarts that container with the same port setting. If a `chromadb` container already exists, do not remove it; follow [guides/SETUP.md](guides/SETUP.md#7-start-chromadb-vector-store).
+
+### 8. Run the Application
 
 ```bash
-npm run dev
+npm run dev -- -H 127.0.0.1
 ```
 
-Open [http://localhost:3000](http://localhost:3000)
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000)
 
 ## Configuration
 
@@ -160,6 +187,7 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 |----------|---------|-------------|
 | `LLM_BASE_URL` | `http://localhost:8080/v1` | OpenAI-compatible LLM server URL |
 | `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Default model for inference |
+| `LLM_BASE_URL_MEDITRON_7B` | unset (uses `LLM_BASE_URL`) | Server for the second ensemble model |
 | `LLM_API_KEY` | `llama.cpp` | API key (if required) |
 | `LLM_REQUEST_TIMEOUT_MS` | `900000` | Request timeout (10-20 min range) |
 | `EMBEDDING_BASE_URL` | Same as `LLM_BASE_URL` | Embedding server URL |
@@ -167,12 +195,14 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 | `MEMORY_DB_PATH` | `./.data/orthoai.db` | SQLite database path |
 | `CHROMA_HOST` | `localhost` | ChromaDB host |
 | `CHROMA_PORT` | `8000` | ChromaDB port |
-| `DISABLE_RAM_CONSTRAINTS` | `false` | Disable RAM-based model downgrades |
 
 ### Recommended Models
 
 **Primary (clinical decision support)**:
 - BioMistral 7B (Q4_K_M or Q5_K_M quantization)
+
+**Second ensemble model**:
+- Meditron 7B
 
 **Embeddings**:
 - Nomic Embed Text v1.5
@@ -183,18 +213,25 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start development server |
+| `npm run dev` | Start development server (all interfaces; add `-- -H 127.0.0.1`) |
 | `npm run build` | Build for production |
-| `npm run start` | Start production server |
-| `npm run lint` | Run ESLint |
+| `npm run start` | Start production server (all interfaces; add `-- -H 127.0.0.1`) |
+| `npm run lint` | Run ESLint **and rewrite files** (`--fix`). To check only, run `npx eslint .` |
 | `npm run type-check` | TypeScript type checking |
-| `npm run chroma-start` | Start ChromaDB container |
+| `npm run test` | Run tests in watch mode |
+| `npm run test:run` | Run tests once |
+| `npm run test:coverage` | Does not run: `@vitest/coverage-v8` is not declared |
+| `npm run chroma-start` | Start the ChromaDB container (a new one is published on all interfaces) |
 | `npm run chroma-stop` | Stop ChromaDB container |
+| `npm run memory:fts:check` | Check full-text index integrity |
+| `npm run memory:fts:rebuild` | Rewrite the full-text index, after a backup |
+| `npm run memory:canary:report` | Retrieval and summary report |
+| `npm run memory:benchmark:retrieval` | Retrieval latency gate |
 | `npm run benchmark:clinical:decision-support` | Run deterministic clinical benchmark against `/api/clinical/decision-support` |
 | `npm run benchmark:clinical:llm` | Run LLM clinical benchmark against `/api/llm` |
 | `npm run benchmark:clinical:all` | Run both benchmark targets and write report to `audits/reports/` |
 | `npm run benchmark:clinical:gate` | Release gate: fail on threshold miss or regression |
-| `npm run analyze` | Bundle size analysis |
+| `npm run analyze` | Does not work: it calls `@next/bundle-analyzer`, which has no command |
 
 ## Key Modules
 
@@ -237,9 +274,9 @@ Continuous improvement:
 - **LLM**: llama.cpp (OpenAI-compatible API)
 - **Vector Store**: ChromaDB
 - **Database**: SQLite (better-sqlite3)
-- **Imaging**: Cornerstone.js, dicom-parser
+- **Imaging**: Cornerstone.js, dicom-parser (viewer not wired in yet)
 - **Math**: math.js
-- **Code Execution**: Pyodide (Python in browser)
+- **Code Execution** (off by default): `node:vm` for JavaScript; Pyodide, server-side, for Python (cannot load)
 - **3D Rendering**: Three.js
 - **Validation**: Zod
 
@@ -249,21 +286,30 @@ Continuous improvement:
 |----------|--------|-------------|
 | `/api/llm` | POST | Chat completions with streaming |
 | `/api/memory/consent` | GET/POST | Memory consent management |
-| `/api/memory/metrics` | GET | Memory system statistics |
+| `/api/memory/metrics` | GET/POST | Memory system statistics and metrics cleanup |
 | `/api/knowledge` | GET/POST | Knowledge base CRUD |
 | `/api/cases` | GET/POST | Case management |
-| `/api/codes` | GET | ICD-10/CPT code lookup |
-| `/api/analytics` | GET/POST | Usage analytics |
+| `/api/codes/icd10` | GET/POST | ICD-10 code lookup and entry |
+| `/api/codes/cpt` | GET/POST | CPT code lookup and entry |
+| `/api/codes/drugs` | GET/POST | Drug reference lookup and entry |
+| `/api/analytics` | GET | Usage analytics |
 | `/api/feedback` | POST | User feedback submission |
-| `/api/profile` | GET/POST | User profile management |
+| `/api/profile` | GET/POST/DELETE | User profile management |
 
 ## Privacy
 
 OrthoAI is designed for local-first operation:
-- All LLM inference runs locally via llama.cpp
+- All LLM inference runs locally via llama.cpp, when the model URLs point at servers on this machine
 - Data stored locally in SQLite and ChromaDB
 - No external API calls for core functionality
 - Explicit consent required for profile memory features
+
+Some features do send data off the machine:
+- **Research mode** (off by default) sends the text of each chat message to PubMed (NCBI) as the search term, including any patient details in it. Cochrane results are searched through the same service ([REVIEW_02 H3](audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches))
+- **Remote evidence search** on the Knowledge page, and evidence sync, send their query to PubMed
+- **Tools** (off by default): the weather tool sends a city name to OpenWeather
+
+The app has no authentication. See the network exposure note under [Installation](#7-start-chromadb-vector-store).
 
 ## Legal Disclaimer
 

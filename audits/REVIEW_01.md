@@ -2,7 +2,9 @@
 
 Type: audit
 Status: complete-with-open-items (carried by REVIEW_02 H1)
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-24): not every fix ticked below is on `main`.** [REVIEW_02 H1](REVIEW_02.md#r02-h1--review_01s-fixes-sit-in-an-unpushed-local-commit-while-its-checklist-reached-main-marked-done) and its [reconciliation table](REVIEW_02.md#review_01-reconciliation) record P02, P03, P05, P08 and P11 as missing and P10 as partial. Later states are tracked in [`plans/REVIEW_02_REMEDIATION.md`](../plans/REVIEW_02_REMEDIATION.md#review_01-reconciliation). The request timeout is limited to 10 to 20 minutes (`app/lib/llm/config.ts`), not the "10-120 min" in P09.
 
 Date: 2026-02-12  
 Reviewer: Codex  

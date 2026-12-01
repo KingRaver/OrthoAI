@@ -3,7 +3,9 @@
 
 Type: guide
 Status: superseded-by app/lib/memory/README.md
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-05, DA-15): do not follow this guide.** The memory system is already wired into `app/api/llm/route.ts`, and replacing that route as described below would remove the clinical pipeline. The app uses llama.cpp, not Ollama. `hasRelevantMemories`, `getHealthStatus`, `exportConversation`, `shutdown`, `saveMessageBatch` and `cleanup` are not `MemoryManager` methods. Deleting a conversation removes only its SQLite rows; its Chroma vectors remain. See the [memory README](../app/lib/memory/README.md#data-deletion).
 
 This guide shows how to integrate the memory system into your existing Hacker Reign LLM API.
 

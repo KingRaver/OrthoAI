@@ -2,7 +2,7 @@
 
 Type: plan
 Status: open
-Last verified: 2026-12-01 at `647b381`
+Last verified: 2026-12-01 at `531386f`
 Source audit: audits/2026-12-01_DOCS_AUDIT.md
 
 **Goal:** make every document's job obvious from where it lives and what its header says.
@@ -211,22 +211,41 @@ Each phase has four gates: **Moves/Writes** done, **References** updated (or rec
 - Gate: 2026-12-01 on Node 24.18.0, existing local install: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0. A script resolving every relative link and anchor in the repo's Markdown reports 338 links, with only the 2 already broken in `MODE_VOTING.md` (C-04).
 
 ### [ ] R5 — Content corrections
-- [ ] **C-01** `README.md`, `.github/PULL_REQUEST_TEMPLATE.md`: code execution claim, network exposure, Research mode, Meditron setup, prerequisites, commands, features, API table, lint wording. (DA-01, DA-02, DA-03, DA-07, DA-08, DA-09, DA-31)
-- [ ] **C-02** `guides/SETUP.md`: network exposure and loopback commands, Meditron server (from code, not from private docs), unused variable, Node version. (DA-02, DA-07, DA-08)
-- [ ] **C-03** `guides/TOOLBAR.md`: actual controls, Research mode, retrieval fallback, built features. (DA-03, DA-04, DA-10, DA-11)
-- [ ] **C-04** `guides/MODE_VOTING.md`: current modes, paths, IDs, navigation, dead links. (DA-12)
-- [ ] **C-05** `app/lib/memory/README.md`: deletion limits, privacy statement, setup, defaults, API. (DA-03, DA-05, DA-08, DA-14)
+- [x] **C-01** `README.md`, `.github/PULL_REQUEST_TEMPLATE.md`: code execution claim, network exposure, Research mode, Meditron setup, prerequisites, commands, features, API table, lint wording. (DA-01, DA-02, DA-03, DA-07, DA-08, DA-09, DA-31)
+  - Verified: 2026-12-01, corrections checked against code at `531386f`. CI at that SHA passed Lint, Type check, Test and Build, and `npx eslint .` reports 0 errors and 6 warnings. The Meditron server and loopback commands were not run.
+- [x] **C-02** `guides/SETUP.md`: network exposure and loopback commands, Meditron server (from code, not from private docs), unused variable, Node version. (DA-02, DA-07, DA-08)
+  - Verified: 2026-12-01, checked against code. The Meditron command takes the operator's own GGUF file, because the repository names no download. A read-only `docker inspect` shows the local `chromadb` container publishing port 8000 on every interface. The setup commands were not run.
+- [x] **C-03** `guides/TOOLBAR.md`: actual controls, Research mode, retrieval fallback, built features. (DA-03, DA-04, DA-10, DA-11)
+  - Verified: 2026-12-01, controls, options and defaults checked against `LeftToolbar.tsx`, `Chat.tsx` and `api/llm/route.ts`. The UI was not run.
+- [x] **C-04** `guides/MODE_VOTING.md`: current modes, paths, IDs, navigation, dead links. (DA-12)
+  - Verified: 2026-12-01, checked against `modeAnalytics.ts`, `api/feedback/route.ts`, `contextBuilder.ts` and `LearningDashboard.tsx`; rewritten; the two dead links are gone.
+- [x] **C-05** `app/lib/memory/README.md`: deletion limits, privacy statement, setup, defaults, API. (DA-03, DA-05, DA-08, DA-14)
+  - Verified: 2026-12-01, methods, defaults, schema and deletion behavior checked against `app/lib/memory/`. The API examples were not run.
 - [ ] **C-06** `guides/MEMORY_RELEASE_CHECKLIST.md`: a rollback procedure that works today (toolbar controls and stored preferences). (DA-06)
-- [ ] **C-07** Superseded guides and incidents: one dated note each. `MEMORY_INTEGRATION_GUIDE` (DA-05, DA-15), `MEMORY_FILE_MANIFEST` (DA-16), `VOICE_QUICK_TEST` and `VOICE_OPTIMIZATION` (DA-20), `DL_CODEGEN_INTEGRATION` (DA-22)
-- [ ] **C-08** `app/lib/strategy/README.md`: workflow-only strategy, models, variables, database path. (DA-17)
-- [ ] **C-09** `app/lib/learning/README.md`: what chooses models today. (DA-18)
-- [ ] **C-10** `app/lib/domain/README.md`: seven modes, file list. (DA-26)
-- [ ] **C-11** `app/lib/voice/README.md`: services, setup, variables, thresholds. (DA-19)
-- [ ] **C-12** `app/lib/dl-codegen/README.md`: disabled state, missing scripts. (DA-22)
-- [ ] **C-13** `incidents/UNDICI_TIMEOUT_FIX.md`, `incidents/SPEECH_DETECTION_FIX.md`: dated correction notes. (DA-13, DA-21)
-- [ ] **C-14** `plans/ROADMAP.md`: dated note on phase status, linking the verification audit. (DA-23)
-- [ ] **C-15** `audits/REVIEW_01.md`, `audits/OPTIMIZATION_AUDIT.md`, `audits/ROADMAP_VERIFICATION.md`: dated notes. (DA-24, DA-27, DA-28)
-- [ ] **C-16** `plans/IMPLEMENT_BENCHMARKS.md`, `plans/IMPROVEMENTS.md`: dated notes; benchmark operations written into `guides/TESTING.md` from code. (DA-25, DA-30)
+  - Note 2026-12-01, written in `guides/MEMORY_RELEASE_CHECKLIST.md` and checked against `preferences.ts`, `memory/index.ts`, `api/llm/route.ts` and the preferences and metrics routes. **Open:** the procedure has not been run on a running app.
+- [x] **C-07** Superseded guides and incidents: one dated note each. `MEMORY_INTEGRATION_GUIDE` (DA-05, DA-15), `MEMORY_FILE_MANIFEST` (DA-16), `VOICE_QUICK_TEST` and `VOICE_OPTIMIZATION` (DA-20), `DL_CODEGEN_INTEGRATION` (DA-22)
+  - Verified: 2026-12-01, one dated note in each of the five docs, claims checked against code.
+- [x] **C-08** `app/lib/strategy/README.md`: workflow-only strategy, models, variables, database path. (DA-17)
+  - Verified: 2026-12-01, body rewritten from `app/lib/strategy/`.
+- [x] **C-09** `app/lib/learning/README.md`: what chooses models today. (DA-18)
+  - Verified: 2026-12-01, model choice checked against `manager.ts` and `workflowStrategy.ts`.
+- [x] **C-10** `app/lib/domain/README.md`: seven modes, file list. (DA-26)
+  - Verified: 2026-12-01, seven modes and the file list match the folder; the README example was run and detects `treatment-decision`.
+- [x] **C-11** `app/lib/voice/README.md`: services, setup, variables, thresholds. (DA-19)
+  - Verified: 2026-12-01, checked against `app/lib/voice/`, `scripts/voice/` and the voice routes. Voice was not run.
+- [x] **C-12** `app/lib/dl-codegen/README.md`: disabled state, missing scripts. (DA-22)
+  - Verified: 2026-12-01, both routes return 410, `package.json` has no `dl-*` script, nothing outside the module calls it. The Python server was not run.
+- [x] **C-13** `incidents/UNDICI_TIMEOUT_FIX.md`, `incidents/SPEECH_DETECTION_FIX.md`: dated correction notes. (DA-13, DA-21)
+  - Verified: 2026-12-01, notes checked against `instrumentation.ts`, `llm/config.ts` and `useVoiceInput.ts`.
+- [x] **C-14** `plans/ROADMAP.md`: dated note on phase status, linking the verification audit. (DA-23)
+  - Verified: 2026-12-01, counts taken from the Phase 6–8 rows of `audits/ROADMAP_VERIFICATION.md`; those rows were not re-verified against code.
+- [x] **C-15** `audits/REVIEW_01.md`, `audits/OPTIMIZATION_AUDIT.md`, `audits/ROADMAP_VERIFICATION.md`: dated notes. (DA-24, DA-27, DA-28)
+  - Verified: 2026-12-01, one dated note in each audit. The ROADMAP_VERIFICATION note also covers its private evidence (DA-25). File lengths for `E97`, `E100` and `E101` match the working tree; `E102`'s is the documentation audit's figure.
+- [x] **C-16** `plans/IMPLEMENT_BENCHMARKS.md`, `plans/IMPROVEMENTS.md`: dated notes; benchmark operations written into `guides/TESTING.md` from code. (DA-25, DA-30)
+  - Verified: 2026-12-01, one dated note in each plan; benchmark running, records and clinician review written into `guides/TESTING.md` from the scripts and scorer. The benchmarks were not run.
+
+- Indexes: 2026-12-01, `guides/README.md` shows `complete` for `SETUP.md`, `TOOLBAR.md` and `MODE_VOTING.md`; `MEMORY_RELEASE_CHECKLIST.md` keeps its open item.
+- Gate: 2026-12-01 on Node 24.18.0, existing local install: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0. A script resolving every relative link, anchor and line anchor in the repo's Markdown reports 2 broken: `audits/REVIEW_02.md` line anchors `MODE_VOTING.md#L391` and `voice/README.md#L930`, recorded evidence whose files are now shorter.
 
 ### Audit coverage
 

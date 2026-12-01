@@ -2,7 +2,9 @@
 
 Type: incident
 Status: superseded-by app/lib/voice/README.md
-Last verified: 2026-12-01 at `5cbffd3`
+Last verified: 2026-12-01 at `531386f`
+
+> **Note 2026-12-01 (DA-20): this record's tuning steps target removed code.** The app uses llama.cpp, not Ollama or Qwen. `NEXT_PUBLIC_PIPER_VOICE` and `--sentence_silence` do not exist in the code, and the `app/api/llm/route.ts` lines to edit are gone. Speech now comes from a persistent Piper worker. See the [voice README](../app/lib/voice/README.md).
 
 ## Current Issues Fixed
 

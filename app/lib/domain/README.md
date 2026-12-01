@@ -1,13 +1,13 @@
 # OrthoAI Domain Context System
 
 Type: spec
-Status: complete-with-open-items (C-10)
-Last verified: 2026-12-01 at `4162edf`
+Status: complete
+Last verified: 2026-12-01 at `531386f`
 
 Orthopedic clinical context detection and prompt injection for OrthoAI.
 
 ## What It Does
-- Detects **mode**: clinical-consult, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief
+- Detects **mode** (seven): clinical-consult, treatment-decision, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief. With no match, the prompt uses clinical-consult
 - Detects **domain**: clinical, surgical, biomechanics, tissue biology, imaging, rehabilitation
 - Builds a system prompt with domain knowledge + mode-specific instructions
 
@@ -17,7 +17,8 @@ app/lib/domain/
 ├── contextDetector.ts    # Detects mode/domain/complexity
 ├── domainKnowledge.ts    # Orthopedic domain knowledge blocks
 ├── modeDefinitions.ts    # System prompts per mode
-└── contextBuilder.ts     # Orchestrates prompt assembly
+├── contextBuilder.ts     # Orchestrates prompt assembly
+└── modeAnalytics.ts      # Records interactions and votes per mode
 ```
 
 ## Example
@@ -29,7 +30,7 @@ const context = ContextBuilder.build({
   includeDomainKnowledge: true
 });
 
-console.log(context.mode); // clinical-consult
+console.log(context.mode); // treatment-decision
 ```
 
 ## Extension Points
