@@ -1,5 +1,27 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R1)
+
+### Added
+- **Documentation folders and indexes**
+  - Adds the `guides/`, `specs/`, and `incidents/` folders.
+  - Adds a `README.md` index to each of `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, and `research/`.
+  - Documentation only; no files are moved.
+
+### Changed
+- **Reorganization plan** (`plans/DOCS_REORG.md`)
+  - Marks R1 complete and notes that the test gate now runs on Node 24.
+
+### Files Modified
+- `plans/README.md`
+- `audits/README.md`
+- `guides/README.md`
+- `specs/README.md`
+- `incidents/README.md`
+- `research/README.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01 (`feature/updates` record)
 
 ### Added
