@@ -1,5 +1,9 @@
 # Improvements Log
 
+Type: plan
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## 2026-02-05
 Phase: 1 (MVP - Clinical Intelligence Foundation)
 

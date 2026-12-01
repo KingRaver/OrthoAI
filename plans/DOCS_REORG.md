@@ -2,7 +2,7 @@
 
 Type: plan
 Status: open
-Last verified: 2026-12-01 at `ebc50d8`
+Last verified: 2026-12-01 at `5cbffd3`
 Source audit: audits/2026-12-01_DOCS_AUDIT.md
 
 **Goal:** make every document's job obvious from where it lives and what its header says.
@@ -183,14 +183,23 @@ Each phase has four gates: **Moves/Writes** done, **References** updated (or rec
   - The header moves later lines down by 4: R3's `app/lib/memory/README.md` line numbers (taken before labeling) are now 94-96, 390, 634 and 822-823.
 - Gate: 2026-12-01 on Node 24.18.0, clean `npm ci` at `4162edf` plus the 7 headers: `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0.
 
-### [ ] R3 — Moves
-- [ ] `git mv` the 23 files in the move table, one commit; label the 22 Markdown files at their new paths.
-- [ ] Same commit: set `DEFAULT_REPORT_DIR` in `scripts/lib/clinical-benchmark-core.mjs` to the new reports folder (A2).
-- [ ] Update live references: `README.md:191`, `app/lib/memory/README.md` (lines 90-92, 386, 630, 818-819), `app/lib/voice/README.md` (tree and related-docs links), and every relative link inside moved files. Recorded evidence paths in plan and audit text are frozen; clickable links are repointed.
-- [ ] Repoint `Remediation plan` / `Source audit` lines if needed.
-- [ ] Immutable citers left as written and listed under "Frozen references" in `plans/README.md`.
-- [ ] Sweep with `git grep -n -F` for every old path; zero hits outside frozen ones and this plan's and the audit's text.
-- [ ] No cross-plan "update plan X in the same commit" rule was found; confirm by search.
+### [x] R3 — Moves
+- [x] `git mv` the 23 files in the move table, one commit; label the 22 Markdown files at their new paths.
+  - Verified: 2026-12-01, all 23 files moved to their mapped paths; `git status` shows 23 renames and no stray adds/deletes. Each of the 22 Markdown files got its `Type`/`Status`/`Last verified` header (verbatim Type/Status from the move table) at `5cbffd3`; `COMPLIANCE_AUDIT.md` under `**Compliance Audit**` and `MEMORY_INTEGRATION_GUIDE.md` under its first `#` on line 2, per constraint 9. `clinical-review-template.json` got no header.
+- [x] Same commit: set `DEFAULT_REPORT_DIR` in `scripts/lib/clinical-benchmark-core.mjs` to the new reports folder (A2).
+  - Verified: 2026-12-01, `DEFAULT_REPORT_DIR` now resolves `audits/reports`; `node --check` passes on the file.
+- [x] Update live references: `README.md:191`, `app/lib/memory/README.md` (lines 90-92, 386, 630, 818-819), `app/lib/voice/README.md` (tree and related-docs links), and every relative link inside moved files. Recorded evidence paths in plan and audit text are frozen; clickable links are repointed.
+  - Verified: 2026-12-01. `README.md:191` now reads `audits/reports/`. `app/lib/memory/README.md`: tree no longer lists `FILE_MANIFEST.md`/`INTEGRATION_GUIDE.md` (moved out of this directory), checklist reference repointed to `guides/MEMORY_RELEASE_CHECKLIST.md`, and the Integration Guide/File Manifest links repointed to `../../../guides/MEMORY_INTEGRATION_GUIDE.md` and `../../../guides/MEMORY_FILE_MANIFEST.md`. `app/lib/voice/README.md`: tree no longer lists `SPEECH_DETECTION_FIX.md`/`VOICE_OPTIMIZATION.md`, and their related-docs links repointed to `../../../incidents/`. Depth-only link fixes applied inside the moved files themselves: `audits/REVIEW_02.md` (blanket `../../` → `../` for root-anchored links, plus `MODE_VOTING.md` repointed to `../guides/MODE_VOTING.md`), `incidents/VOICE_OPTIMIZATION.md`, `incidents/SPEECH_DETECTION_FIX.md`, `guides/VOICE_QUICK_TEST.md`, `guides/DL_CODEGEN_INTEGRATION.md`. `research/FEATURE_UPDATES_BRANCH.md`'s one live link to `REVIEW_02.md` repointed to `../audits/REVIEW_02.md`. `guides/MEMORY_INTEGRATION_GUIDE.md`'s self-path header comment updated to its new path (not a link, but left stale it would be the only non-frozen stray hit in the sweep below). The 22 evidence links in `audits/OPTIMIZATION_AUDIT.md`, broken before the move (constraint 5), now start `../app/`. `MODE_VOTING.md` itself needed no changes: it only moved between two top-level folders (`docs/` → `guides/`) at the same depth, so its untouched links (`../components/Chat.tsx`, `../README.md`) still resolve correctly; its two links to the never-existing `DASHBOARD.md`/`INFO_FLOW.md` were already broken and stay that way (C-04). A script resolving every relative link in the repo's Markdown reports 236 links with only those 2 broken (24 broken at `5cbffd3`).
+- [x] Repoint `Remediation plan` / `Source audit` lines if needed.
+  - Verified: 2026-12-01, searched all labeled files (R1 indexes, R2's 7 stay-in-place docs, `plans/DOCS_REORG.md`) for `Remediation plan:`/`Source audit:` lines pointing at a moved path — none found needing repoint. `audits/REVIEW_02.md`'s Status line carries its remediation pointer (`plans/REVIEW_02_REMEDIATION.md`, written in R4) inline, per the move table's Status text.
+- [x] Immutable citers left as written and listed under "Frozen references" in `plans/README.md`.
+  - Verified: 2026-12-01, `plans/README.md` "Frozen references" now lists `CHANGELOG.md`, the recorded evidence/body text in `audits/COMPLIANCE_AUDIT.md`, `audits/REVIEW_01.md`, `audits/REVIEW_02.md`, `audits/ROADMAP_VERIFICATION.md`, `plans/IMPLEMENT_BENCHMARKS.md`, `plans/IMPROVEMENTS.md`, and `research/FEATURE_UPDATES_BRANCH.md`'s historical record of the deleted branch.
+- [x] Sweep with `git grep -n -F` for every old path; zero hits outside frozen ones and this plan's and the audit's text.
+  - Verified: 2026-12-01, `git grep -n -F` for all 22 old paths across the repo, excluding `CHANGELOG.md`, this plan, and `audits/2026-12-01_DOCS_AUDIT.md`, returns zero hits outside the files listed under Frozen references above.
+- [x] No cross-plan "update plan X in the same commit" rule was found; confirm by search.
+  - Verified: 2026-12-01, `git grep -n -i "same commit\|update plan"` across `plans/`, `audits/`, `guides/`, `specs/`, `incidents/`, `research/` and the `app/lib/*/README.md` specs returns only this plan's own constraint/checklist text and one unrelated historical mention in `research/FEATURE_UPDATES_BRANCH.md`.
+- Indexes: 2026-12-01, the moved docs are listed in the `plans/`, `audits/`, `guides/`, `specs/` and `incidents/` READMEs with the status from each header; the `Pending R3` lines are gone. `audits/reports/README.md` is not listed in an index.
+- Gate: 2026-12-01 on Node 24.18.0, `npm run test:run` → 18 files, 91/91 passed; `npm run type-check` → exit 0.
 
 ### [ ] R4 — Extract durable content
 - [ ] Write each new file.

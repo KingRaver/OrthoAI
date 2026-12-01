@@ -1,5 +1,9 @@
 # Implement Clinical Reasoning Benchmarks
 
+Type: plan
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 **Date:** 2026-02-27  
 **Owner:** OrthoAI  
 **Status:** `FULL` (benchmark runtime, persistence, scoring, gating, reporting, and docs integrated)

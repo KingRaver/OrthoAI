@@ -1,5 +1,9 @@
 # Optimization Audit
 
+Type: audit
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 Date: 2026-02-05
 Scope: Next.js app, API routes, memory/RAG pipeline, voice stack, and DL-codegen modules.
 Method: Static review of repo code. No runtime profiling or load tests were executed.
@@ -197,7 +201,7 @@ The following findings extend the original audit with deeper code-level observat
 
 ### F20. Ensemble uses Jaccard (lexical) similarity instead of semantic matching
 
-**Evidence:** [ensemble.ts:144-161](app/lib/strategy/workflows/ensemble.ts#L144-L161)
+**Evidence:** [ensemble.ts:144-161](../app/lib/strategy/workflows/ensemble.ts#L144-L161)
 
 ```typescript
 private static jaccardSimilarity(a: string, b: string): number {
@@ -220,7 +224,7 @@ const similarity = cosineSimilarity(embA, embB);
 
 ### F21. Chain workflow executes steps strictly sequentially
 
-**Evidence:** [chain.ts:34-68](app/lib/strategy/workflows/chain.ts#L34-L68)
+**Evidence:** [chain.ts:34-68](../app/lib/strategy/workflows/chain.ts#L34-L68)
 
 ```typescript
 for (let i = 0; i < config.steps.length; i++) {
@@ -238,7 +242,7 @@ for (let i = 0; i < config.steps.length; i++) {
 
 ### F22. Theme detection runs synchronously on every LLM request
 
-**Evidence:** [workflowStrategy.ts:24-26](app/lib/strategy/implementations/workflowStrategy.ts#L24-L26)
+**Evidence:** [workflowStrategy.ts:24-26](../app/lib/strategy/implementations/workflowStrategy.ts#L24-L26)
 
 ```typescript
 const themeDetection = await patternRecognizer.detectTheme(context.userMessage);
@@ -252,7 +256,7 @@ const themeDetection = await patternRecognizer.detectTheme(context.userMessage);
 
 ### F23. Combined workflow always runs both ensemble AND chain
 
-**Evidence:** [orchestrator.ts:22-53](app/lib/strategy/orchestrator.ts#L22-L53)
+**Evidence:** [orchestrator.ts:22-53](../app/lib/strategy/orchestrator.ts#L22-L53)
 
 ```typescript
 if (decision.modelChain?.enabled && decision.ensembleConfig?.enabled) {
@@ -270,7 +274,7 @@ if (decision.modelChain?.enabled && decision.ensembleConfig?.enabled) {
 
 ### F24. Parameter tuner uses only 3 complexity buckets
 
-**Evidence:** [parameterTuner.ts:90-91](app/lib/learning/parameterTuner.ts#L90-L91)
+**Evidence:** [parameterTuner.ts:90-91](../app/lib/learning/parameterTuner.ts#L90-L91)
 
 ```typescript
 // Bucket complexity into ranges (0-33, 34-66, 67-100)
@@ -285,7 +289,7 @@ const complexityBucket = Math.floor(complexity / 34);
 
 ### F25. Learned profiles require minimum 3 samples before use
 
-**Evidence:** [parameterTuner.ts:114-126](app/lib/learning/parameterTuner.ts#L114-L126)
+**Evidence:** [parameterTuner.ts:114-126](../app/lib/learning/parameterTuner.ts#L114-L126)
 
 ```typescript
 if (profile && profile.sampleSize >= 3) {
@@ -304,7 +308,7 @@ if (profile && profile.sampleSize >= 3) {
 
 ### F26. Embedding cache has fixed 1000-entry limit with simple LRU eviction
 
-**Evidence:** [embeddings.ts:15-19](app/lib/memory/rag/embeddings.ts#L15-L19), [embeddings.ts:159-165](app/lib/memory/rag/embeddings.ts#L159-L165)
+**Evidence:** [embeddings.ts:15-19](../app/lib/memory/rag/embeddings.ts#L15-L19), [embeddings.ts:159-165](../app/lib/memory/rag/embeddings.ts#L159-L165)
 
 ```typescript
 private maxCacheSize: number = 1000;
@@ -326,7 +330,7 @@ private addToCache(key: string, value: number[]): void {
 
 ### F27. Conversation summary generation makes inline LLM call
 
-**Evidence:** [index.ts:197-274](app/lib/memory/index.ts#L197-L274)
+**Evidence:** [index.ts:197-274](../app/lib/memory/index.ts#L197-L274)
 
 ```typescript
 async generateConversationSummary(conversationId: string): Promise<void> {
@@ -345,7 +349,7 @@ async generateConversationSummary(conversationId: string): Promise<void> {
 
 ### F28. Chroma retrieval fetches unused embedding data
 
-**Evidence:** [retrieval.ts:219](app/lib/memory/rag/retrieval.ts#L219)
+**Evidence:** [retrieval.ts:219](../app/lib/memory/rag/retrieval.ts#L219)
 
 ```typescript
 include: ['embeddings', 'distances', 'documents', 'metadatas'],
@@ -362,7 +366,7 @@ include: ['distances', 'documents', 'metadatas'],
 
 ### F29. FTS search escapes special characters but may miss edge cases
 
-**Evidence:** [retrieval.ts:491-496](app/lib/memory/rag/retrieval.ts#L491-L496)
+**Evidence:** [retrieval.ts:491-496](../app/lib/memory/rag/retrieval.ts#L491-L496)
 
 ```typescript
 const ftsQuery = query
@@ -383,7 +387,7 @@ const ftsQuery = query
 
 ### F30. ScriptProcessorNode is deprecated
 
-**Evidence:** [audioRecorder.ts:129-130](app/lib/voice/audioRecorder.ts#L129-L130)
+**Evidence:** [audioRecorder.ts:129-130](../app/lib/voice/audioRecorder.ts#L129-L130)
 
 ```typescript
 const processor = audioContext.createScriptProcessor(4096, 1, 1);
@@ -397,7 +401,7 @@ const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
 ### F31. WebM to WAV conversion runs on every STT request
 
-**Evidence:** [useVoiceInput.ts:224](app/lib/voice/useVoiceInput.ts#L224)
+**Evidence:** [useVoiceInput.ts:224](../app/lib/voice/useVoiceInput.ts#L224)
 
 ```typescript
 const wavBlob = await webmToWav(webmBlob);
@@ -411,7 +415,7 @@ const wavBlob = await webmToWav(webmBlob);
 
 ### F32. Silence detection thresholds are hardcoded
 
-**Evidence:** [useVoiceInput.ts:144-146](app/lib/voice/useVoiceInput.ts#L144-L146)
+**Evidence:** [useVoiceInput.ts:144-146](../app/lib/voice/useVoiceInput.ts#L144-L146)
 
 ```typescript
 const SILENCE_SENSITIVITY = 0.005; // Audio level threshold for silence (0.5%)
@@ -429,7 +433,7 @@ const FRAMES_FOR_SILENCE = Math.ceil(silenceThresholdMs / 50);
 
 ### F33. Model path is passed but model is loaded on every prediction
 
-**Evidence:** [model.ts:7-11](app/lib/dl-codegen/model.ts#L7-L11)
+**Evidence:** [model.ts:7-11](../app/lib/dl-codegen/model.ts#L7-L11)
 
 ```typescript
 export async function loadModel(modelPath: string): Promise<string> {
@@ -439,7 +443,7 @@ export async function loadModel(modelPath: string): Promise<string> {
 }
 ```
 
-**Impact:** Despite prediction caching in [index.ts](app/lib/dl-codegen/index.ts), the Flask server may reload the model on each prediction request if it doesn't maintain state.
+**Impact:** Despite prediction caching in [index.ts](../app/lib/dl-codegen/index.ts), the Flask server may reload the model on each prediction request if it doesn't maintain state.
 
 **Recommendation:** Ensure the Flask server uses a singleton model loader that keeps the PyTorch model in GPU/CPU memory. Add a `/health` endpoint to verify model is loaded.
 
@@ -447,7 +451,7 @@ export async function loadModel(modelPath: string): Promise<string> {
 
 ### F34. Vocabulary mapping is limited to 9 tokens
 
-**Evidence:** [model.ts:47-50](app/lib/dl-codegen/model.ts#L47-L50)
+**Evidence:** [model.ts:47-50](../app/lib/dl-codegen/model.ts#L47-L50)
 
 ```typescript
 function decodePrediction(idx: number): string {
@@ -467,10 +471,10 @@ function decodePrediction(idx: number): string {
 ### F35. Multiple singleton instances lack cleanup hooks
 
 **Evidence:** Various files including:
-- [index.ts:433-443](app/lib/memory/index.ts#L433-L443) - `memoryManagerInstance`
-- [embeddings.ts:184-197](app/lib/memory/rag/embeddings.ts#L184-L197) - `sharedEmbeddingsInstance`
-- [manager.ts:98-99](app/lib/strategy/manager.ts#L98-L99) - `strategyManager`
-- [parameterTuner.ts:366-367](app/lib/learning/parameterTuner.ts#L366-L367) - `parameterTuner`
+- [index.ts:433-443](../app/lib/memory/index.ts#L433-L443) - `memoryManagerInstance`
+- [embeddings.ts:184-197](../app/lib/memory/rag/embeddings.ts#L184-L197) - `sharedEmbeddingsInstance`
+- [manager.ts:98-99](../app/lib/strategy/manager.ts#L98-L99) - `strategyManager`
+- [parameterTuner.ts:366-367](../app/lib/learning/parameterTuner.ts#L366-L367) - `parameterTuner`
 
 **Impact:** No graceful shutdown handlers for database connections, pending async work, or AudioContext cleanup. This can cause resource leaks in long-running processes and incomplete writes on termination.
 
@@ -480,7 +484,7 @@ function decodePrediction(idx: number): string {
 
 ### F36. Memory manager initialization is lazy but blocking
 
-**Evidence:** [index.ts:61-73](app/lib/memory/index.ts#L61-L73)
+**Evidence:** [index.ts:61-73](../app/lib/memory/index.ts#L61-L73)
 
 ```typescript
 async initialize(): Promise<void> {

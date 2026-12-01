@@ -1,5 +1,42 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R3)
+
+### Changed
+- **Documentation moves** (22 Markdown files + 1 JSON template, `git mv`)
+  - `docs/` top-level docs move to `guides/` and `incidents/`.
+  - `docs/audits/*` moves to `plans/`, `specs/`, `audits/`, or `guides/` per file type.
+  - `app/lib/memory/`, `app/lib/voice/` and `app/lib/dl-codegen/` non-README docs move to `guides/` or `incidents/`.
+  - After the moves, no tracked file remains in `docs/` (the git-ignored `docs/STARTUP.md` and `docs/build/` stay, untouched).
+  - The 22 moved Markdown files get the `Type` / `Status` / `Last verified` label header at their new paths; the JSON template gets no header.
+- **Report directory** (`scripts/lib/clinical-benchmark-core.mjs`)
+  - `DEFAULT_REPORT_DIR` now points at `audits/reports` instead of `docs/audits/reports` (A2).
+- **Reference repoints**
+  - `README.md`, `app/lib/memory/README.md`, `app/lib/voice/README.md`: directory-tree entries and links for the moved files updated or removed.
+  - `audits/REVIEW_02.md`, `incidents/VOICE_OPTIMIZATION.md`, `incidents/SPEECH_DETECTION_FIX.md`, `guides/VOICE_QUICK_TEST.md`, `guides/DL_CODEGEN_INTEGRATION.md`: relative links repointed for their new depth/location.
+  - `audits/OPTIMIZATION_AUDIT.md`: its 22 previously broken evidence links now resolve.
+  - `research/FEATURE_UPDATES_BRANCH.md`: its one live link to `REVIEW_02.md` repointed; its historical record of the deleted branch is left as written.
+  - `plans/README.md`: "Frozen references" section lists the recorded-evidence and historical citers left pointing at pre-move paths on purpose (CHANGELOG.md, audit/plan evidence text, the branch record).
+- **Folder indexes**
+  - The moved docs are listed in the `plans/`, `audits/`, `guides/`, `specs/` and `incidents/` READMEs; the `Pending R3` lines are removed.
+- **Reorganization plan** (`plans/DOCS_REORG.md`)
+  - Marks R3 complete.
+
+### Files Modified
+- `README.md`
+- `app/lib/memory/README.md`
+- `app/lib/voice/README.md`
+- `research/FEATURE_UPDATES_BRANCH.md`
+- `scripts/lib/clinical-benchmark-core.mjs`
+- `plans/README.md`
+- `audits/README.md`
+- `guides/README.md`
+- `specs/README.md`
+- `incidents/README.md`
+- `plans/DOCS_REORG.md`
+- `CHANGELOG.md`
+- 22 Markdown files + 1 JSON template moved (`git mv`) and relabeled — see `plans/DOCS_REORG.md` R3's move table for the full old-path → new-path list.
+
 ## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R2)
 
 ### Changed

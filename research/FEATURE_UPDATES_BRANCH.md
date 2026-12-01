@@ -30,7 +30,7 @@ The complete diff `f915d1b..2e049a0` (12,483 lines, 458,322 bytes, SHA-256 `c19b
 
 ## Fixes that `main` lacks
 
-[REVIEW_02](../docs/audits/REVIEW_02.md) H1 lists these as missing. Progress on them belongs to that review, not to this record.
+[REVIEW_02](../audits/REVIEW_02.md) H1 lists these as missing. Progress on them belongs to that review, not to this record.
 
 | Patch | What the branch did |
 |---|---|

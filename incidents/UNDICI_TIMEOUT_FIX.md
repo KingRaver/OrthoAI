@@ -1,5 +1,9 @@
 # Undici Timeout Configuration
 
+Type: incident
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## Problem
 Chain and ensemble workflows were failing with `HeadersTimeoutError` after ~5 minutes, even though we tried to configure timeouts per-request.
 

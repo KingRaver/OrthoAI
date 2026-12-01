@@ -91,9 +91,7 @@ app/lib/memory/
 │   ├── 006_fts_index.sql         # Migration 006: FTS5 full-text index (Phase 3)
 │   └── 007_fts_triggers.sql      # Migration 007: FTS backfill triggers (Phase 3)
 │
-├── README.md                     # This file
-├── FILE_MANIFEST.md              # File listing and quick reference
-└── INTEGRATION_GUIDE.md          # Integration instructions
+└── README.md                     # This file
 ```
 
 ## Core Features
@@ -387,7 +385,7 @@ npm run memory:benchmark:retrieval -- --hours=24 --min-samples=20
 ```
 
 Release checklist and rollback toggles:
-- `docs/audits/MEMORY_RELEASE_CHECKLIST.md`
+- `guides/MEMORY_RELEASE_CHECKLIST.md`
 
 ### 3. Pull Embedding Model
 
@@ -631,7 +629,7 @@ memory.formatContextForLogging(augmented)
 
 ## Integration Example
 
-See [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) for complete integration steps.
+See [MEMORY_INTEGRATION_GUIDE.md](../../../guides/MEMORY_INTEGRATION_GUIDE.md) for complete integration steps.
 
 Basic integration in [app/api/llm/route.ts](../../api/llm/route.ts):
 
@@ -819,8 +817,8 @@ Check logs for:
 
 ## Related Files
 
-- **Integration Guide**: [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md)
-- **File Manifest**: [FILE_MANIFEST.md](FILE_MANIFEST.md)
+- **Integration Guide**: [MEMORY_INTEGRATION_GUIDE.md](../../../guides/MEMORY_INTEGRATION_GUIDE.md)
+- **File Manifest**: [MEMORY_FILE_MANIFEST.md](../../../guides/MEMORY_FILE_MANIFEST.md)
 - **API Usage**: [app/api/llm/route.ts](../../api/llm/route.ts)
 - **Domain Context**: [../domain/README.md](../domain/README.md)
 

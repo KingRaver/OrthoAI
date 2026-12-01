@@ -1,5 +1,9 @@
 # js-yaml Vulnerability Audit
 
+Type: audit
+Status: complete-with-open-items (its three action items)
+Last verified: 2026-12-01 at `5cbffd3`
+
 **Date:** 2026-02-07
 **Severity:** Moderate
 **Status:** Unresolved (awaiting upstream fix)

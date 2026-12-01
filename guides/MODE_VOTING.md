@@ -1,5 +1,9 @@
 # 🗳️ Mode Voting & Feedback System
 
+Type: guide
+Status: complete-with-open-items (C-04)
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## Overview
 
 Voting (👍/👎) is now available for **ALL interactions** - not just when using strategies! You can vote on responses from:

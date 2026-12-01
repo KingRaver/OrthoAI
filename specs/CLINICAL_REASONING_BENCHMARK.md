@@ -1,5 +1,9 @@
 # Clinical Reasoning Benchmark (v1)
 
+Type: spec
+Status: complete
+Last verified: 2026-12-01 at `5cbffd3`
+
 **Date:** 2026-02-05
 **Owner:** OrthoAI
 

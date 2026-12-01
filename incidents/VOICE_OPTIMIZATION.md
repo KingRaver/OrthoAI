@@ -1,18 +1,22 @@
 # Voice System Optimization Guide
 
+Type: incident
+Status: superseded-by app/lib/voice/README.md
+Last verified: 2026-12-01 at `5cbffd3`
+
 ## Current Issues Fixed
 
 ### 1. Piper TTS Timeout ✅
 - **Problem**: 30-second timeout was too aggressive for 130MB model loading
 - **Solution**: Increased timeout to 60 seconds with better error messages
-- **Location**: [app/api/piper-tts/route.ts](../../api/piper-tts/route.ts)
+- **Location**: [app/api/piper-tts/route.ts](../app/api/piper-tts/route.ts)
 
 ### 2. Speech Generation Speed ✅
 - **Problem**: Default Piper settings were slow
 - **Solution**: Added performance optimizations:
   - `--length_scale 0.85`: Speeds up speech by 15%
   - `--sentence_silence 0.2`: Reduces pauses between sentences
-- **Location**: [app/api/piper-tts/route.ts](../../api/piper-tts/route.ts)
+- **Location**: [app/api/piper-tts/route.ts](../app/api/piper-tts/route.ts)
 
 ## Recommended: Install Faster Voice Models
 
@@ -61,7 +65,7 @@ time curl http://localhost:11434/v1/chat/completions \
 ```
 
 **Optimization tips:**
-- Reduce `num_ctx` from 16384 to 8192 or 4096 in [app/api/llm/route.ts](../../api/llm/route.ts#L119)
+- Reduce `num_ctx` from 16384 to 8192 or 4096 in [app/api/llm/route.ts](../app/api/llm/route.ts#L119)
 - Use smaller model like `llama3.2:3b-instruct-q5_K_M`
 - Ensure Ollama is using GPU acceleration
 
@@ -69,7 +73,7 @@ time curl http://localhost:11434/v1/chat/completions \
 The system queries ChromaDB on every request for memory augmentation.
 
 **Quick fix - Disable for voice mode:**
-Edit [app/api/llm/route.ts](../../api/llm/route.ts):
+Edit [app/api/llm/route.ts](../app/api/llm/route.ts):
 ```typescript
 // Around line 22, add check for voice mode
 useMemory = useMemory && !isVoiceRequest, // Disable memory for fast voice responses

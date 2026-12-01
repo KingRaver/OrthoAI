@@ -1,5 +1,9 @@
 # REVIEW_01
 
+Type: audit
+Status: complete-with-open-items (carried by REVIEW_02 H1)
+Last verified: 2026-12-01 at `5cbffd3`
+
 Date: 2026-02-12  
 Reviewer: Codex  
 Scope: Repository-wide code + docs deep dive (`app`, `components`, `scripts`, `__tests__`, `docs`)
