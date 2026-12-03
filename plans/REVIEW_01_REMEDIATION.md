@@ -67,6 +67,10 @@ Source audit: audits/REVIEW_01.md
 | D17 | (O1) The learning loop may change lessons and how lessons are written. Amends Q29. The fixed rules in [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 8.1 stay out of its reach. |
 | D18 | (O2) Add a per-patient exclude switch. Follow legal advice before real patients' text is used; until then learning runs on made-up patients only. |
 | D19 | (O3) The 7-patient count is within one user's patients only. |
+| D20 | (2026-12-03) The two models work separately, check each other once, and learn only from scored results. |
+| D21 | (2026-12-03) When the two models disagree in a real chat, the answer also goes on the review list, for review only. Nothing is learned from it. Adds to D16, which let only votes flag an answer. |
+| D22 | (O5, 2026-12-03) A lesson that comes only from made-up benchmark cases skips the 7-patient count, and no other check. The rare-word check compares it with the published sources and the medical word list only. |
+| D23 | (O6, 2026-12-03) After each approved lesson, the safety benchmark reruns on both models. |
 
 ## Gate: nothing starts until every question is answered
 
@@ -83,10 +87,25 @@ A new question found later stops the work it affects until it is answered.
 
 Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4 are done.
 
-1. **T1 to T3, models.** Download Gemma 4 12B, Qwen3.5-9B and MedGemma 1.5 4B (about 15 GB of disk, from the Q16 survey) and compare them with BioMistral and Meditron. Measure speed and memory at `-c 8192` and `-c 16384`, chat format and system-role handling, how much text each handles well, whether the chosen pair runs together for 30 minutes, and the share of 200 lesson-drafting prompts that pass the format check. This settles O4 and the (T) context limits.
-2. **T4, privacy.** Repair spaCy (an x86_64 library under an arm64 Python), install the Stanford de-identifier, OpenMed PII and openai/privacy-filter with a rules layer, and test them on made-up notes with at least 1,000 planted identifiers. This sets the layer miss rates and the 0-leaks pass mark.
+1. **T1 to T3, models.** Download Gemma 4 12B, Qwen3.5-9B, Apertus-8B-MeditronFO and Gemma 4 E4B (about 29 GB of disk, see the answers below) and compare them with BioMistral and Meditron. Measure speed and memory at `-c 8192` and `-c 16384`, chat format and system-role handling, how much text each handles well, whether the chosen pair runs together for 30 minutes (only after a second approval), and the share of 200 lesson-drafting prompts that pass the format check. This settles O4 and the (T) context limits.
+2. **T4, privacy.** In a separate test folder, install a working spaCy (the one in the main Python is an x86_64 library under an arm64 Python, and is left as it is), the Stanford de-identifier, OpenMed PII and openai/privacy-filter with a rules layer, and test them on made-up notes with at least 1,000 planted identifiers. This sets the layer miss rates and the 0-leaks pass mark.
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
+
+**How the tests run (operator answers, 2026-12-03).** Nothing has been downloaded or run yet. Starting still needs the operator's go-ahead.
+
+| Topic | Answer |
+|-------|--------|
+| Model tests | One model at a time. Running two together needs a second approval, after the operator has seen the solo speed and memory results |
+| Downloads | Gemma 4 12B Q4_K_M (7.1 GB), Qwen3.5-9B Q4_K_M (5.7 GB) and Q5_K_M (6.6 GB), Apertus-8B-MeditronFO Q4_K_M (5.1 GB), Gemma 4 E4B Q4_K_M (5.0 GB) |
+| MedGemma | Skipped |
+| HuatuoGPT-3-9B | Chosen first, then replaced by MeditronFO and Gemma 4 E4B, because it requires thinking mode and is built on Qwen3.5-9B |
+| Pair for T2 | The operator chooses after the solo tests |
+| Installed models | BioMistral and Meditron are both tested, one at a time. This approves loading Meditron alone |
+| T4 setup | A separate folder, deleted afterward. The main Python is not changed |
+| Grading | Developers and AI first (Q14, tier 1). The model choice is provisional until clinicians have reviewed it |
+
+C-06 in [DOCS_REORG](DOCS_REORG.md) is a separate test and is still on hold.
 
 ## Answered questions (operator, 2026-12-03)
 

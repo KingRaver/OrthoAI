@@ -1,7 +1,7 @@
 # Private Learning (design)
 
 Type: spec
-Status: approved by the operator on 2026-12-03 (gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md)). Values marked (T) are set by the on-machine tests (gate Step 2).
+Status: approved by the operator on 2026-12-03 (gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md)). Values marked (T) are set by the on-machine tests (gate Step 2). Section 8.3 was approved by the operator on 2026-12-03.
 Last verified: 2026-12-03 at `6dad13a`
 Task: R1-39
 
@@ -53,6 +53,10 @@ Values marked (T) are set again from the matching test (T3, T4, and the clinicia
 | Q30 | Runs automatically on a schedule |
 | Q36 | A rule you write yourself may skip the 7-patient minimum, and no other check |
 | D19 | The 7-patient count is within one user's patients only |
+| D20 | The two models work separately, check each other once, and learn only from scored results |
+| D21 | A disagreement between the two models in a real chat also flags the answer for review; nothing is learned from it |
+| D22 | A lesson that comes only from made-up benchmark cases skips the 7-patient count, and no other check |
+| D23 | After each approved lesson, the safety benchmark reruns on both models |
 | Q26 | App files are encrypted before a second user is added (Phase 8) |
 
 ## 2. Decisions recorded and what is still open
@@ -105,6 +109,8 @@ What it means for this design:
 - **Lesson drafting.** Use a model with thinking switched off, a JSON schema or grammar, and server-side validation. llama.cpp supports grammars, but how they interact with each chat template and with thinking is **not verified**, so it is a test.
 - **Medical quality is unresolved.** MedGemma's same-vendor lift is the only like-for-like evidence. Multiple-choice scores do not measure an open-ended differential, workup or red-flag answer, so the clinician-graded vignettes in the test list are the real judge (Q14).
 
+**Changed on 2026-12-03 (operator):** MedGemma is skipped and HuatuoGPT is not tested. Apertus-8B-MeditronFO and Gemma 4 E4B are tested instead, BioMistral and Meditron are tested too, and the pair is chosen after solo tests. Where the survey text or the list below differs, the answers in [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md) ("How the tests run") apply.
+
 **On-machine test list (replaces the guess in T1 to T3):**
 
 | Test | What to run | Measure |
@@ -145,6 +151,7 @@ Inputs, and nothing else:
 - **Corrections** you write on a patient (`clinical_learning_corrections`).
 - **Test results** from the clinical benchmark ([spec](CLINICAL_REASONING_BENCHMARK.md)). A benchmark failure is a signal that a lesson area is weak.
 - **Votes** (D16): a vote only adds the answer to a "flagged" list for you to review. A flagged answer is not training data. You may write a correction from it.
+- **Disagreements** (D21): when the two models disagree in a real chat, the answer goes on the same flagged list, under the same rule.
 
 **Per-patient exclude switch (D18).** Each patient has a switch, "exclude from learning". It is on by default **for real patients** until the legal advice is received, and the schedule treats an excluded patient as if they did not exist: their corrections are not read, and they do not count toward 7. Turning it on later removes their `lesson_sources` rows (section 10). Made-up patients are marked as such and are always allowed. This is task R1-55.
 
@@ -222,6 +229,8 @@ If any check cannot run, the lesson is **rejected**, never passed.
 
 L4 is the strongest layer because it does not depend on a detector recognising an identifier: a rare word cannot pass.
 
+**Lessons only from made-up benchmark cases (D22).** L5 does not apply, because no patient is a source. In L4, the rule for words found in 7 or more patients' text does not apply: every content word must be in the published sources or the medical vocabulary list. The rule against 6 consecutive words from a source still applies, with the cases as the source. L1 to L3 are unchanged. A lesson with any patient source, real or made-up, gets the full L4 and L5.
+
 **Pass mark (T4, set before it runs):**
 - Test set of at least **500 made-up drafts** with at least **1,000 planted identifiers** of every type in L2, plus 100 planted rare combinations.
 - The full stack must let **0** planted items through. With 0 leaks in 1,000, the 95% upper bound on the leak rate is about 0.3%, and the plan records that figure.
@@ -247,7 +256,7 @@ You see each lesson with its source count (not the sources' names), the check re
 ## 8. Running it
 
 - **Schedule (Q30):** weekly, only while the app is running and idle. At most 1 run in 24 hours. A run only drafts and checks; it never approves.
-- **Drift guard:** after each approval, the full benchmark reruns. The change is undone automatically and you are told if any dimension falls by more than **0.2** from the last good result, or red-flag detection drops below 3.5. A scheduled run stops after **3 rejected drafts in a row**.
+- **Drift guard:** after each approval, the full benchmark reruns on both models (D23). The change is undone automatically and you are told if, on either model, any dimension falls by more than **0.2** from that model's last good result, or red-flag detection drops below 3.5. A scheduled run stops after **3 rejected drafts in a row**.
 - **Models:** drafting uses a local model only. No outside service sees patient or lesson text, apart from section 4 row 12 after approval.
 
 ### 8.1 What the loop may change (D17)
@@ -277,6 +286,38 @@ How a recipe change is made:
 Limits: at most **1 recipe change per week** and **3 pending**. Every version is kept. The drift guard returns to the last good version if scores fall. Three rejected recipes in a row stop recipe changes until you restart them.
 
 Honest limit: no source found tested this on medicine or on these models, and 20 hidden cases are few. A recipe that looks better could be fitting the cases, so your review and the clinician (Q14) stay the real judges.
+
+### 8.3 Two models working together (D20)
+
+**Status: approved by the operator on 2026-12-03** (D20 to D23). Model A is the lead and Model B is the checker. Which model takes which role is chosen by the operator after the on-machine tests, and the loop cannot change it (section 8.1).
+
+**Loop 1: during each question**
+1. **Answer separately.** A and B each answer without seeing the other's work.
+2. **Compare.** The app lists where they differ: diagnosis, warning signs, tests and treatment.
+3. **Check the evidence.** Each difference is checked against the saved medical evidence. If the check cannot run, the difference counts as unresolved.
+4. **Finish.** A writes the final answer. B checks it once for missed warning signs. There is no second round.
+5. **Show doubt.** Unresolved differences are shown to the clinician, and the answer goes on the review list (D21).
+
+**Loop 2: weekly, on made-up cases only**
+1. **Both take the same test.** A and B answer the 40 visible cases, scored against a reviewed answer key.
+2. **The stronger one teaches.** Where only one is right, it drafts a lesson in the section 6 format for the other. Where both are wrong, the case goes to the operator and no lesson is drafted.
+3. **The weaker one retries with the lesson.** If its score does not improve, the lesson is dropped. A better retry is not proof, because the lesson came from that case. Step 4 is the gate.
+4. **The checks run.** The privacy check (7.1), the test check (7.2) on both models, including the hidden cases, and the operator's approval (7.3).
+5. **Both use it.** Approved lessons feed Loop 1.
+
+The limits in sections 0, 6 and 8 still apply. The models are not retrained (D12), and lessons can be undone.
+
+**Memory:** the models may take turns, so both need not be loaded at once. Answers are then slower.
+
+**What the code does today (from reading it, not run):** [ensemble.ts](../app/lib/strategy/workflows/ensemble.ts) compares the two drafts by similarity. With two drafts both get the same similarity score, so the higher weight wins and the other draft is not used unless the first model fails. An empty reply counts as a success. Loop 1 replaces this step.
+
+**Pass mark:** the pair is kept only if it beats the best single model given an equal number of tries. Otherwise one model is used.
+
+**Cost:** testing one lesson takes 720 answers (60 cases, with and without the lesson, 3 runs, 2 models). The time per answer is not measured yet.
+
+**Evidence, read as summaries only:** debate between copies of one small model [failed through conformity](https://arxiv.org/abs/2605.00914); mixing model makers [improved clinical diagnosis](https://arxiv.org/abs/2603.04421) in one study; teams [do not consistently beat](https://arxiv.org/abs/2505.12371) single models in a medical benchmark. They must be read in full before this is built.
+
+**Settled:** O5 is D22 (section 7.1), and O6 is D23 (section 8, drift guard).
 
 ## 9. Using lessons safely (R1-46)
 
