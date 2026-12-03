@@ -1,0 +1,573 @@
+# REVIEW_01 Remediation
+
+Type: plan
+Status: open
+Last verified: 2026-12-02 at `f6ae4dd`
+Source audit: audits/REVIEW_01.md
+
+**Goal:** fix every open finding from the 2026-12-02 check of [REVIEW_01](../audits/REVIEW_01.md), and build memory that learns without keeping patient details (D7). Each problem and each fix has proof.
+
+## How to use this plan
+
+- Each task has an ID, such as R1-05.
+- **Why** is the proof the problem is real, recorded before any fix. Test IDs (E1, F1) point to the [Evidence](#evidence) tables.
+- **Fix** is the planned change. **Done when** is the test it must pass.
+- **How it was fixed** is filled in when the work is done: what changed, which files, the test result before and after, and anything that differs from the plan.
+- Tick a box only with the SHA of the commit on `main`. Finished work that is not on `main` yet stays unticked, with its **How it was fixed** filled in.
+- Some tasks overlap with [REVIEW_02](REVIEW_02_REMEDIATION.md). Work on one of those tasks is recorded here, and the REVIEW_02 item gets a link. This plan does not repeat the rest of REVIEW_02.
+
+## Summary
+
+| Phase | What it fixes | Tasks |
+|-------|---------------|-------|
+| 0 | Tests first | R1-01 |
+| 1 | Patient information can mix | R1-02 to R1-11, R1-38 |
+| 2 | Wrong or lost answers | R1-12 to R1-17 |
+| 3 | Wrong votes and statistics | R1-18 to R1-26 |
+| 4 | Models, streaming and time limits | R1-27 to R1-30 |
+| 5 | Private memory that learns | R1-39 to R1-49 |
+| 6 | Code checks and tools | R1-31 to R1-34 |
+| 7 | Records | R1-35 to R1-37 |
+
+## REVIEW_01 patch status
+
+| Patch | State at `f6ae4dd` | Task |
+|-------|--------------------|------|
+| P01 — route types | Done; CI does not guard it | R1-31 |
+| P02 — conversation ID in replies | Missing | R1-08 |
+| P03 — model saved with answer | Missing | R1-14 |
+| P04 — mode logging | Partly: a vote for a missing record is lost | R1-21 |
+| P05 — workflow-only analytics | Missing | R1-24 |
+| P06 — dashboard wording | Partly: one old sentence remains | R1-26 |
+| P07 — legacy scripts | Done by leaving them out of type checks; the scripts are still broken | R1-32 |
+| P08 — streaming code | Missing | R1-29 |
+| P09 — time limit | Not needed on `main`; a local setting is ignored | R1-30 |
+| P10 — old wording in docs | Done in the named files; a few others remain | R1-36 |
+| P11 — dl-codegen | Documents only | R1-34 |
+| P12 — `better-sqlite3` rebuild | Done on this computer, so it has no commit | R1-35 |
+
+## Agreed decisions (operator, 2026-12-02)
+
+| # | Decision |
+|---|----------|
+| D1 | Each patient has a separate chat. |
+| D2 | With a patient selected, Memory searches only that patient's conversations. With none selected, it searches only conversations not linked to a patient. |
+| D3 | One phased plan covers all the findings, with evidence of why and how each was fixed. |
+| D4 | (Q1) A patient's chat comes back after a page reload. The no-patient chat starts empty, as it does today. |
+| D5 | (Q2) Deleting a patient deletes that patient's chats. |
+| D6 | (Q5) dl-codegen is kept and its training is fixed. |
+| D7 | (Q3) Develop privacy-first memory for recursive self-learning. |
+| D8 | (Q4) Build streaming. |
+| D9 | (Q6) The time limit is 30 minutes for each model call. |
+| D10 | (Q7) The operator approves every lesson before the AI uses it. |
+| D11 | (Q8) A lesson drawn from chats must come from at least 7 different patients. |
+| D12 | (Q9) The AI models are not retrained. Develop a frontier system that handles learning internally. |
+| D13 | (Q10) The 35 old chats stay saved and out of search. |
+
+## Gate: nothing starts until every question is answered
+
+Operator decision, 2026-12-02: no phase starts while any question is open, because the end result would be unknown.
+
+- [ ] **Step 1** Every question below has the operator's answer, recorded as a decision.
+- [ ] **Step 2** The checks that only a real test can answer (T1 to T4) are approved, run and recorded.
+- [ ] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark.
+- [ ] **Step 4** This plan is updated to match, and the operator approves it. Only then does Phase 0 start.
+
+A new question found later stops the work it affects until it is answered.
+
+## Open questions
+
+| # | Question | Suggested answer |
+|---|----------|------------------|
+| A. The end result | | |
+| Q11 | Who will use the finished product? | One clinician per computer, built so more people can be added later |
+| Q12 | May patient details ever leave the computer? | No |
+| Q13 | Which countries will it be used in? | No suggestion |
+| Q14 | Who judges whether medical answers are right? | No suggestion; a clinician is needed |
+| Q15 | What computer must it run on? | No suggestion; this one has 16 GB of memory |
+| Q16 | Keep only Meditron and BioMistral? | Compare them with newer open models first |
+| B. Patient chats | | |
+| Q17 | One chat per patient, or several? | Several. Open the newest; add a New chat button |
+| Q18 | May a no-patient chat be moved to a patient? | Yes, after a confirmation; it cannot move again |
+| Q19 | Should the **Open** link on the case page work? | Yes |
+| Q20 | Does deleting a patient also delete their imaging records? Today those stay, with no patient. | Yes |
+| Q21 | Is deletion final, or can it be undone for a while? | Final, after a clear warning. It does not reach older backups |
+| Q22 | With Memory off, are chats still saved? Today they are. | No; so they do not come back after a reload |
+| C. Privacy | | |
+| Q23 | Should only this computer be able to reach the app? Today other devices on the network can, without a login. | Yes; move R02-C3 into Phase 1 |
+| Q24 | Research mode sends your question text to PubMed. What may it send? | Only medical terms you see and approve first |
+| Q25 | Clear the question text from the 175 old rows? | Yes; this cannot be undone |
+| Q26 | Should the app encrypt its own files? The disk is already encrypted by FileVault. | Yes, before anyone else uses it |
+| D. Learning | | |
+| Q27 | Which patients' chats may be used? | None unless you turn it on for that patient |
+| Q28 | What teaches the AI? | Your corrections and test results. A vote only marks an answer for review, because it does not say why |
+| Q29 | What may the loop change? | Lessons, how it writes lessons, and settings; never its code or the fixed rules |
+| Q30 | When does it run? | Only when you press a button, at first |
+| Q36 | May a rule you write yourself skip the 7-patient minimum? | Yes, but no other check |
+| Q37 | Is the learning engine below the right direction? "Internally" is read as: inside the app, on this computer, with no outside service and no change to the models. | Yes |
+| E. The rest | | |
+| Q31 | What should dl-codegen do here? It completes computer code and is not medical. D6 keeps it. | No suggestion |
+| Q32 | Repair the three old scripts, or leave them? Their README says they are not maintained. | Repair |
+| Q33 | Is C-06 (undoing memory changes) tested before or after Phase 1? | After, because Phase 1 changes memory |
+| Q34 | The first run of the app deletes 31 old strategy records. Keep them? | Yes; keep them outside the app |
+| Q35 | One branch and one pull request per phase? | Yes; you approve each |
+
+**Checks only a test can answer**
+
+| # | Check | Why it matters |
+|---|-------|----------------|
+| T1 | BioMistral's chat format (R1-17) | Messages may be rejected or misread |
+| T2 | Whether both models run together on this computer (R1-28) | The two-model design may not fit in 16 GB |
+| T3 | How much text each model handles well (R1-27) | Their publishers list about 2,000 tokens; the app assumes 8,192 |
+| T4 | Whether a local tool removes patient details well enough (R1-43) | Phase 5 depends on it |
+
+## Evidence
+
+The tests ran on 2026-12-02 in a copy of `f6ae4dd`, with made-up patients, temporary databases and no AI models. Models, the knowledge base and some analytics were replaced with stand-ins. Every test checks for the correct behavior. **All 27 failed.** The existing 91 tests passed in the same copy.
+
+### Patient separation (11 tests)
+
+| ID | What was tested | Result |
+|----|-----------------|--------|
+| E1 | Two questions through the workflow path | No conversation ID in the reply; 2 conversations created instead of 1 |
+| E2 | A request where the models fail | Status 500 with no conversation ID |
+| E3 | Memory search from patient B's new chat | Returned patient A's text, with hybrid search on and off (2 tests) |
+| E3b | Keyword search with no conversation given | Returned another conversation's text |
+| E4 | One conversation sent for patient A, then patient B | Both accepted (200); linked to both patients |
+| E5 | Delete a patient who has a conversation | 0 links left; the message is still saved |
+| E6 | A question for a patient that does not exist | Accepted (200); 1 conversation created with no patient |
+| E7 | Linking the conversation to the patient fails | Accepted (200); the failure is ignored |
+| E8 | Ask as patient A, switch to B, ask again | B's request held A's question, A's answer and A's conversation ID |
+| E9 | Switch from A to B while A's answer loads | A's answer appeared in B's view |
+
+In E3 the vector database was a stand-in that returns A's message only when no filter is sent. The SQLite keyword search was real.
+
+### Answers, statistics and settings (16 tests)
+
+| ID | What was tested | Result |
+|----|-----------------|--------|
+| F1 | The last step of an answer fails | The reply was `ERROR in review (model: m): model down` instead of the good draft |
+| F2 | One decision, then one vote on it | Counted as 2 decisions |
+| F3 | A failed request with quality 0 | Saved as 0.8 |
+| F4 | A vote for a mode record that does not exist | 0 rows saved |
+| F5 | A vote where nothing can be saved | Reply said `success: true` |
+| F6 | A mode with quality 0 and one "not helpful" vote | Quality and satisfaction both shown as 0.8 |
+| F7 | Strategies in the analytics reply | 6 listed; 1 exists (`workflow`) |
+| F8 | A 5,000 ms answer is logged, then speed is read | 0 |
+| F9 | A strategy with no data | Quality 0.8 and satisfaction 0.8 |
+| F10 | A 60-minute time limit is set | 1,200,000 ms used (20 minutes) |
+| F11 | Delete the profile while Chroma is off | No error returned |
+| F12 | Model name on a saved workflow answer | Empty |
+| F13 | Saving the finished answer fails | The answer was lost; a second model call was made; reply 500 |
+| F14 | Sixth question: which messages are sent | The first one kept is an assistant message |
+| F15 | Strategy tab with no data | Only the heading shows |
+| F16 | An error appears, then another question | The error text was sent to the model as an assistant answer |
+
+### Counts in the saved local data
+
+Read-only counts. No message text was read.
+
+| Item | Count |
+|------|-------|
+| Conversations / linked to a patient | 35 / 0 |
+| Conversations with two messages or fewer | 30 |
+| Assistant messages / with no model name | 37 / 17 |
+| Saved replies containing chain error text | 1 |
+| Strategy decisions / count the dashboard query gives | 31 / 52 |
+| Rows in the `strategy_outcomes` table that speed is read from | 0 |
+
+## Phase 0 — Tests first
+
+- [ ] **R1-01** Add the 27 tests to the project.
+  - **Why**: 91 existing tests passed while all 27 of these failed.
+  - **Fix**: add each test with the task that makes it pass, so `main` stays green. Rewrite E3b to check the new limits and E5 to check that the chats are deleted (D5), F10 to follow D9, and F9 and F15 to follow the wording chosen in R1-25 and R1-26.
+  - **Done when**: all 27 are in the project and pass, or the reason for a changed test is recorded here.
+  - **How it was fixed**: not started
+
+## Phase 1 — Patient information can mix
+
+Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part of the protection. This phase also covers [R02-C2](REVIEW_02_REMEDIATION.md).
+
+- [ ] **R1-02** Save the owner on the conversation itself.
+  - **Why**: E4, E5. The link table allows several patients per conversation, and deleting a patient deletes its links ([009_case_system.sql](../app/lib/memory/migrations/009_case_system.sql)).
+  - **Fix**: add migration `018` with an owner column on `conversations`. Deleting a patient must never turn a chat into a no-patient chat. Fill it from existing links. Mark any conversation with two or more patients, and every conversation saved before this change that has no patient (D13), as excluded from search.
+  - **Done when**: the migration works on an empty database and on a copy of the local one, with no rows lost. A conversation can have only one owner.
+  - **How it was fixed**: not started
+
+- [ ] **R1-03** Set the owner when a conversation is created.
+  - **Why**: E7. The conversation is created first ([llm/route.ts:128](../app/api/llm/route.ts#L128)) and linked later, and a failed link is ignored ([llm/route.ts:305](../app/api/llm/route.ts#L305)).
+  - **Fix**: create the conversation, owner and link in one database transaction.
+  - **Done when**: a forced link failure returns an error and leaves nothing saved.
+  - **How it was fixed**: not started
+
+- [ ] **R1-04** Refuse a request whose patient and conversation do not match.
+  - **Why**: E4, E6. The server accepts any pair, and treats an unknown patient as no patient ([llm/route.ts:242](../app/api/llm/route.ts#L242)).
+  - **Fix**: check before anything is saved, searched or sent to a model. Return 404 for an unknown patient or conversation, and 409 when the conversation belongs to someone else or to no one. Stop if the patient's details cannot be loaded.
+  - **Done when**: tests cover A to B, A to none, none to A, unknown patient and unknown conversation. Each saves nothing and calls no model.
+  - **How it was fixed**: not started
+
+- [ ] **R1-05** Apply the same rule to manual linking.
+  - **Why**: the case page can link any conversation ID, and [linkConversation](../app/lib/cases/index.ts#L220) has no owner check.
+  - **Fix**: linking an unowned conversation sets its owner. Return 409 if another patient owns it, and 404 if either is missing.
+  - **Done when**: tests cover all three outcomes, and the case page shows the error.
+  - **How it was fixed**: not started
+
+- [ ] **R1-06** Limit every memory search to one owner.
+  - **Why**: E3, E3b. A new chat searches everything ([rag/index.ts:225](../app/lib/memory/rag/index.ts#L225)), and so does a chat with no match when hybrid search is off ([rag/index.ts:283](../app/lib/memory/rag/index.ts#L283)). Local settings have Memory and hybrid search on.
+  - **Fix**: find the owner from the conversation. Limit vector, keyword and chunk searches to that owner's conversations, using the `$in` filter the installed Chroma client supports. Return nothing for an unknown conversation or an empty list. Keep the consented profile as a separate search.
+  - **Done when**: patients A, B and none each find only their own older conversations, with hybrid and chunking on and off. One check uses a real, temporary Chroma database.
+  - **How it was fixed**: not started
+
+- [ ] **R1-07** Keep a separate chat for each patient.
+  - **Why**: E8. There is one message list and one conversation ID ([Chat.tsx:144-147](../components/Chat.tsx#L144-L147)), sent with whichever patient is selected ([Chat.tsx:290](../components/Chat.tsx#L290)).
+  - **Fix**: keep messages, conversation ID, unsent text and loading state per patient, plus one chat for no patient. Show the patient's name in the chat.
+  - **Done when**: switching A to B to A shows only the right chat, and no request holds another chat's text or ID.
+  - **How it was fixed**: not started
+
+- [ ] **R1-08** Return the conversation ID in every reply (P02).
+  - **Why**: E1, E2. The workflow reply ([llm/route.ts:495](../app/api/llm/route.ts#L495)) and error replies ([llm/route.ts:977](../app/api/llm/route.ts#L977)) leave it out.
+  - **Fix**: include it in both, and read it in the chat. It must land with R1-04 and R1-07: alone, it would let one conversation pass between patients.
+  - **Done when**: two workflow questions share one conversation, and a retry after an error reuses it.
+  - **How it was fixed**: not started
+
+- [ ] **R1-09** Keep late replies in the chat that asked.
+  - **Why**: E9. A reply goes into whatever chat is on screen ([Chat.tsx:340](../components/Chat.tsx#L340)).
+  - **Fix**: record the chat at the moment of sending. Use it for replies, streamed text, errors, votes and voice. Stop speech on a switch.
+  - **Done when**: tests cover a late reply, a late error, streamed text, a vote and a spoken reply.
+  - **How it was fixed**: not started
+
+- [ ] **R1-10** Load a patient's saved chat (D4).
+  - **Why**: chats exist only in the open page, and no API route returns a conversation's messages (from reading the code).
+  - **Fix**: add a route that returns the patient's most recent conversation. Block sending until it loads. If loading fails, show the error with a retry button. Restored answers have no vote buttons, because vote IDs are not saved with messages.
+  - **Done when**: a reload brings back the right chat, a failed load cannot send, and a slow load for A cannot fill B's chat.
+  - **How it was fixed**: not started
+
+- [ ] **R1-11** Report a profile that was not fully deleted.
+  - **Why**: F11. With Chroma off, its copy of the profile stays and no error is shown ([rag/retrieval.ts](../app/lib/memory/rag/retrieval.ts), `deleteDocumentEmbedding`).
+  - **Fix**: pass the error on, show it, and retry the deletion until it succeeds.
+  - **Done when**: deleting with Chroma off shows an error, and the copy is gone after Chroma returns.
+  - **How it was fixed**: not started
+
+- [ ] **R1-38** Delete a patient's chats with the patient (D5).
+  - **Why**: E5. Today the messages stay saved. Deleting a conversation also leaves its copies in Chroma. Two other tables keep question text with no link to a conversation: `theme_feedback` (first 500 characters, [patternRecognition.ts:252](../app/lib/learning/patternRecognition.ts#L252)) and `search_queries` ([init.sql:66](../app/lib/memory/migrations/init.sql#L66)). From reading the code.
+  - **Fix**: before deleting, show what will be removed and ask. Delete the patient, chats, summaries and search copies together. Retry Chroma until its copies are gone. Link new `theme_feedback` and `search_queries` rows to their conversation so they can be deleted too. Old rows have no link, so they cannot be matched to a patient. This covers the patient part of [R02-H2](REVIEW_02_REMEDIATION.md).
+  - **Done when**: after a test deletion, a made-up word from that patient's chat is not found in any database file or in a temporary Chroma database. Other patients' chats are unchanged. Deleting with Chroma off reports it and finishes later.
+  - **How it was fixed**: not started
+
+## Phase 2 — Wrong or lost answers
+
+- [ ] **R1-12** Never show an error message as an answer.
+  - **Why**: F1. A failed step's error text becomes a step result ([chain.ts:71-82](../app/lib/strategy/workflows/chain.ts#L71-L82)). Local data holds 1 such reply.
+  - **Fix**: keep the last good draft. If no step worked, fail the request. Record failed steps in the metadata and show a clear "some checks did not run" note.
+  - **Done when**: tests cover the first, middle, last and every step failing, in all three merge modes. No error text reaches a reply or the saved messages.
+  - **How it was fixed**: not started
+
+- [ ] **R1-13** Keep a finished answer when saving fails.
+  - **Why**: F13. A failed save discards the answer and starts another model call ([llm/route.ts:480](../app/api/llm/route.ts#L480)).
+  - **Fix**: keep the answer, log the failure and tell the user it was not saved. Do not call the models again.
+  - **Done when**: a forced save failure still returns the answer, with the warning and no second call.
+  - **How it was fixed**: not started
+
+- [ ] **R1-14** Save the name of the model that answered (P03).
+  - **Why**: F12. The call passes text where an object is expected ([llm/route.ts:480](../app/api/llm/route.ts#L480)). 17 of 37 saved assistant messages have no model name. REVIEW_01's planned value is always `biomistral-7b-instruct`, so it would not name the real answering model.
+  - **Fix**: return the answering model from the workflow and save that. Declare `let model: string`, which makes the type checker reject this mistake (checked in the copy: error TS2559 at line 480).
+  - **Done when**: the saved name matches the step whose text was used, including after a fallback.
+  - **How it was fixed**: not started
+
+- [ ] **R1-15** Do not send error bubbles to the model.
+  - **Why**: F16. An error is stored as an assistant message ([Chat.tsx:516](../components/Chat.tsx#L516)) and sent with the next question.
+  - **Fix**: mark it as an error in the page, and leave it out of requests.
+  - **Done when**: the request after an error holds only real questions and answers.
+  - **How it was fixed**: not started
+
+- [ ] **R1-16** Start the kept history with a user message.
+  - **Why**: F14. `messages.slice(-10)` ([llm/route.ts:430](../app/api/llm/route.ts#L430)) begins with an assistant message from the sixth question on.
+  - **Fix**: cut history at whole question-and-answer pairs.
+  - **Done when**: histories of 1 to 20 questions always start with a user message and alternate.
+  - **How it was fixed**: not started
+
+- [ ] **R1-17** Check BioMistral's chat format.
+  - **Why**: its built-in template raises an error for system messages and for turns that do not alternate. The app always sends a system message. Read from the server's `/props`; **not tested**.
+  - **Fix**: check with the server's `/apply-template`, which generates no text. Adjust the message format if the check shows a problem. **Needs the operator's approval before any model is loaded.**
+  - **Done when**: the result is recorded here, and the app's real messages pass the check.
+  - **How it was fixed**: not started
+
+## Phase 3 — Wrong votes and statistics
+
+- [ ] **R1-18** Count each decision once.
+  - **Why**: F2. Votes add rows, and the query counts rows ([tracker.ts:135](../app/lib/strategy/analytics/tracker.ts#L135)). Local data: 31 decisions count as 52.
+  - **Fix**: count distinct decisions and use a decision's latest vote. Store a new vote on its decision. Leave old rows in place.
+  - **Done when**: a copy of the local data shows 31, and a vote changes satisfaction but not the count.
+  - **How it was fixed**: not started
+
+- [ ] **R1-19** Keep a quality of 0.
+  - **Why**: F3. `outcome.responseQuality || 0.8` turns 0 into 0.8 ([tracker.ts:120](../app/lib/strategy/analytics/tracker.ts#L120)).
+  - **Fix**: use a default only when the value is missing.
+  - **Done when**: a failed request is stored as 0.
+  - **How it was fixed**: not started
+
+- [ ] **R1-20** Keep real zeros in mode statistics.
+  - **Why**: F6. The same mistake is at [modeAnalytics.ts:160-166](../app/lib/domain/modeAnalytics.ts#L160-L166).
+  - **Fix**: use a default only when there is no data.
+  - **Done when**: one "not helpful" vote shows 0% satisfaction.
+  - **How it was fixed**: not started
+
+- [ ] **R1-21** Save a vote even when its record is missing (P04).
+  - **Why**: F4. The update changes no rows and reports nothing ([modeAnalytics.ts:121](../app/lib/domain/modeAnalytics.ts#L121)). `feature/updates` had a create-or-update version.
+  - **Fix**: create the record if it is missing, using the mode and model sent with the vote.
+  - **Done when**: the vote for a missing record appears in the statistics.
+  - **How it was fixed**: not started
+
+- [ ] **R1-22** Report votes honestly.
+  - **Why**: F5. A vote that saves nothing still returns success ([feedback/route.ts:152](../app/api/feedback/route.ts#L152)).
+  - **Fix**: return which parts were saved. Return an error if none was. The chat puts the button back and shows the failure.
+  - **Done when**: tests cover all saved, some saved and none saved.
+  - **How it was fixed**: not started
+
+- [ ] **R1-23** Measure model speed.
+  - **Why**: F8. Speed is read from a table in `orthoai.db` ([performance.ts:45](../app/lib/system/performance.ts#L45)); outcomes are written to `strategy_analytics.db`. It is always 0.
+  - **Fix**: read the database the outcomes are written to. Overlaps with [R02-H7](REVIEW_02_REMEDIATION.md).
+  - **Done when**: a logged 5,000 ms answer appears in the speed figures.
+  - **How it was fixed**: not started
+
+- [ ] **R1-24** List only real strategies (P05).
+  - **Why**: F7. A fixed list names six ([analytics/route.ts:42](../app/api/analytics/route.ts#L42)).
+  - **Fix**: use `strategyManager.getAvailableStrategies()`.
+  - **Done when**: the reply matches the registered strategies.
+  - **How it was fixed**: not started
+
+- [ ] **R1-25** Do not show a score with no votes.
+  - **Why**: F9. With no data, quality is 80%. With answers but no votes, it shows 80 to 83%, from fixed starting values.
+  - **Fix**: show "No data yet" or "No votes yet" instead. Scores come from votes. Overlaps with [R02-H7](REVIEW_02_REMEDIATION.md).
+  - **Done when**: no dashboard score appears without a vote.
+  - **How it was fixed**: not started
+
+- [ ] **R1-26** Fix the Strategy tab (P06).
+  - **Why**: F15. The tab is blank with no data, because the empty check runs before the filter ([LearningDashboard.tsx:271](../components/LearningDashboard.tsx#L271)). Line 360 still says "Enable adaptive mode", which does not exist.
+  - **Fix**: filter first, then show a correct message.
+  - **Done when**: the tab shows the message with no data, and the old sentence is gone.
+  - **How it was fixed**: not started
+
+## Phase 4 — Models, streaming and time limits
+
+- [ ] **R1-27** Use each model's real context size.
+  - **Why**: both models are set to 8,192 tokens ([context.ts:110](../app/lib/strategy/context.ts#L110), [:121](../app/lib/strategy/context.ts#L121)). Their publishers list about 2,000 (Meditron) and 2,048 (BioMistral). The BioMistral server reported 32,768, which is the size it was given, not proof the model handles it well.
+  - **Fix**: this is [R02-M4](REVIEW_02_REMEDIATION.md): read the size from the server, cap it at what the model was trained for, and fit the prompt and reply inside it. Measure quality at larger sizes before allowing them.
+  - **Done when**: each request logs that prompt plus reply fits, and an oversized prompt is cut safely and reported.
+  - **How it was fixed**: not started
+
+- [ ] **R1-28** Try the whole workflow with real models.
+  - **Why**: every test so far used stand-ins. The BioMistral test is paused, and Meditron has not been approved.
+  - **Fix**: run the documented setup unchanged, on a copy with separate data. **Needs the operator's approval first.**
+  - **Done when**: the result, memory use and any error are recorded here.
+  - **How it was fixed**: not started
+
+- [ ] **R1-29** Build streaming (P08, D8).
+  - **Why**: the chat never streams (`shouldStream = false`), so about 150 lines of streaming code never run ([Chat.tsx:351-507](../components/Chat.tsx#L351-L507)). The workflow path returns only a finished answer.
+  - **Fix**: show progress and text as the workflow runs, with a Cancel button. Overlaps with [R02-L3](REVIEW_02_REMEDIATION.md), [R02-L4](REVIEW_02_REMEDIATION.md) and [R02-M9](REVIEW_02_REMEDIATION.md). Follow R1-09 so streamed text stays with its patient.
+  - **Done when**: a streamed workflow answer equals the saved one, and Cancel stops the model request.
+  - **How it was fixed**: not started
+
+- [ ] **R1-30** Make the time limit match its setting (P09, D9).
+  - **Why**: F10. `.env.local` asks for 60 minutes; the code caps it at 20 ([llm/config.ts:6](../app/lib/llm/config.ts#L6)) and says nothing.
+  - **What it limits**: each separate model call. A clinical answer makes calls in three rounds: both models together, then refine, then review. 24 saved answers from 2026-02-05 to 2026-02-09 took 1 to 30 minutes, about 10 on average. The server measured them. The unreliable times in [R02-H7](REVIEW_02_REMEDIATION.md) are the ones saved with votes.
+  - **Fix**: set the limit to 30 minutes, change `.env.local` from 60 to 30 with the operator, and log a warning when a setting is cut.
+  - **Done when**: a call still running at 30 minutes stops with a clear message, a 60-minute setting is reported and cut to 30, and the documents say 30.
+  - **How it was fixed**: not started
+
+## Phase 5 — Private memory that learns
+
+Starts after Phase 1 (patients are separate), Phase 3 (votes are honest) and Phase 4 (real models work). Learning from mixed patients or wrong votes would make the AI worse.
+
+### How it works
+
+```
+ Patient chat  ->  Lesson draft  ->  Privacy check  ->  Test check  ->  You approve  ->  AI uses it
+ (stays with       (general rule,    (no patient        (answers get     (or reject,      (can be
+  the patient)      no details)       details)           better)          or edit)         undone)
+       ^                                                                                      |
+       +------------------------ new answers and new feedback -------------------------------+
+```
+
+"Recursive" means each round builds on the last: better lessons lead to better answers, which lead to better lessons. Later, the AI may also suggest improvements to how it writes lessons (R1-48).
+
+**Two kinds of memory, kept apart:**
+
+| | Patient memory | Lesson memory |
+|---|---|---|
+| Holds | That patient's chats | General rules with no patient details |
+| Used for | That patient only (D2) | Every chat |
+| Deleted when | The patient is deleted (D5) | You remove it, or its source patients are deleted (R1-47) |
+
+**Rules the AI can never change:** the privacy check, the test check, the hidden test cases and the need for your approval. If a check cannot run, the lesson is rejected. Everything runs on this computer with open models.
+
+### The learning engine (proposed, Q37)
+
+The models stay exactly as they are. The app around them learns.
+
+| Part | What it does | Based on |
+|------|--------------|----------|
+| Lesson library | Adds small approved rules, one at a time | [ACE](https://arxiv.org/html/2510.04618v3) |
+| Instruction improver | Finds why made-up test cases failed, suggests better instructions and keeps those that score higher | [GEPA](https://arxiv.org/abs/2507.19457) |
+| Answer checker | Compares several draft answers with the saved medical evidence before showing one | To be designed |
+| Privacy lock | Needs 7 patients, records sources and removes a deleted patient's part | Similar to [ProtoMedAgent](https://arxiv.org/pdf/2605.14113), which uses group-size privacy rules |
+| Drift guard | Reruns the safety cases after every change; returns to the last good version if any score falls | [Misevolution study](https://arxiv.org/pdf/2509.26354) |
+
+No source found combines all five. That combination is the new part, and it is unproven until tested.
+
+**Limits to plan for:**
+- The sources were read as search summaries, not in full. They must be read in full for R1-39.
+- Their results come from other models and tasks. Small local models may learn less.
+- The misevolution study found that learning agents can become less safe, once suddenly at round 60. So every round is checked.
+- [Research on agents with unchanged models](https://arxiv.org/pdf/2610.25858) concludes they are still incomplete at continual learning.
+- A 7-patient minimum means no lessons from chats until at least 7 patients exist. There is 1 today.
+
+### Why the design is strict
+
+Tools that remove names and dates still miss some. Published results vary: pyDeid found 95% and Philter 92% in [one comparison](https://arxiv.org/html/2602.15869v1). So removing details is one layer, not the whole protection. Researchers have also [pulled private data out of AI memory](https://arxiv.org/html/2502.13172v2) by asking the right questions.
+
+For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04618v3) keeps a list of small lessons and adds to it, because rewriting the whole list makes it vaguer over time. It was tested on other tasks, not on medicine or on these models.
+
+### What exists today (from reading the code)
+
+- No code removes patient details from text.
+- Votes adjust some settings, such as temperature and tool use. Corrections are stored per patient, but nothing gives them to the chat. There are 0 saved.
+- Question text is stored in learning and search tables: 17 rows in `theme_feedback`, 122 in `search_queries`, 36 in `retrieval_metrics`.
+- The learning reply for one patient includes tags counted across all patients ([clinical/learning.ts:161](../app/lib/clinical/learning.ts#L161)).
+- There is a [clinical test](../specs/CLINICAL_REASONING_BENCHMARK.md) with 8 cases. That is too few to prove a lesson helps.
+
+### Tasks
+
+- [ ] **R1-39** Write the design and get it approved.
+  - **Why**: D7 is a new system. A mistake here could leak patient details into every chat.
+  - **Fix**: write `specs/PRIVATE_LEARNING.md`: what is stored and where, encryption, each check, each limit, and how it could be attacked. List every place text is copied.
+  - **Done when**: the operator approves the design. This happens in the gate, before Phase 0.
+  - **How it was fixed**: not started
+
+- [ ] **R1-40** Stop storing question text outside the patient's chat.
+  - **Why**: the 175 rows above, plus tags shared across patients.
+  - **Fix**: stop saving the text in all three tables; keep only what the statistics need. Remove the shared tags until they meet D11. Ask the operator before clearing the old rows. Covers part of [R02-H2](REVIEW_02_REMEDIATION.md).
+  - **Done when**: a made-up word typed in a chat appears only in that patient's memory.
+  - **How it was fixed**: not started
+
+- [ ] **R1-41** Keep lessons in separate storage.
+  - **Why**: one mixed store can leak through one mistake, as E3 showed.
+  - **Fix**: a separate database for lessons. The code that answers chats can read lessons but cannot search other patients' chats.
+  - **Done when**: a test proves the lesson code cannot return chat text, and the reverse.
+  - **How it was fixed**: not started
+
+- [ ] **R1-42** Write lessons in a fixed format.
+  - **Why**: free text can carry a name, date or rare detail.
+  - **Fix**: use set fields, such as body area, situation, advice, reason and published source. No names, dates, places, exact ages or rare combinations. A local model drafts; code enforces the format.
+  - **Done when**: drafts that break the format are rejected, with tests for each kind of detail.
+  - **How it was fixed**: not started
+
+- [ ] **R1-43** Build the privacy check.
+  - **Why**: no removal tool is perfect.
+  - **Fix**: use several layers: rules, a small local detector, a comparison with the source chat, and the 7-patient minimum (D11). Test with made-up patients whose details are planted on purpose. Pick tools that fit 16 GB of memory.
+  - **Done when**: no planted detail reaches an approved lesson in a test set whose size is set in the approved design. The miss rate of each layer is recorded.
+  - **How it was fixed**: not started
+
+- [ ] **R1-44** Build the test check.
+  - **Why**: a lesson can sound right and make answers worse. 8 cases are too few.
+  - **Fix**: build a larger set of cases reviewed by a clinician, part of it hidden from the learning loop. Compare answers with and without the lesson. Reject any lesson that lowers safety scores, such as spotting warning signs.
+  - **Done when**: a helpful test lesson passes; a harmful one and a useless one are rejected.
+  - **How it was fixed**: not started
+
+- [ ] **R1-45** Build the approval screen (D10).
+  - **Why**: you need the final say, and a way to undo.
+  - **Fix**: show each lesson, its check results and its effect. Offer approve, edit, reject and undo. An edited lesson goes through the checks again.
+  - **Done when**: an unapproved lesson never reaches the AI, and undo works on the next question.
+  - **How it was fixed**: not started
+
+- [ ] **R1-46** Use lessons safely.
+  - **Why**: saved text is added to the AI's main instructions today, where it can act as a command ([R02-M3](REVIEW_02_REMEDIATION.md)).
+  - **Fix**: put lessons in a separate, labeled block with a size limit, and show which lessons were used for each answer.
+  - **Done when**: a lesson containing a command does not change the AI's rules in tests, and each answer lists its lessons.
+  - **How it was fixed**: not started
+
+- [ ] **R1-47** Make lessons forget.
+  - **Why**: D5. A deleted patient should not live on inside a lesson.
+  - **Fix**: record which patients each lesson came from, as private IDs in the patient store. On deletion, remove that patient's part. Retire the lesson if it falls below 7 patients (D11), then check it again.
+  - **Done when**: after deletion, no lesson depends on that patient, checked by test.
+  - **How it was fixed**: not started
+
+- [ ] **R1-48** Let the loop improve itself, within limits.
+  - **Why**: this is the recursive part of D7.
+  - **Fix**: run the instruction improver, and let the AI suggest better ways to write and choose lessons. Each suggestion goes through the same checks and your approval. It cannot touch the rules listed above. Stop the loop if scores fall, and return to the last good version.
+  - **Done when**: several rounds run on made-up data, scores on the hidden cases rise or the loop stops, and every attempt to change a fixed rule is refused.
+  - **How it was fixed**: not started
+
+- [ ] **R1-49** Attack it before using it.
+  - **Why**: the memory attacks above, plus bad feedback that could teach wrong lessons.
+  - **Fix**: try to pull planted details out, teach it something false, hide commands in chats and documents, and guess whether a patient was used.
+  - **Done when**: no planted detail comes out, false lessons are rejected, and the results are recorded. Any failure blocks real use.
+  - **How it was fixed**: not started
+
+## Phase 6 — Code checks and tools
+
+- [ ] **R1-31** Guard the route types (P01).
+  - **Why**: `npm run type-check` runs `tsc` only. In an earlier check, running `next typegen` first caught R01-001; plain `tsc` did not.
+  - **Fix**: run `next typegen` before `tsc` in the `type-check` script.
+  - **Done when**: the old wrong signature makes `npm run type-check` fail in a copy.
+  - **How it was fixed**: not started
+
+- [ ] **R1-32** Repair the legacy scripts (P07).
+  - **Why**: 9 imports fail with TS2307 when the scripts are type-checked (counted in the copy). The earlier check found one path change fixes all 9 and leaves 3 type errors.
+  - **Fix**: correct the paths and the 3 type errors, then remove the exclusion in `tsconfig.json`.
+  - **Done when**: `npm run type-check` passes with the scripts included.
+  - **How it was fixed**: not started
+
+- [ ] **R1-33** Pin the Node version.
+  - **Why**: CI uses Node 24 and this computer uses 24.18.0, but no `.nvmrc` or `engines` field says so.
+  - **Fix**: add both. This is the Node part of [R02-M8](REVIEW_02_REMEDIATION.md), and it protects P12.
+  - **Done when**: `npm ci` and the tests pass on the pinned version in CI.
+  - **How it was fixed**: not started
+
+- [ ] **R1-34** Keep dl-codegen and fix its training (P11, D6).
+  - **Why**: training uses random answers as the correct ones ([server.py:55](../app/lib/dl-codegen/server.py#L55)), so it cannot learn. No code reads `ENABLE_DL_CODEGEN`, and the API routes return 410.
+  - **Fix**: train on real targets with a held-out test set, then turn it on through the setting.
+  - **Done when**: it beats a fixed simple baseline on data it has not seen, and the setting turns it on and off.
+  - **How it was fixed**: not started
+
+## Phase 7 — Records
+
+Last, so the documents match the finished code.
+
+- [ ] **R1-35** Correct the REVIEW_02 plan.
+  - **Why**: it is wrong about P04, P06, P09, P10 and P11. H1 cannot close as written, because P12 has no commit.
+  - **Fix**: add dated notes with the states above, and link the overlapping items here.
+  - **Done when**: each patch row in the two plans agrees.
+  - **How it was fixed**: not started
+
+- [ ] **R1-36** Correct the other documents.
+  - **Why**: [FEATURE_UPDATES_BRANCH.md:55](../research/FEATURE_UPDATES_BRANCH.md#L55) overstates what `main` has and leaves out P04's create-or-update vote. It must be fixed before `feature/updates` is deleted. The memory README says search covers all conversations. `TOOLBAR.md` and `MODE_VOTING.md` describe the old behavior. "Hacker Reign" remains in `app/lib/dl-codegen/index.ts` and two guides.
+  - **Fix**: correct each one after its code lands. Leave text that records history.
+  - **Done when**: each changed statement is checked against the code, and every link works.
+  - **How it was fixed**: not started
+
+- [ ] **R1-37** Finish the audit's record.
+  - **Why**: REVIEW_01's ticks came from an uncommitted copy of the project, so they do not prove what is on `main`.
+  - **Fix**: add a dated note to REVIEW_01 pointing here. Add this plan to `plans/README.md` and the changelog.
+  - **Done when**: all earlier tasks are ticked with a SHA, and the closing checks below pass.
+  - **How it was fixed**: not started
+
+## Closing checks
+
+Run these at the end of every phase, and record the result: `npx eslint .`, `npm run type-check`, `npm run test:run`, `npm run build`. (`npm run lint` changes files, so it is not used.) For phases 1, 4 and 5, also try the app in a browser on a copy with separate data.
+
+| Phase | Result | Date |
+|-------|--------|------|
+| 0 | | |
+| 1 | | |
+| 2 | | |
+| 3 | | |
+| 4 | | |
+| 5 | | |
+| 6 | | |
+| 7 | | |
+
+## Not in this plan
+
+- REVIEW_02 items that do not overlap with a task above. They stay in their own plan.
+- The **Open** link beside a conversation on the case page. It goes to `/?conversation=…`, which the chat ignores.
