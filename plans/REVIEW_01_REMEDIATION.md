@@ -72,7 +72,7 @@ Operator decision, 2026-12-02: no phase starts while any question is open, becau
 - [x] **Step 1** Every question below has the operator's answer, recorded as a decision.
 - [ ] **Step 2** The checks that only a real test can answer (T1 to T4) are approved, run and recorded.
 - [ ] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark.
-- [ ] **Step 4** This plan is updated to match, and the operator approves it. Only then does Phase 0 start.
+- [x] **Step 4** This plan is updated to match, and the operator approves it. Only then does Phase 0 start. Plan updated for D14 to D16 in `10ea325`; operator approved the plan on 2026-12-03.
 
 A new question found later stops the work it affects until it is answered.
 
