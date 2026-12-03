@@ -79,8 +79,8 @@ A new question found later stops the work it affects until it is answered.
 
 | # | Answer | Effect on the plan |
 |---|--------|--------------------|
-| Q11 | Multiple users from day one | Needs login and roles; Q23 limits this for now |
-| Q12 | Yes, with explicit approval each time | Every send needs a visible approval; conflicts with Q24, see Follow-ups |
+| Q11 | Multiple users from day one | Needs login and roles; see D15 |
+| Q12 | Yes, with explicit approval each time | Every send needs a visible approval; see D14 |
 | Q13 | US market compliance | Scope the privacy and security work to US rules |
 | Q14 | Staged review: developer and AI review first, then medical-field reviewers, then clinicians as the final review before any customers | Build everything with dev/AI review first, then run each tier in order |
 | Q15 | This Mac, 16 GB memory | Fixes the limit for T2 and T3 |
@@ -92,11 +92,11 @@ A new question found later stops the work it affects until it is answered.
 | Q21 | Final, after a clear warning; older backups are not reached | |
 | Q22 | Chats are saved, but kept out of Memory search and learning when Memory is off | |
 | Q23 | Only this computer can reach the app for now; login comes with multi-user | Keeps R02-C3 in Phase 1 |
-| Q24 | Question text is sent as today | Conflicts with Q12, see Follow-ups |
+| Q24 | Question text is sent as today | Changed by D14: stripped terms, approved once per session |
 | Q25 | Yes, after a backup copy outside the app | Backup first, then clear the 175 rows in R1-40 |
 | Q26 | Yes, before anyone else uses it | |
 | Q27 | All patients by default | D11 still requires 7 different patients per lesson |
-| Q28 | Votes too, as well as corrections and test results | Votes feed learning; D10 still requires approval |
+| Q28 | Votes too, as well as corrections and test results | Narrowed by D16: a vote only flags an answer for review |
 | Q29 | Lessons only | The loop may not change settings or how lessons are written |
 | Q30 | Automatically on a schedule | D10 still requires approval before the AI uses a lesson |
 | Q31 | Expose dl-codegen in the UI | Needs a design in R1-34 |
@@ -107,11 +107,13 @@ A new question found later stops the work it affects until it is answered.
 | Q36 | Yes, a rule you write yourself may skip the 7-patient minimum, but no other check | |
 | Q37 | Yes, the learning engine direction is right | |
 
-### Follow-ups raised by these answers
+### Conflicts settled (operator, 2026-12-03)
 
-- **Q12 and Q24 conflict.** Q12 says patient details leave the computer only with explicit approval each time. Q24 keeps sending question text to PubMed as today, with no approval. Either Research mode asks first, or the text sent must carry no patient details.
-- **Q11 and Q23.** Several users are planned, but the app stays reachable from this computer only until login exists. Decide whether login lands before any second user.
-- **Q28 and Q29.** Votes now teach the AI, but the loop cannot change settings. Today votes adjust temperature and tool use, so that path must stop or move to the lesson store.
+| # | Conflict | Decision |
+|---|----------|----------|
+| D14 | Q12 vs Q24: PubMed gets question text with no approval | Research mode shows the stripped search terms and asks once per session before sending. Nothing leaves before that approval. Depends on the de-identification check T4 |
+| D15 | Q11 vs Q23: several users, but local-only access | Login and roles get their own phase, before any second user. Phase 1 stays local-only |
+| D16 | Q28 vs Q29: votes teach, but the loop changes lessons only | A vote only flags an answer for review. Approved corrections become lessons. Votes never change settings, so the vote-driven temperature and tool-use tuning stops. Q28's "votes too" is narrowed to this, and Q29 stands |
 
 **Checks only a test can answer**
 
