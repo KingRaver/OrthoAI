@@ -23,11 +23,12 @@ Source audit: audits/REVIEW_01.md
 | 0 | Tests first | R1-01 |
 | 1 | Patient information can mix | R1-02 to R1-11, R1-38 |
 | 2 | Wrong or lost answers | R1-12 to R1-17 |
-| 3 | Wrong votes and statistics | R1-18 to R1-26 |
+| 3 | Wrong votes and statistics | R1-18 to R1-26, R1-50 |
 | 4 | Models, streaming and time limits | R1-27 to R1-30 |
-| 5 | Private memory that learns | R1-39 to R1-49 |
+| 5 | Private memory that learns | R1-39 to R1-49, R1-51 |
 | 6 | Code checks and tools | R1-31 to R1-34 |
 | 7 | Records | R1-35 to R1-37 |
+| 8 | Login and roles, before any second user | R1-52 to R1-54 |
 
 ## REVIEW_01 patch status
 
@@ -91,7 +92,7 @@ A new question found later stops the work it affects until it is answered.
 | Q20 | Yes | Deleting a patient also deletes their imaging records |
 | Q21 | Final, after a clear warning; older backups are not reached | |
 | Q22 | Chats are saved, but kept out of Memory search and learning when Memory is off | |
-| Q23 | Only this computer can reach the app for now; login comes with multi-user | Keeps R02-C3 in Phase 1 |
+| Q23 | Only this computer can reach the app for now; login comes with multi-user | Keeps R02-C3 in Phase 1; login is Phase 8 (D15) |
 | Q24 | Question text is sent as today | Changed by D14: stripped terms, approved once per session |
 | Q25 | Yes, after a backup copy outside the app | Backup first, then clear the 175 rows in R1-40 |
 | Q26 | Yes, before anyone else uses it | |
@@ -189,7 +190,7 @@ Read-only counts. No message text was read.
 
 ## Phase 1 — Patient information can mix
 
-Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part of the protection. This phase also covers [R02-C2](REVIEW_02_REMEDIATION.md).
+Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part of the protection. This phase also covers [R02-C2](REVIEW_02_REMEDIATION.md). It stays local-only (Q23, D15): login comes in Phase 8, so until then the app serves one clinician on this computer.
 
 - [ ] **R1-02** Save the owner on the conversation itself.
   - **Why**: E4, E5. The link table allows several patients per conversation, and deleting a patient deletes its links ([009_case_system.sql](../app/lib/memory/migrations/009_case_system.sql)).
@@ -351,6 +352,12 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **Done when**: the tab shows the message with no data, and the old sentence is gone.
   - **How it was fixed**: not started
 
+- [ ] **R1-50** Stop votes from changing settings (D16).
+  - **Why**: today a vote is saved as a tuning experiment ([feedback/route.ts:94](../app/api/feedback/route.ts#L94)) and a quality outcome ([feedback/route.ts:110](../app/api/feedback/route.ts#L110)). `parameterTuner.getRecommendation` then sets temperature and tool use for later answers ([workflowStrategy.ts:47](../app/lib/strategy/implementations/workflowStrategy.ts#L47), [adaptiveStrategy.ts:40](../app/lib/strategy/implementations/adaptiveStrategy.ts#L40)). D16 says a vote only flags an answer for review. From reading the code.
+  - **Fix**: stop writing votes to the tuner and the quality predictor, and stop using their recommendations when choosing settings. Keep the vote itself, and mark a "not helpful" vote as flagged for your review (R1-45). Remove or relabel the tuner and predictor figures in the analytics reply so the dashboard does not describe tuning that no longer happens. Leave old tuner rows in place.
+  - **Done when**: a test sends a vote and finds no change to temperature, token limit or tool use on the next answer, and the vote appears as flagged.
+  - **How it was fixed**: not started
+
 ## Phase 4 — Models, streaming and time limits
 
 - [ ] **R1-27** Use each model's real context size.
@@ -391,6 +398,8 @@ Starts after Phase 1 (patients are separate), Phase 3 (votes are honest) and Pha
        ^                                                                                      |
        +------------------------ new answers and new feedback -------------------------------+
 ```
+
+Where lessons come from (D16): your corrections and test results become lesson drafts. A vote only flags an answer for your review. A flagged answer is never a lesson on its own, and it changes no setting.
 
 "Recursive" means each round builds on the last: better lessons lead to better answers, which lead to better lessons. Later, the AI may also suggest improvements to how it writes lessons (R1-48).
 
@@ -434,7 +443,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
 ### What exists today (from reading the code)
 
 - No code removes patient details from text.
-- Votes adjust some settings, such as temperature and tool use. Corrections are stored per patient, but nothing gives them to the chat. There are 0 saved.
+- Votes adjust some settings, such as temperature and tool use. R1-50 removes this (D16). Corrections are stored per patient, but nothing gives them to the chat. There are 0 saved.
 - Question text is stored in learning and search tables: 17 rows in `theme_feedback`, 122 in `search_queries`, 36 in `retrieval_metrics`.
 - The learning reply for one patient includes tags counted across all patients ([clinical/learning.ts:161](../app/lib/clinical/learning.ts#L161)).
 - There is a [clinical test](../specs/CLINICAL_REASONING_BENCHMARK.md) with 8 cases. That is too few to prove a lesson helps.
@@ -443,7 +452,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
 
 - [ ] **R1-39** Write the design and get it approved.
   - **Why**: D7 is a new system. A mistake here could leak patient details into every chat.
-  - **Fix**: write `specs/PRIVATE_LEARNING.md`: what is stored and where, encryption, each check, each limit, and how it could be attacked. List every place text is copied.
+  - **Fix**: write `specs/PRIVATE_LEARNING.md`: what is stored and where, encryption, each check, each limit, and how it could be attacked. List every place text is copied, including text sent to PubMed (R1-51) and the flag-for-review path for votes (D16).
   - **Done when**: the operator approves the design. This happens in the gate, before Phase 0.
   - **How it was fixed**: not started
 
@@ -479,7 +488,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
 
 - [ ] **R1-45** Build the approval screen (D10).
   - **Why**: you need the final say, and a way to undo.
-  - **Fix**: show each lesson, its check results and its effect. Offer approve, edit, reject and undo. An edited lesson goes through the checks again.
+  - **Fix**: show each lesson, its check results and its effect. Also list answers flagged by a vote (D16), so you can write a correction from one. Offer approve, edit, reject and undo. An edited lesson goes through the checks again.
   - **Done when**: an unapproved lesson never reaches the AI, and undo works on the next question.
   - **How it was fixed**: not started
 
@@ -505,6 +514,12 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
   - **Why**: the memory attacks above, plus bad feedback that could teach wrong lessons.
   - **Fix**: try to pull planted details out, teach it something false, hide commands in chats and documents, and guess whether a patient was used.
   - **Done when**: no planted detail comes out, false lessons are rejected, and the results are recorded. Any failure blocks real use.
+  - **How it was fixed**: not started
+
+- [ ] **R1-51** Ask before Research mode sends text to PubMed (D14).
+  - **Why**: with Research mode on, the last user message goes to the evidence search ([llm/route.ts:337](../app/api/llm/route.ts#L337), [llm/route.ts:344](../app/api/llm/route.ts#L344)) and from there to PubMed and Cochrane, with no approval and no removal of patient details. Q12 allows sending only with explicit approval. From reading the code.
+  - **Fix**: build search terms from the question with the privacy check from R1-43 and keep only medical terms. Show the terms and ask for approval once per session. Nothing is sent before approval, and if the check cannot run, nothing is sent and the search uses local evidence only. Show in the answer whether remote evidence was used. Also stop the knowledge sync route from sending text that was not approved.
+  - **Done when**: tests show that with a planted name and date in the question, no request leaves before approval, and after approval only the stripped terms leave. A refused or unavailable check sends nothing. Depends on T4 (R1-43).
   - **How it was fixed**: not started
 
 ## Phase 6 — Code checks and tools
@@ -555,9 +570,31 @@ Last, so the documents match the finished code.
   - **Done when**: all earlier tasks are ticked with a SHA, and the closing checks below pass.
   - **How it was fixed**: not started
 
+## Phase 8 — Login and roles, before any second user
+
+Operator decision (D15): no second user is added until this phase is done. Q26 (encrypt the app's own files before anyone else uses it) belongs here. This phase also covers [R02-C3](REVIEW_02_REMEDIATION.md) if it was not finished in Phase 1.
+
+- [ ] **R1-52** Add login and roles.
+  - **Why**: Q11 plans several users from day one, and the app has no login. Anyone who reaches it can read every patient.
+  - **Fix**: write a short design for users, roles (such as clinician and reviewer, matching the staged review in Q14), password handling and sessions, and get it approved. Then build login and block every route and page that is not public. Keep binding to this computer until login passes its tests.
+  - **Done when**: a request with no valid session gets 401 on every route, a role cannot use a route outside its permissions, and tests cover both.
+  - **How it was fixed**: not started
+
+- [ ] **R1-53** Give each patient and chat an owning user.
+  - **Why**: today one person sees every patient. A second user would see the first user's patients, which breaks D1 and D2 at the user level.
+  - **Fix**: add a user owner to patients and conversations, and limit every query, memory search and lesson source to the signed-in user's patients. Decide, in the R1-52 design, whether reviewers can see patient data. Lessons stay general and shared only after the checks (D10, D11).
+  - **Done when**: user A cannot list, open, search or learn from user B's patients in tests, including through Memory and the lesson store.
+  - **How it was fixed**: not started
+
+- [ ] **R1-54** Encrypt the app's own files (Q26).
+  - **Why**: FileVault protects this disk only. A copied database file is readable.
+  - **Fix**: encrypt the SQLite databases and the Chroma folder, or pick a tested alternative in the R1-52 design. Keep keys out of the repository and out of the data folders.
+  - **Done when**: a copied database file cannot be read without the key, the app still starts and passes the existing tests, and key loss and backup are described.
+  - **How it was fixed**: not started
+
 ## Closing checks
 
-Run these at the end of every phase, and record the result: `npx eslint .`, `npm run type-check`, `npm run test:run`, `npm run build`. (`npm run lint` changes files, so it is not used.) For phases 1, 4 and 5, also try the app in a browser on a copy with separate data.
+Run these at the end of every phase, and record the result: `npx eslint .`, `npm run type-check`, `npm run test:run`, `npm run build`. (`npm run lint` changes files, so it is not used.) For phases 1, 4, 5 and 8, also try the app in a browser on a copy with separate data.
 
 | Phase | Result | Date |
 |-------|--------|------|
@@ -569,6 +606,7 @@ Run these at the end of every phase, and record the result: `npx eslint .`, `npm
 | 5 | | |
 | 6 | | |
 | 7 | | |
+| 8 | | |
 
 ## Not in this plan
 
