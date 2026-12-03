@@ -68,49 +68,50 @@ Source audit: audits/REVIEW_01.md
 
 Operator decision, 2026-12-02: no phase starts while any question is open, because the end result would be unknown.
 
-- [ ] **Step 1** Every question below has the operator's answer, recorded as a decision.
+- [x] **Step 1** Every question below has the operator's answer, recorded as a decision.
 - [ ] **Step 2** The checks that only a real test can answer (T1 to T4) are approved, run and recorded.
 - [ ] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark.
 - [ ] **Step 4** This plan is updated to match, and the operator approves it. Only then does Phase 0 start.
 
 A new question found later stops the work it affects until it is answered.
 
-## Open questions
+## Answered questions (operator, 2026-12-03)
 
-| # | Question | Suggested answer |
-|---|----------|------------------|
-| A. The end result | | |
-| Q11 | Who will use the finished product? | One clinician per computer, built so more people can be added later |
-| Q12 | May patient details ever leave the computer? | No |
-| Q13 | Which countries will it be used in? | No suggestion |
-| Q14 | Who judges whether medical answers are right? | No suggestion; a clinician is needed |
-| Q15 | What computer must it run on? | No suggestion; this one has 16 GB of memory |
-| Q16 | Keep only Meditron and BioMistral? | Compare them with newer open models first |
-| B. Patient chats | | |
-| Q17 | One chat per patient, or several? | Several. Open the newest; add a New chat button |
-| Q18 | May a no-patient chat be moved to a patient? | Yes, after a confirmation; it cannot move again |
-| Q19 | Should the **Open** link on the case page work? | Yes |
-| Q20 | Does deleting a patient also delete their imaging records? Today those stay, with no patient. | Yes |
-| Q21 | Is deletion final, or can it be undone for a while? | Final, after a clear warning. It does not reach older backups |
-| Q22 | With Memory off, are chats still saved? Today they are. | No; so they do not come back after a reload |
-| C. Privacy | | |
-| Q23 | Should only this computer be able to reach the app? Today other devices on the network can, without a login. | Yes; move R02-C3 into Phase 1 |
-| Q24 | Research mode sends your question text to PubMed. What may it send? | Only medical terms you see and approve first |
-| Q25 | Clear the question text from the 175 old rows? | Yes; this cannot be undone |
-| Q26 | Should the app encrypt its own files? The disk is already encrypted by FileVault. | Yes, before anyone else uses it |
-| D. Learning | | |
-| Q27 | Which patients' chats may be used? | None unless you turn it on for that patient |
-| Q28 | What teaches the AI? | Your corrections and test results. A vote only marks an answer for review, because it does not say why |
-| Q29 | What may the loop change? | Lessons, how it writes lessons, and settings; never its code or the fixed rules |
-| Q30 | When does it run? | Only when you press a button, at first |
-| Q36 | May a rule you write yourself skip the 7-patient minimum? | Yes, but no other check |
-| Q37 | Is the learning engine below the right direction? "Internally" is read as: inside the app, on this computer, with no outside service and no change to the models. | Yes |
-| E. The rest | | |
-| Q31 | What should dl-codegen do here? It completes computer code and is not medical. D6 keeps it. | No suggestion |
-| Q32 | Repair the three old scripts, or leave them? Their README says they are not maintained. | Repair |
-| Q33 | Is C-06 (undoing memory changes) tested before or after Phase 1? | After, because Phase 1 changes memory |
-| Q34 | The first run of the app deletes 31 old strategy records. Keep them? | Yes; keep them outside the app |
-| Q35 | One branch and one pull request per phase? | Yes; you approve each |
+| # | Answer | Effect on the plan |
+|---|--------|--------------------|
+| Q11 | Multiple users from day one | Needs login and roles; Q23 limits this for now |
+| Q12 | Yes, with explicit approval each time | Every send needs a visible approval; conflicts with Q24, see Follow-ups |
+| Q13 | US market compliance | Scope the privacy and security work to US rules |
+| Q14 | Staged review: developer and AI review first, then medical-field reviewers, then clinicians as the final review before any customers | Build everything with dev/AI review first, then run each tier in order |
+| Q15 | This Mac, 16 GB memory | Fixes the limit for T2 and T3 |
+| Q16 | Research round first | Survey current open models before deciding |
+| Q17 | One chat per patient | Replaces the "several chats, New chat button" suggestion |
+| Q18 | Yes, and a chat can move again | Moving needs a confirmation each time |
+| Q19 | Yes | The Open link on the case page must work |
+| Q20 | Yes | Deleting a patient also deletes their imaging records |
+| Q21 | Final, after a clear warning; older backups are not reached | |
+| Q22 | Chats are saved, but kept out of Memory search and learning when Memory is off | |
+| Q23 | Only this computer can reach the app for now; login comes with multi-user | Keeps R02-C3 in Phase 1 |
+| Q24 | Question text is sent as today | Conflicts with Q12, see Follow-ups |
+| Q25 | Yes, after a backup copy outside the app | Backup first, then clear the 175 rows in R1-40 |
+| Q26 | Yes, before anyone else uses it | |
+| Q27 | All patients by default | D11 still requires 7 different patients per lesson |
+| Q28 | Votes too, as well as corrections and test results | Votes feed learning; D10 still requires approval |
+| Q29 | Lessons only | The loop may not change settings or how lessons are written |
+| Q30 | Automatically on a schedule | D10 still requires approval before the AI uses a lesson |
+| Q31 | Expose dl-codegen in the UI | Needs a design in R1-34 |
+| Q32 | Repair the three old scripts | |
+| Q33 | After Phase 1 | |
+| Q34 | Keep the 31 strategy records outside the app | |
+| Q35 | One branch and one pull request per phase; you approve each | |
+| Q36 | Yes, a rule you write yourself may skip the 7-patient minimum, but no other check | |
+| Q37 | Yes, the learning engine direction is right | |
+
+### Follow-ups raised by these answers
+
+- **Q12 and Q24 conflict.** Q12 says patient details leave the computer only with explicit approval each time. Q24 keeps sending question text to PubMed as today, with no approval. Either Research mode asks first, or the text sent must carry no patient details.
+- **Q11 and Q23.** Several users are planned, but the app stays reachable from this computer only until login exists. Decide whether login lands before any second user.
+- **Q28 and Q29.** Votes now teach the AI, but the loop cannot change settings. Today votes adjust temperature and tool use, so that path must stop or move to the lesson store.
 
 **Checks only a test can answer**
 
