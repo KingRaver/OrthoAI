@@ -1,5 +1,19 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-03 (Two-model design and test answers)
+
+### Changed
+- **Private learning design** (`specs/PRIVATE_LEARNING.md`)
+  - Adds section 8.3: how the two models work together and learn from scored results (D20). Not built yet.
+  - Model disagreements go on the review list (D21). Lessons only from made-up benchmark cases skip the 7-patient count (D22). The safety retest covers both models (D23).
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records D20 to D23 and the answers on how tests T1 to T4 will run. No test has run.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `specs/PRIVATE_LEARNING.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-01 (DOCS_REORG R5)
 
 ### Changed
