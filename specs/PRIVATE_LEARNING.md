@@ -1,13 +1,40 @@
 # Private Learning (design)
 
 Type: spec
-Status: draft v2 (awaiting operator approval, gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md))
-Last verified: 2026-12-03 at `a37ab36`
+Status: approved by the operator on 2026-12-03 (gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md)). Values marked (T) are set by the on-machine tests (gate Step 2).
+Last verified: 2026-12-03 at `6dad13a`
 Task: R1-39
 
 **Goal:** the AI gets better from your corrections and test results, without patient details reaching any other patient's chat, and without retraining the models (D12).
 
 Every number below is a **proposal** for the operator to approve or change. Numbers marked **(T)** can only be final after a real test (T1 to T4) and are set again from its result.
+
+## 0. End result and approved numbers
+
+**End result (operator answers Q11 to Q16, 2026-12-03):**
+- **Users:** several users from day one. One clinician per computer at first, with login and roles before any second user (D15, Phase 8).
+- **Where it runs:** this Mac (Apple M4, 16 GB), fully local.
+- **Patient details:** they leave the computer only with explicit approval (Q12, D14).
+- **Market:** the United States, so privacy and security work targets US rules (Q13). Legal advice is followed before real patients' text is used (D18).
+- **Who judges medical answers (Q14):** three tiers, in order. First the developers and the AI review everything. Then people from the medical field review. Then clinicians give the final review **before this ever has customers**. Each tier must finish before the next starts, and no customer use happens before the last.
+- **Models:** the Q16 survey is done. The choice waits on the on-machine tests.
+
+**Approved numbers (operator, 2026-12-03):**
+
+| Setting | Value |
+|---------|-------|
+| Group size for a lesson | At least 7 different patients of one user (D11, D19) |
+| Benchmark cases | At least 60 clinician-reviewed cases (T): 40 visible, 20 hidden |
+| Runs per case | 3, with and without the lesson |
+| Lesson passes when | Red-flag score at least 3.5 and no case loses 1 point or more; diagnostic accuracy does not fall; mean rises by at least 0.1 on visible cases and does not fall on hidden cases |
+| Drift limit | Undo if any dimension falls by more than 0.2, or red-flag detection drops below 3.5 |
+| Lessons per answer | At most 5 and 1,200 characters, and at most 10% of the measured context size (T) |
+| Active lessons | At most 50; at most 5 new drafts per run; at most 200 pending |
+| Schedule | Weekly, at most 1 run per 24 hours |
+| Writing recipe | At most 2,000 characters, 1 change per week, 3 pending, 10 hidden-case runs per week |
+| Privacy test set | At least 500 made-up drafts, 1,000 planted identifiers, 100 rare combinations; 0 may pass (T4) |
+
+Values marked (T) are set again from the matching test (T3, T4, and the clinician review of the case set). A test result may tighten them, and it may not loosen them without the operator's approval.
 
 ## 1. Decisions this design follows
 

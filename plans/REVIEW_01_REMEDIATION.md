@@ -74,10 +74,19 @@ Operator decision, 2026-12-02: no phase starts while any question is open, becau
 
 - [x] **Step 1** Every question below has the operator's answer, recorded as a decision.
 - [ ] **Step 2** The checks that only a real test can answer (T1 to T4) are approved, run and recorded.
-- [ ] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark.
+- [x] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark. Done 2026-12-03: [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 0. Values marked (T) there are set by Step 2.
 - [x] **Step 4** This plan is updated to match, and the operator approves it. Only then does Phase 0 start. Plan updated for D14 to D16 in `10ea325`; operator approved the plan on 2026-12-03.
 
 A new question found later stops the work it affects until it is answered.
+
+## Next step: Gate Step 2, the on-machine tests (T1 to T4)
+
+Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4 are done.
+
+1. **T1 to T3, models.** Download Gemma 4 12B, Qwen3.5-9B and MedGemma 1.5 4B (about 15 GB of disk, from the Q16 survey) and compare them with BioMistral and Meditron. Measure speed and memory at `-c 8192` and `-c 16384`, chat format and system-role handling, how much text each handles well, whether the chosen pair runs together for 30 minutes, and the share of 200 lesson-drafting prompts that pass the format check. This settles O4 and the (T) context limits.
+2. **T4, privacy.** Repair spaCy (an x86_64 library under an arm64 Python), install the Stanford de-identifier, OpenMed PII and openai/privacy-filter with a rules layer, and test them on made-up notes with at least 1,000 planted identifiers. This sets the layer miss rates and the 0-leaks pass mark.
+3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
+4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
 ## Answered questions (operator, 2026-12-03)
 
@@ -457,7 +466,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
   - **Why**: D7 is a new system. A mistake here could leak patient details into every chat.
   - **Fix**: write `specs/PRIVATE_LEARNING.md`: what is stored and where, encryption, each check, each limit, and how it could be attacked. List every place text is copied, including text sent to PubMed (R1-51) and the flag-for-review path for votes (D16).
   - **Done when**: the operator approves the design. This happens in the gate, before Phase 0.
-  - **How it was fixed**: draft v2 in [specs/PRIVATE_LEARNING.md](../specs/PRIVATE_LEARNING.md) on 2026-12-03. O1 to O3 are decided (D17 to D19). O4, the drafting model, is open until T1 to T3. Not yet approved.
+  - **How it was fixed**: design in [specs/PRIVATE_LEARNING.md](../specs/PRIVATE_LEARNING.md), approved by the operator on 2026-12-03 with the numbers in its section 0. O1 to O3 are decided (D17 to D19). O4, the drafting model, is open until the on-machine tests.
 
 - [ ] **R1-40** Stop storing question text outside the patient's chat.
   - **Why**: the 175 rows above, plus tags shared across patients.
