@@ -454,7 +454,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
   - **Why**: D7 is a new system. A mistake here could leak patient details into every chat.
   - **Fix**: write `specs/PRIVATE_LEARNING.md`: what is stored and where, encryption, each check, each limit, and how it could be attacked. List every place text is copied, including text sent to PubMed (R1-51) and the flag-for-review path for votes (D16).
   - **Done when**: the operator approves the design. This happens in the gate, before Phase 0.
-  - **How it was fixed**: not started
+  - **How it was fixed**: draft written in [specs/PRIVATE_LEARNING.md](../specs/PRIVATE_LEARNING.md) on 2026-12-03, with 4 open items (O1 to O4) for the operator. Not yet approved.
 
 - [ ] **R1-40** Stop storing question text outside the patient's chat.
   - **Why**: the 175 rows above, plus tags shared across patients.
