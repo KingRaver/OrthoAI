@@ -1,8 +1,8 @@
 # Private Learning (design)
 
 Type: spec
-Status: draft (awaiting operator approval, gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md))
-Last verified: 2026-12-03 at `de91a03`
+Status: draft v2 (awaiting operator approval, gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md))
+Last verified: 2026-12-03 at `a37ab36`
 Task: R1-39
 
 **Goal:** the AI gets better from your corrections and test results, without patient details reaching any other patient's chat, and without retraining the models (D12).
@@ -21,20 +21,41 @@ Every number below is a **proposal** for the operator to approve or change. Numb
 | D14 | Text goes to PubMed only after you approve the stripped terms, once per session |
 | D16 | A vote only flags an answer for review; it never changes a setting or becomes a lesson by itself |
 | Q12, Q13 | Patient details leave the computer only with approval; US market |
-| Q27 | All patients' chats may feed learning by default |
-| Q29 | The loop changes **lessons only** |
+| Q27, D18 | All patients' chats may feed learning by default, with a per-patient exclude switch; legal advice is followed before real patients are used |
+| Q29, D17 | The loop changes **lessons and how lessons are written** (the writing recipe); nothing else |
 | Q30 | Runs automatically on a schedule |
 | Q36 | A rule you write yourself may skip the 7-patient minimum, and no other check |
+| D19 | The 7-patient count is within one user's patients only |
 | Q26 | App files are encrypted before a second user is added (Phase 8) |
 
-## 2. Open items that need your decision
+## 2. Decisions recorded and what is still open
 
-| # | Item | Proposed answer |
-|---|------|-----------------|
-| O1 | **Q29 conflicts with R1-48.** Q29 says the loop changes lessons only. R1-48 also lets it improve how lessons are written and chosen (the instruction improver). | v1 changes lessons only. R1-48 stays out of v1 and returns as a separate approved change |
-| O2 | **Q27 uses every patient by default.** Using chat text of real patients, even to draft de-identified lessons, may need legal review under US rules (Q13). This design cannot settle that. | Keep Q27, add a per-patient "exclude from learning" switch, and get a compliance review before real patients are used. Until then, learning runs on made-up patients only |
-| O3 | **Whose patients count toward 7** once there are several users (Phase 8)? | Within one user's patients until R1-53 decides otherwise, so one user's patients never shape another user's lessons |
-| O4 | Which local model drafts lessons? `ollama list` here shows no Meditron or BioMistral, only qwen2.5-coder:7b, deepseek-coder-v2:16b and nomic-embed-text. | Decide after T1 to T3 and the Q16 model survey |
+| # | Item | Decision |
+|---|------|----------|
+| O1 (D17) | The loop may change lessons and how lessons are written | Allowed. It amends Q29. Section 8 sets the limits. R1-48 is in v1 |
+| O2 (D18) | Using real patients' chats | Add a per-patient exclude switch. Follow legal advice. Until that advice is received, learning runs on made-up patients only. See section 3 |
+| O3 (D19) | Whose patients count toward 7 | One user's patients only. A user's patients never shape another user's lessons |
+| O4 | Which local model drafts lessons | Still open. Inventory below. Decided after T1 to T3 and the Q16 survey |
+
+### O4: what is installed on this computer (checked 2026-12-03)
+
+This computer is an Apple M4 with 16 GB of memory. The app talks to **llama.cpp**, not Ollama ([config.ts](../app/lib/llm/config.ts), [STARTUP.md](../docs/STARTUP.md)).
+
+| Setup | What is there | Used by the app |
+|-------|---------------|-----------------|
+| llama.cpp 1.1.0 (Homebrew), cache `~/Library/Caches/llama.cpp` (8.6 GB) | BioMistral-7B Q4_K_M (4.4 GB), meditron-7b Q5_K_M (4.8 GB), nomic-embed-text v1.5 Q5_K_M (0.1 GB) | Yes: ports 8080 and 8082, embeddings |
+| Ollama (Homebrew), `~/.ollama` (13 GB) | qwen2.5-coder:7b, deepseek-coder-v2:16b, nomic-embed-text | No. The server is running, but the app does not use these |
+| MLX 0.32.0 (Homebrew) | The library only. No `mlx-lm`, no models | No |
+| Python 3.11 packages | torch 2.9.1, transformers 4.52.3, chromadb 1.4.0, onnxruntime 1.19.2, openai-whisper (model cache 461 MB), spaCy 3.8.6 | Whisper for voice. spaCy fails to import under the Python found first (an x86_64 library in an arm64 Python) |
+| Hugging Face cache | Empty | No |
+| LM Studio, Jan, GPT4All, Msty, llamafile, koboldcpp, vLLM | Not found | No |
+| De-identification tools (Presidio, Philter, pyDeid, GLiNER) | Not installed | No |
+
+What this means:
+- The only medical models are the two the app already runs. They are 7B Mistral-based models; neither is known for following a strict output format, so code, not the model, enforces the format (section 6).
+- Meditron, BioMistral and the embedder take about 9.3 GB, so a third resident model will not fit in 16 GB with them. Drafting is scheduled for idle time, when a model can be swapped in (T2).
+- The Ollama models are coding models. They are not candidates for medical drafting.
+- None of the de-identification tools is installed, and spaCy needs repair first. T4 covers installing and testing them.
 
 ## 3. What the learning is
 
@@ -49,6 +70,8 @@ Inputs, and nothing else:
 - **Corrections** you write on a patient (`clinical_learning_corrections`).
 - **Test results** from the clinical benchmark ([spec](CLINICAL_REASONING_BENCHMARK.md)). A benchmark failure is a signal that a lesson area is weak.
 - **Votes** (D16): a vote only adds the answer to a "flagged" list for you to review. A flagged answer is not training data. You may write a correction from it.
+
+**Per-patient exclude switch (D18).** Each patient has a switch, "exclude from learning". It is on by default **for real patients** until the legal advice is received, and the schedule treats an excluded patient as if they did not exist: their corrections are not read, and they do not count toward 7. Turning it on later removes their `lesson_sources` rows (section 10). Made-up patients are marked as such and are always allowed. This is task R1-55.
 
 Today there is 1 patient and 0 corrections, so no lesson can be drafted from chats until at least 7 patients have corrections. The schedule runs, finds nothing, and records that.
 
@@ -120,7 +143,7 @@ If any check cannot run, the lesson is **rejected**, never passed.
 | L2 Rules | Pattern rules for the 18 HIPAA Safe Harbor identifier types, such as dates, phone numbers, email, IDs, addresses, URLs, ages over 89, and a name list | Any match |
 | L3 Local detector | A de-identification model or tool that runs on this computer. Candidates: pyDeid, Philter, Presidio **(T4 picks one that fits 16 GB)** | Any entity it finds |
 | L4 Source comparison | Compares the lesson with the source chats and corrections | Any run of 6 or more consecutive words appears in a source; or any content word in the lesson is absent from the published sources and from the medical vocabulary list and appears in fewer than 7 patients' text |
-| L5 Group size | Counts distinct source patients (D11) | Fewer than **7** distinct patients |
+| L5 Group size | Counts distinct source patients of one user (D11, D19), not counting excluded patients | Fewer than **7** distinct patients |
 
 L4 is the strongest layer because it does not depend on a detector recognising an identifier: a rare word cannot pass.
 
@@ -150,8 +173,35 @@ You see each lesson with its source count (not the sources' names), the check re
 
 - **Schedule (Q30):** weekly, only while the app is running and idle. At most 1 run in 24 hours. A run only drafts and checks; it never approves.
 - **Drift guard:** after each approval, the full benchmark reruns. The change is undone automatically and you are told if any dimension falls by more than **0.2** from the last good result, or red-flag detection drops below 3.5. A scheduled run stops after **3 rejected drafts in a row**.
-- **Fixed rules the loop cannot touch (Q29):** the privacy check, the test check, the hidden cases, the 7-patient minimum, the approval step and the schedule. A test tries to change each one and expects a refusal.
 - **Models:** drafting uses a local model only. No outside service sees patient or lesson text, apart from section 4 row 12 after approval.
+
+### 8.1 What the loop may change (D17)
+
+| It may change | It may not change (fixed rules) |
+|---------------|--------------------------------|
+| Lessons: add, edit, retire | The privacy check, with its layers, word-list and thresholds |
+| The **writing recipe**: the drafting instructions and the rules for choosing which lessons go into an answer | The test check, the benchmark cases and the hidden cases |
+| | The lesson fields, vocabularies and size limits (section 6), and the ceilings in section 9 |
+| | The 7-patient minimum, the exclude switch, and your approval step |
+| | The schedule, the drift guard, and this table |
+| | Code, models, and every setting (including temperature and tools) |
+
+A test tries to change each item in the right-hand column and expects a refusal.
+
+### 8.2 The writing recipe
+
+The recipe is versioned data in `lessons.db`: a drafting template of at most **2,000 characters**, and numeric weights for ranking lessons. It can only tune choices inside the fixed rules. For example, it can rank lessons differently, but it cannot raise the 5-lessons-per-answer ceiling.
+
+How a recipe change is made:
+1. The loop proposes a new version. It learns **only from made-up cases**, never from real patients' text, so the recipe cannot carry patient details.
+2. The recipe text goes through layers L1 to L3 of the privacy check.
+3. It is scored on the 40 visible cases, by how many drafts pass every check and by the benchmark change they produce.
+4. It is then run **once** on the 20 hidden cases as a gate. Hidden scores are never shown to the part that proposes recipes. At most **10 hidden-set runs per week**, because each run leaks a little about the hidden set.
+5. It needs your approval, like a lesson (D10). Without approval it is not used.
+
+Limits: at most **1 recipe change per week** and **3 pending**. Every version is kept. The drift guard returns to the last good version if scores fall. Three rejected recipes in a row stop recipe changes until you restart them.
+
+Honest limit: no source found tested this on medicine or on these models, and 20 hidden cases are few. A recipe that looks better could be fitting the cases, so your review and the clinician (Q14) stay the real judges.
 
 ## 9. Using lessons safely (R1-46)
 
@@ -186,7 +236,9 @@ Chroma copies of the patient are deleted with a retry until they are gone (R1-38
 | False corrections teach a wrong lesson | Test check, hidden cases, 7 patients, your approval, drift guard |
 | Guessing whether a patient was used (membership guess) | A lesson only exists with 7 or more patients and general wording; no counts of sources are shown to chats |
 | One patient dominates a lesson | Each patient counts once toward 7; reject if one patient supplies more than half of the supporting corrections |
-| The loop edits its own checks | Fixed rules are outside its reach and tested |
+| The loop edits its own checks | Fixed rules are outside its reach and tested (section 8.1) |
+| A recipe fits the visible cases and fails in practice | Hidden-case gate with a weekly cap, made-up data only, your approval, drift guard |
+| A recipe carries hidden instructions or patient text | Learns from made-up cases only; recipe text passes L1 to L3; recipe text is limited to 2,000 characters |
 | Lessons slowly make the AI less safe ([misevolution study](https://arxiv.org/pdf/2509.26354)) | Benchmark rerun after every change; automatic undo |
 
 R1-49 runs these attacks before real use. Any failure blocks it.
@@ -203,14 +255,16 @@ R1-49 runs these attacks before real use. Any failure blocks it.
 | R1-45 | Approval screen and undo | An unapproved lesson never reaches the AI |
 | R1-46 | Safe use of lessons | A command inside a lesson changes nothing |
 | R1-47 | Forgetting | After deletion no lesson depends on that patient |
+| R1-48 | Lessons and writing recipe (D17), with limits | Fixed rules refuse every change in section 8.1; hidden-case cap enforced; several rounds on made-up data |
 | R1-49 | Attack run | Section 12 results recorded |
+| R1-55 | Per-patient exclude switch (D18) | An excluded patient is not read and not counted toward 7 |
 | R1-51 | PubMed approval | No request leaves before approval; only stripped terms after |
 
-Phase 5 starts after Phases 1, 3 and 4. R1-48 (instruction improver) is not in v1 (O1).
+Phase 5 starts after Phases 1, 3 and 4. R1-48 is in v1 (D17).
 
 ## 14. Not decided here
 
 - The drafting model (O4) and the de-identification tool (T4).
+- The legal advice for using real patients' text (D18). Real patients stay excluded until it arrives.
 - The clinician who reviews the 60 cases, and the date (Q14).
-- Legal review for using real patients' text (O2).
 - Backup handling and the encryption key design (Phase 8, R1-52 to R1-54).

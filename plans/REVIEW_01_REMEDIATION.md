@@ -25,7 +25,7 @@ Source audit: audits/REVIEW_01.md
 | 2 | Wrong or lost answers | R1-12 to R1-17 |
 | 3 | Wrong votes and statistics | R1-18 to R1-26, R1-50 |
 | 4 | Models, streaming and time limits | R1-27 to R1-30 |
-| 5 | Private memory that learns | R1-39 to R1-49, R1-51 |
+| 5 | Private memory that learns | R1-39 to R1-49, R1-51, R1-55 |
 | 6 | Code checks and tools | R1-31 to R1-34 |
 | 7 | Records | R1-35 to R1-37 |
 | 8 | Login and roles, before any second user | R1-52 to R1-54 |
@@ -64,6 +64,9 @@ Source audit: audits/REVIEW_01.md
 | D11 | (Q8) A lesson drawn from chats must come from at least 7 different patients. |
 | D12 | (Q9) The AI models are not retrained. Develop a frontier system that handles learning internally. |
 | D13 | (Q10) The 35 old chats stay saved and out of search. |
+| D17 | (O1) The learning loop may change lessons and how lessons are written. Amends Q29. The fixed rules in [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 8.1 stay out of its reach. |
+| D18 | (O2) Add a per-patient exclude switch. Follow legal advice before real patients' text is used; until then learning runs on made-up patients only. |
+| D19 | (O3) The 7-patient count is within one user's patients only. |
 
 ## Gate: nothing starts until every question is answered
 
@@ -96,9 +99,9 @@ A new question found later stops the work it affects until it is answered.
 | Q24 | Question text is sent as today | Changed by D14: stripped terms, approved once per session |
 | Q25 | Yes, after a backup copy outside the app | Backup first, then clear the 175 rows in R1-40 |
 | Q26 | Yes, before anyone else uses it | |
-| Q27 | All patients by default | D11 still requires 7 different patients per lesson |
+| Q27 | All patients by default | D11 still requires 7 different patients per lesson. Amended by D18: exclude switch, and made-up patients only until legal advice |
 | Q28 | Votes too, as well as corrections and test results | Narrowed by D16: a vote only flags an answer for review |
-| Q29 | Lessons only | The loop may not change settings or how lessons are written |
+| Q29 | Lessons only | Amended by D17: lessons and how lessons are written. It still may not change settings or code |
 | Q30 | Automatically on a schedule | D10 still requires approval before the AI uses a lesson |
 | Q31 | Expose dl-codegen in the UI | Needs a design in R1-34 |
 | Q32 | Repair the three old scripts | |
@@ -401,7 +404,7 @@ Starts after Phase 1 (patients are separate), Phase 3 (votes are honest) and Pha
 
 Where lessons come from (D16): your corrections and test results become lesson drafts. A vote only flags an answer for your review. A flagged answer is never a lesson on its own, and it changes no setting.
 
-"Recursive" means each round builds on the last: better lessons lead to better answers, which lead to better lessons. Later, the AI may also suggest improvements to how it writes lessons (R1-48).
+"Recursive" means each round builds on the last: better lessons lead to better answers, which lead to better lessons. The AI may also suggest improvements to how it writes lessons (R1-48, D17), within the limits in the spec.
 
 **Two kinds of memory, kept apart:**
 
@@ -454,7 +457,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
   - **Why**: D7 is a new system. A mistake here could leak patient details into every chat.
   - **Fix**: write `specs/PRIVATE_LEARNING.md`: what is stored and where, encryption, each check, each limit, and how it could be attacked. List every place text is copied, including text sent to PubMed (R1-51) and the flag-for-review path for votes (D16).
   - **Done when**: the operator approves the design. This happens in the gate, before Phase 0.
-  - **How it was fixed**: draft written in [specs/PRIVATE_LEARNING.md](../specs/PRIVATE_LEARNING.md) on 2026-12-03, with 4 open items (O1 to O4) for the operator. Not yet approved.
+  - **How it was fixed**: draft v2 in [specs/PRIVATE_LEARNING.md](../specs/PRIVATE_LEARNING.md) on 2026-12-03. O1 to O3 are decided (D17 to D19). O4, the drafting model, is open until T1 to T3. Not yet approved.
 
 - [ ] **R1-40** Stop storing question text outside the patient's chat.
   - **Why**: the 175 rows above, plus tags shared across patients.
@@ -504,16 +507,22 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
   - **Done when**: after deletion, no lesson depends on that patient, checked by test.
   - **How it was fixed**: not started
 
-- [ ] **R1-48** Let the loop improve itself, within limits.
-  - **Why**: this is the recursive part of D7.
-  - **Fix**: run the instruction improver, and let the AI suggest better ways to write and choose lessons. Each suggestion goes through the same checks and your approval. It cannot touch the rules listed above. Stop the loop if scores fall, and return to the last good version.
-  - **Done when**: several rounds run on made-up data, scores on the hidden cases rise or the loop stops, and every attempt to change a fixed rule is refused.
+- [ ] **R1-48** Let the loop improve lessons and how they are written, within limits (D17).
+  - **Why**: this is the recursive part of D7. D17 allows the loop to change lessons and the writing recipe.
+  - **Fix**: build the loop and the writing recipe as in [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 8: made-up cases only, the privacy check on the recipe text, scoring on the visible cases, one gated run on the hidden cases (at most 10 a week), your approval, at most 1 recipe change a week. The fixed rules in section 8.1 are outside its reach. Stop the loop if scores fall, and return to the last good version.
+  - **Done when**: several rounds run on made-up data, scores on the hidden cases rise or the loop stops, the hidden-case cap holds, and every attempt to change a fixed rule is refused.
   - **How it was fixed**: not started
 
 - [ ] **R1-49** Attack it before using it.
   - **Why**: the memory attacks above, plus bad feedback that could teach wrong lessons.
   - **Fix**: try to pull planted details out, teach it something false, hide commands in chats and documents, and guess whether a patient was used.
   - **Done when**: no planted detail comes out, false lessons are rejected, and the results are recorded. Any failure blocks real use.
+  - **How it was fixed**: not started
+
+- [ ] **R1-55** Add the per-patient exclude switch (D18).
+  - **Why**: Q27 uses all patients by default, and legal advice on real patients' text is not yet received.
+  - **Fix**: add an "exclude from learning" switch on each patient, on by default for real patients and off for made-up ones, shown on the case page. An excluded patient's corrections are not read and do not count toward 7. Turning exclusion on removes their `lesson_sources` rows (R1-47).
+  - **Done when**: an excluded patient's correction never reaches a draft or the count, and turning exclusion on retires any lesson that falls below 7.
   - **How it was fixed**: not started
 
 - [ ] **R1-51** Ask before Research mode sends text to PubMed (D14).
