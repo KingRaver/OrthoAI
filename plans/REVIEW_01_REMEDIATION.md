@@ -92,7 +92,7 @@ Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
-**How the tests run (operator answers, 2026-12-03).** Nothing has been downloaded or run yet. Starting still needs the operator's go-ahead.
+**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M11 in [Evidence](#evidence).
 
 | Topic | Answer |
 |-------|--------|
@@ -211,6 +211,51 @@ Read-only counts. No message text was read.
 | Strategy decisions / count the dashboard query gives | 31 / 52 |
 | Rows in the `strategy_outcomes` table that speed is read from | 0 |
 
+### On-machine model tests, 2026-12-03 (Gate Step 2, not finished)
+
+Run on this Mac (16 GB) with llama.cpp 1.1.0 (build 12774). T1, T2 and T3 are **not** passed. T4 and the 60-case set have not started.
+
+**Chat format (T1).** Checked with `/apply-template`, which writes no answer. Each model got a system message, then a history starting with an assistant message (the app sends this from question six, F14).
+
+| ID | Model | Result |
+|----|-------|--------|
+| M1 | BioMistral | System message accepted: the server joins it to the first user message. A history starting with an assistant message is **refused with a 400 error**. Not yet tried as a real chat through the app |
+| M2 | Meditron | Both accepted. The one answer tested repeated the prompt instead of answering |
+| M3 | Gemma 4 12B, Gemma 4 E4B, Qwen3.5-9B, Apertus-8B-MeditronFO | Both accepted (E4B: one combined check) |
+
+**Solo speed.** One short question ("grade I ankle sprain in 3 sentences"), one run per size. Files: `unsloth` for Gemma and Qwen, `EPFLiGHT` for Apertus (publisher not verified), all Q4_K_M. Meditron is the installed Q5_K_M.
+
+| ID | Model | Tokens per second at `-c 8192` | At `-c 16384` |
+|----|-------|------|------|
+| M4 | Gemma 4 12B | 12.4 | 12.1 |
+| M5 | Qwen3.5-9B | 16.3 | 15.9 |
+| M6 | Apertus-8B-MeditronFO | 18.7 | 18.4 |
+| M7 | Gemma 4 E4B | 26.7 | 26.1 |
+| M8 | Meditron, documented command (the server chose 2,048) | 18.4 at 2,048 | not run |
+| M9 | BioMistral | not run | not run |
+
+- With thinking on and a 200-token limit, Gemma 4 12B, Qwen and E4B used the whole limit on thinking and gave no answer. With 1,500 tokens they answered, using 435, 1,028 and 362 tokens. Apertus answered in 76 and 91 tokens, with no thinking.
+- The app's mode settings allow 5,500 to 6,500 tokens, so the 200-token result does not show what the app would do.
+- Memory per model is not recorded. The numbers collected (process memory) are unreliable, because macOS moves model data out of them.
+
+**Two models together (T2), both at `-c 16384`.** The app, Chroma and the embedding server were not started for these tests.
+
+| ID | Pair | Result |
+|----|------|--------|
+| M10 | Apertus and Gemma 4 12B | One 10-token request to Gemma did not finish in 20 seconds and was cancelled. It was reading the prompt at 2.5 tokens per second. Stopped after about 2 minutes. Swap before the test: 4.2 GB |
+| M11 | Apertus and Gemma 4 E4B | Loaded together about 33 minutes. All 144 short messages answered. Memory pressure at warning level in 64 of 72 checks, never critical. Apertus 12 to 20 tokens per second, E4B 22 to 28. Swap 3.7 to 4.2 GB |
+
+M11 sent 3-token requests, one model at a time, in three runs with short gaps. It shows that both can stay loaded. It does not show that they can do real work together.
+
+**Mistakes in how these tests were run**
+
+- The abort rule looked for pressure level 3. macOS uses 1, 2 and 4, so it could not fire before the last run of M11. Level 4 did not appear in any M11 check. Pressure was sampled only now and then in the other tests.
+- The operator approved M10 on a combined memory figure of 12.8 GB that came from the unreliable numbers above.
+- These settings were added without approval: answer limits of 200 and 1,500 tokens, temperature 0.2, request time limits, and the image add-ons that load with Gemma and Qwen but not Apertus.
+- Answers were judged on one question only.
+
+**Still to do:** Qwen Q5_K_M; BioMistral and Meditron at both sizes; long text (every prompt was under 80 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+
 ## Phase 0 — Tests first
 
 - [ ] **R1-01** Add the 27 tests to the project.
@@ -325,6 +370,7 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **Why**: its built-in template raises an error for system messages and for turns that do not alternate. The app always sends a system message. Read from the server's `/props`; **not tested**.
   - **Fix**: check with the server's `/apply-template`, which generates no text. Adjust the message format if the check shows a problem. **Needs the operator's approval before any model is loaded.**
   - **Done when**: the result is recorded here, and the app's real messages pass the check.
+  - **Check result (2026-12-03)**: M1. System messages are accepted; a history that starts with an assistant message is refused. Not yet tried through the app.
   - **How it was fixed**: not started
 
 ## Phase 3 — Wrong votes and statistics
