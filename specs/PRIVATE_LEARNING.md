@@ -35,7 +35,7 @@ Every number below is a **proposal** for the operator to approve or change. Numb
 | O1 (D17) | The loop may change lessons and how lessons are written | Allowed. It amends Q29. Section 8 sets the limits. R1-48 is in v1 |
 | O2 (D18) | Using real patients' chats | Add a per-patient exclude switch. Follow legal advice. Until that advice is received, learning runs on made-up patients only. See section 3 |
 | O3 (D19) | Whose patients count toward 7 | One user's patients only. A user's patients never shape another user's lessons |
-| O4 | Which local model drafts lessons | Still open. Inventory below. Decided after T1 to T3 and the Q16 survey |
+| O4 | Which local model drafts lessons | Still open. Inventory and the Q16 survey are below. Decided after the on-machine tests in the survey section |
 
 ### O4: what is installed on this computer (checked 2026-12-03)
 
@@ -52,10 +52,58 @@ This computer is an Apple M4 with 16 GB of memory. The app talks to **llama.cpp*
 | De-identification tools (Presidio, Philter, pyDeid, GLiNER) | Not installed | No |
 
 What this means:
-- The only medical models are the two the app already runs. They are 7B Mistral-based models; neither is known for following a strict output format, so code, not the model, enforces the format (section 6).
-- Meditron, BioMistral and the embedder take about 9.3 GB, so a third resident model will not fit in 16 GB with them. Drafting is scheduled for idle time, when a model can be swapped in (T2).
+- The only medical models installed are the two the app already runs, and both are old 7B models. Neither is known for following a strict output format, so code, not the model, enforces the format (section 6).
 - The Ollama models are coding models. They are not candidates for medical drafting.
 - None of the de-identification tools is installed, and spaCy needs repair first. T4 covers installing and testing them.
+
+### O4: online survey of newer models (Q16, 2026-12-03)
+
+A research pass over Hugging Face cards and the GGUF file lists. I re-checked the licenses, release dates, file sizes and that each model exists directly on the Hugging Face API. Everything else is **vendor-reported and not independently verified**, and no model has an independent clinician-graded comparison. No speed on this M4 was found in a primary source. No orthopedics-specific model of any credibility exists (only tiny LoRAs with under 25 downloads).
+
+| Candidate | Size at Q4_K_M | License | What is known |
+|-----------|----------------|---------|---------------|
+| Gemma 4 12B-it (2026-05) | 7.12 GB (Q5 8.41) | Apache 2.0 (checked) | 256K context, native system role, function calling, thinking switch. MMLU-Pro 77.2. No MedQA published |
+| Qwen3.5-9B (2026-02) | 5.68 GB (Q5 6.58) | Apache 2.0 (checked) | 262K context, thinking on by default. MMLU-Pro 82.5. No text-medical score published |
+| MedGemma 1.5 4B-it (2026-01) | 2.49 GB (Q5 2.83) | Google HAI-DEF terms, gated (checked) | MedQA 69.1 (Gemma 3 4B: 50.7), MedMCQA 59.8, PubMedQA 68.2. Weaker on multi-turn and prompt-sensitive. **License friction**, below |
+| HuatuoGPT-3-9B (2026-09) | 5.63 GB | Apache 2.0 (checked) | Built on Qwen3.5-9B. HealthBench Professional 68.3 from the authors' own README. Needs thinking mode, which is awkward for fixed fields |
+| Gemma 4 E4B-it (2026-03) | 4.98 GB | Apache 2.0 | Smaller Gemma 4 |
+| gpt-oss-20b (2025-08) | 11.6 GB | Apache 2.0 | Fits only alone, so no second model beside it |
+| Ministral-3-8B-Instruct-2512 | 5.2 GB | Apache 2.0 | Generalist, no medical evidence found |
+| MedGemma 27B, OpenMed 27B previews, Baichuan-M2-32B, Gemma 4 26B-A4B | 16.5 GB and up | various | **Do not fit** in 16 GB |
+
+What it means for this design:
+- **The two installed models are far behind.** Candidates released since 2025 have larger context and system-role support, which is what T1 and T3 were checking for. Re-run T1 to T3 on the candidates instead of on BioMistral and Meditron.
+- **Co-residence (T2).** A 9B generalist plus MedGemma 4B is about 8.2 GB of weights, which is marginal in 16 GB. A Gemma 4 E4B plus MedGemma 4B pair is about 7.5 GB and is the lower-risk test. Drafting can also run alone at idle time.
+- **MedGemma license risk.** Its terms count any use in diagnosis or treatment as "Clinical Use", say Google must not be deemed a device manufacturer, require regulatory authorization where applicable, and reserve a right to restrict use. For a product sold in the US this needs counsel before MedGemma ships (Q13, not legal advice). The Apache 2.0 models have no medical-use clause.
+- **Lesson drafting.** Use a model with thinking switched off, a JSON schema or grammar, and server-side validation. llama.cpp supports grammars, but how they interact with each chat template and with thinking is **not verified**, so it is a test.
+- **Medical quality is unresolved.** MedGemma's same-vendor lift is the only like-for-like evidence. Multiple-choice scores do not measure an open-ended differential, workup or red-flag answer, so the clinician-graded vignettes in the test list are the real judge (Q14).
+
+**On-machine test list (replaces the guess in T1 to T3):**
+
+| Test | What to run | Measure |
+|------|-------------|---------|
+| Speed and memory | Gemma 4 12B Q4_K_M, Qwen3.5-9B Q4_K_M and Q5_K_M, MedGemma 1.5 4B Q4_K_M, at `-c 8192` and `-c 16384` | tokens per second, time to first token, peak GPU memory, swap |
+| Co-residence | Qwen3.5-9B with MedGemma 1.5 4B and the embedder | swap or throttling after 30 minutes under load |
+| Baseline | The same questions on BioMistral and Meditron | whether any candidate beats them |
+| Orthopedic vignettes | 30 to 50 clinician-graded cases (for example cauda equina, septic joint, compartment syndrome) | red-flag recall, invented drugs or doses, unsafe omissions |
+| Lesson fields | 200 correction-to-lesson prompts, grammar on and off, thinking on and off | share that pass the format check |
+| Chat template | `llama-server --jinja` | system role honoured, no stray think tags in the fields |
+
+**Embedder.** EmbeddingGemma 2 (2026-09, Apache 2.0, 8K context, 0.31 GB Q8) is worth comparing with nomic-embed-text-v1.5 on this app's own corpus by recall at k. No independent medical retrieval comparison exists. Do not use the older EmbeddingGemma-300m: it has a manually gated license.
+
+**De-identification candidates for T4.** Use a token-classification model plus rules, not a generative model, as the detector in L3.
+
+| Tool | Reported | License | Caveat |
+|------|----------|---------|--------|
+| StanfordAIMI/stanford-deidentifier-base (2022) | F1 98.9 on i2b2 2014, authors' number | MIT (checked) | Radiology-leaning, and training data may overlap the test sets |
+| OpenMed PII-SuperClinical 44M and 434M | F1 95.4 on a synthetic test set | Apache 2.0 | Synthetic data, vendor number |
+| openai/privacy-filter (2026-04) | No clinical benchmark | Apache 2.0 (checked) | Its card says it misses names and medical text and is "a redaction aid, not anonymization" |
+| nvidia/gliner-PII | None read | NVIDIA Open Model License | Avoid until reviewed |
+| Presidio, Philter, pyDeid | Not researched in this pass | - | Earlier source: pyDeid 95%, Philter 92% in one comparison |
+
+No independent i2b2 or n2c2 comparison was found, so the 95% to 99% figures are not validated for this app's notes. T4 measures recall on made-up notes with planted identifiers.
+
+**Not covered:** Llama 4 and 3.x small variants, the Phi-4 family, and new Microsoft or NVIDIA small models. The survey could not verify them. Also not verified: speeds, and any M4 memory-wiring limit.
 
 ## 3. What the learning is
 

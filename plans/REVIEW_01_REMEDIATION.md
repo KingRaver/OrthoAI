@@ -88,7 +88,7 @@ A new question found later stops the work it affects until it is answered.
 | Q13 | US market compliance | Scope the privacy and security work to US rules |
 | Q14 | Staged review: developer and AI review first, then medical-field reviewers, then clinicians as the final review before any customers | Build everything with dev/AI review first, then run each tier in order |
 | Q15 | This Mac, 16 GB memory | Fixes the limit for T2 and T3 |
-| Q16 | Research round first | Survey current open models before deciding |
+| Q16 | Research round first | Survey done 2026-12-03, see [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) O4. Candidates: Gemma 4 12B, Qwen3.5-9B, MedGemma 1.5 4B (license friction). The choice waits on the on-machine tests |
 | Q17 | One chat per patient | Replaces the "several chats, New chat button" suggestion |
 | Q18 | Yes, and a chat can move again | Moving needs a confirmation each time |
 | Q19 | Yes | The Open link on the case page must work |
@@ -123,9 +123,9 @@ A new question found later stops the work it affects until it is answered.
 
 | # | Check | Why it matters |
 |---|-------|----------------|
-| T1 | BioMistral's chat format (R1-17) | Messages may be rejected or misread |
-| T2 | Whether both models run together on this computer (R1-28) | The two-model design may not fit in 16 GB |
-| T3 | How much text each model handles well (R1-27) | Their publishers list about 2,000 tokens; the app assumes 8,192 |
+| T1 | Chat format of the models in use and of the Q16 candidates (R1-17) | Messages may be rejected or misread |
+| T2 | Whether the chosen pair of models runs together on this computer (R1-28) | The two-model design may not fit in 16 GB |
+| T3 | How much text each model handles well (R1-27) | The two installed models list about 2,000 tokens; the app assumes 8,192; the candidates list 128K or more |
 | T4 | Whether a local tool removes patient details well enough (R1-43) | Phase 5 depends on it |
 
 ## Evidence
