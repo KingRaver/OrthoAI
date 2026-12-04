@@ -301,7 +301,7 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 
 **Still to do:** Qwen Q5_K_M on the 8 benchmark cases (M18 was the M5 speed test only); BioMistral through the app itself (M16, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
 
-**Full re-run (operator, 2026-12-04).** After the list above, every model test runs again the way the app runs the models. Until then, each new test copies the method of the earlier tests, so the results stay comparable. A flaw found in the method is recorded, not fixed partway through, because that would spoil the comparison. Known differences from the app, to remove in the re-run:
+**Full re-run (operator, 2026-12-04).** After Phase 0, every model test runs again the way the app runs the models. Gate Step 2 does not wait for it: Step 2 is ticked when the list above is done, and Phase 0 then starts. Until the re-run, each new test copies the method of the earlier tests, so the results stay comparable. A flaw found in the method is recorded, not fixed partway through, because that would spoil the comparison. Known differences from the app, to remove in the re-run:
 
 - The image add-ons that load by default with Gemma and Qwen (Apertus, BioMistral and Meditron have none).
 - The answer limits of 200 and 1,500 tokens, temperature 0.2 and the request time limits ([Mistakes](#on-machine-model-tests-2026-12-03-gate-step-2-not-finished)).
