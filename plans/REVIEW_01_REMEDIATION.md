@@ -62,7 +62,7 @@ Source audit: audits/REVIEW_01.md
 | D9 | (Q6) The time limit is 30 minutes for each model call. |
 | D10 | (Q7) The operator approves every lesson before the AI uses it. |
 | D11 | (Q8) A lesson drawn from chats must come from at least 7 different patients. |
-| D12 | (Q9) The AI models are not retrained. Develop a frontier system that handles learning internally. |
+| D12 | (Q9, amended 2026-12-04) The operator or the learning loop may train a model, or an add-on for it, only on made-up cases, published cases, results on those cases, and lessons the operator has approved. Nothing else from chats or votes is used. Each trained version is a separate file kept beside the original. Before use it reruns the safety benchmark on both models (as in D23) and needs the operator's approval (as in D10). A trained version cannot drop one lesson: to undo a lesson, drop the version or train again without it. Depends on T4, and on tests that training fits this computer and beats the original. Develop a frontier system that handles learning internally. |
 | D13 | (Q10) The 35 old chats stay saved and out of search. |
 | D17 | (O1) The learning loop may change lessons and how lessons are written. Amends Q29. The fixed rules in [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 8.1 stay out of its reach. |
 | D18 | (O2) Add a per-patient exclude switch. Follow legal advice before real patients' text is used; until then learning runs on made-up patients only. |

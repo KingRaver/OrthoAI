@@ -5,7 +5,7 @@ Status: approved by the operator on 2026-12-03 (gate Step 3 of [REVIEW_01_REMEDI
 Last verified: 2026-12-03 at `6dad13a`
 Task: R1-39
 
-**Goal:** the AI gets better from your corrections and test results, without patient details reaching any other patient's chat, and without retraining the models (D12).
+**Goal:** the AI gets better from your corrections and test results, without patient details reaching any other patient's chat, and with any model training limited to made-up cases, published cases and approved lessons (D12).
 
 Every number below is a **proposal** for the operator to approve or change. Numbers marked **(T)** can only be final after a real test (T1 to T4) and are set again from its result.
 
@@ -42,7 +42,7 @@ Values marked (T) are set again from the matching test (T3, T4, and the clinicia
 |--------|------|
 | D1, D2 | Each patient has a separate chat; Memory searches only that patient's chats |
 | D5 | Deleting a patient deletes their chats |
-| D7, D12 | Privacy-first learning that runs inside the app on this computer; models are not retrained |
+| D7, D12 | Privacy-first learning that runs inside the app on this computer. Models are trained only on made-up cases, published cases and approved lessons, never on chats; each trained version needs the safety benchmark and your approval |
 | D10 | You approve every lesson before the AI uses it |
 | D11 | A lesson drawn from chats comes from at least 7 different patients |
 | D14 | Text goes to PubMed only after you approve the stripped terms, once per session |
@@ -305,7 +305,7 @@ Honest limit: no source found tested this on medicine or on these models, and 20
 4. **The checks run.** The privacy check (7.1), the test check (7.2) on both models, including the hidden cases, and the operator's approval (7.3).
 5. **Both use it.** Approved lessons feed Loop 1.
 
-The limits in sections 0, 6 and 8 still apply. The models are not retrained (D12), and lessons can be undone.
+The limits in sections 0, 6 and 8 still apply. Lessons can be undone one at a time. Training under D12 is a separate step: a trained version can only be dropped or trained again without a lesson.
 
 **Memory:** the models may take turns, so both need not be loaded at once. Answers are then slower.
 
