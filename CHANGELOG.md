@@ -1,5 +1,18 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-04 (Roadmap Phase 9: writer and checker on separate Macs)
+
+### Added
+- **Roadmap Phase 9** (`plans/ROADMAP.md`)
+  - One model writes the answer and a different model checks each claim against the retrieved sources, each on its own Mac. The checker replaces today's same-model "refine and expand" and "do NOT shorten" review steps.
+  - Hardware: the Mac mini runs the writer, and the MacBook Air runs the app and the checker. A third Mac for the app alone is a later option.
+  - Lists the checks to make before the checker is trusted: how often it is right when it flags a claim, answers with and without it, and the added wait per answer.
+  - Starts after the REVIEW_01 and REVIEW_02 remediations are complete. The writer model is chosen by Gate Step 2.
+
+### Files Modified
+- `plans/ROADMAP.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-04 (Qwen Q5_K_M speed test; full re-run planned)
 
 ### Changed
