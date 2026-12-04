@@ -1,5 +1,21 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-04 (First on-machine model tests; D12 amended)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records the first on-machine model tests (M1 to M11): chat format, solo speed and two models loaded together. BioMistral refuses a history that starts with an assistant message.
+  - Records the thinking on/off review of three models on the 8 benchmark cases (M12 to M15). Gemma 4 12B gave the best answers but strained memory. Every model leaned towards surgery; the app's mode prompts are a likely cause.
+  - Amends D12: models may be trained only on made-up cases, published cases and approved lessons, never on chats. Each trained version needs the safety benchmark and the operator's approval.
+  - Gate Step 2 stays open; what is left is listed in the plan.
+- **Private learning design** (`specs/PRIVATE_LEARNING.md`)
+  - Three lines updated to match the amended D12.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `specs/PRIVATE_LEARNING.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-03 (Two-model design and test answers)
 
 ### Changed
