@@ -92,7 +92,7 @@ Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
-**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M16 in [Evidence](#evidence).
+**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M17 in [Evidence](#evidence).
 
 | Topic | Answer |
 |-------|--------|
@@ -231,7 +231,7 @@ Run on this Mac (16 GB) with llama.cpp 1.1.0 (build 12774). T1, T2 and T3 are **
 | M5 | Qwen3.5-9B | 16.3 | 15.9 |
 | M6 | Apertus-8B-MeditronFO | 18.7 | 18.4 |
 | M7 | Gemma 4 E4B | 26.7 | 26.1 |
-| M8 | Meditron, documented command (the server chose 2,048) | 18.4 at 2,048 | not run |
+| M8 | Meditron, documented command (the server chose 2,048) | 18.4 at 2,048; 15.6 on the M17 cases | 5.8 on the M17 cases |
 | M9 | BioMistral | 19 on the M16 cases | 19 on the M16 cases |
 
 - With thinking on and a 200-token limit, Gemma 4 12B, Qwen and E4B used the whole limit on thinking and gave no answer. With 1,500 tokens they answered, using 435, 1,028 and 362 tokens. Apertus answered in 76 and 91 tokens, with no thinking.
@@ -285,7 +285,14 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 - BioMistral is the model the app uses now. This test sent the questions straight to the model, without the app's knowledge base or multi-step workflow, so it does not show what the app returns.
 - **Diagnostic, case 2, one try each, with the operator's approval.** As sent: stopped after the heading again (4 tokens). Without the app's instructions: 131 tokens. Without the heading list: 96 tokens. Without either: 144 tokens. Every version stopped after one paragraph that restates the case, and three added details the case does not give (the patient's sex, "compliant with his diabetes medications", an incidence figure). The server places the app's instructions inside the first user turn. So the long instructions and the heading list together make it stop at once, but even without them BioMistral did not write a full answer.
 
-**Still to do:** Qwen Q5_K_M; Meditron at both sizes; BioMistral through the app itself (M16, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+**M17: Meditron on the same 8 cases, 2026-12-04.** Run alone with the documented command plus `-c 8192`, then `-c 16384`, the same prompts and settings as M12 to M14, once per size.
+
+- The server capped every request at 2,048 tokens, the length Meditron was trained on ("the slot context exceeds the training context of the model - capping"). The app assumes 8,192 (R1-27).
+- **No answer in all 16.** Each one copies the question, writes new instructions for itself ("You are a junior resident"), repeats one line (60 times in one answer) or fills the rest with blank lines. Every answer reached the 2,048 cap.
+- 15.6 tokens per second at `-c 8192`; 5.8 at `-c 16384`. At `-c 16384` the server set aside memory for text it could not use, and data moved to disk reached 8.8 GB.
+- Like M16, this sent the questions straight to the model, not through the app.
+
+**Still to do:** Qwen Q5_K_M; BioMistral and Meditron through the app itself (M16, M17, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
 
 ## Phase 0 — Tests first
 
