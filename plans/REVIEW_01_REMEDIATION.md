@@ -93,7 +93,7 @@ Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
-**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M18 in [Evidence](#evidence).
+**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M19 in [Evidence](#evidence).
 
 | Topic | Answer |
 |-------|--------|
@@ -299,7 +299,21 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 - 15.6 tokens per second at `-c 8192`; 5.8 at `-c 16384`. At `-c 16384` the server set aside memory for text it could not use, and data moved to disk reached 8.8 GB.
 - Like M16, this sent the questions straight to the model, not through the app.
 
-**Still to do:** Qwen Q5_K_M on the 8 benchmark cases (M18 was the M5 speed test only); BioMistral through the app itself (M16, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+**M19: Qwen3.5-9B Q5_K_M on the same 8 cases, 2026-12-04.** Run exactly as M13: the same script, prompts, settings and `-c 8192`, with only the file changed to Q5_K_M and the 12 GB stop added. The image add-on loaded by default. The operator and Claude reviewed the Q4 (M13) and Q5 answers side by side (Q14, tier 1). Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-03/qwen-q5-cases-2026-12-04` (`answers-q4-vs-q5.html`, `review-notes.md`).
+
+| ID | Model | Answered (off / on) | Average time, off / on | Tokens per second, off / on |
+|----|-------|-------|------|------|
+| M13 | Qwen3.5-9B Q4_K_M | 8 / 3 | 135 s / 371 s | 15.1 / 15.0 |
+| M19 | Qwen3.5-9B Q5_K_M | 8 / 5 | 184 s / 480 s | 11.6 / 11.5 |
+
+- **Q5 against Q4.** Q5 gave the better answer in 5 of 8 cases and Q4 in 1; 2 were about even. With thinking on, Q5 answered 5 cases and Q4 3; in the 3 both answered, Q5's answer was better. With thinking off there was no clear winner. Each case ran once and answers vary between runs, so this leans towards Q5 but does not prove it.
+- **Cost.** Q5 is about 23% slower on these answers and averaged 8 minutes per answer with thinking on. It still used the whole answer limit on thinking in 3 of 8 cases, so thinking on is still not usable at the app's answer limits.
+- **Thinking off** pushed harder towards surgery in cases 2 and 7, in both versions (not in case 5). In case 3 it did the rectal exam that thinking on missed, in both versions.
+- **The M15 problems are in every answer.** Surgery assumed before the facts ("conservative care has failed" read into the symptom length; a joint replacement booked before any X-ray). Dangerous technique errors (operating without an MRI, screws out through or below the bone, removing the head of the femur). Invented content (the patient's sex, a citation that looks invented, percentages with no source, terms that do not exist). Missed basics (bone health after a fragility fracture, stopping weight-bearing before surgery, a check for a high fibula fracture, asking whether physio was tried, common look-alikes).
+- Memory pressure was at warning level after 12 of 16 answers, never critical. Data moved to disk peaked at 5.5 GB.
+- Neither Qwen file gives answers that could be used without the app's knowledge base and review. The model choice stays open until the full re-run.
+
+**Still to do:** BioMistral through the app itself (M16, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
 
 **Full re-run (operator, 2026-12-04).** After Phase 0, every model test runs again the way the app runs the models. Gate Step 2 does not wait for it: Step 2 is ticked when the list above is done, and Phase 0 then starts. Until the re-run, each new test copies the method of the earlier tests, so the results stay comparable. A flaw found in the method is recorded, not fixed partway through, because that would spoil the comparison. Known differences from the app, to remove in the re-run:
 
