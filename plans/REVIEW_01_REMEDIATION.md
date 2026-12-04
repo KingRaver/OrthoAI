@@ -24,7 +24,7 @@ Source audit: audits/REVIEW_01.md
 | 1 | Patient information can mix | R1-02 to R1-11, R1-38 |
 | 2 | Wrong or lost answers | R1-12 to R1-17 |
 | 3 | Wrong votes and statistics | R1-18 to R1-26, R1-50 |
-| 4 | Models, streaming and time limits | R1-27 to R1-30 |
+| 4 | Models, streaming and time limits | R1-27 to R1-30, R1-56 |
 | 5 | Private memory that learns | R1-39 to R1-49, R1-51, R1-55 |
 | 6 | Code checks and tools | R1-31 to R1-34 |
 | 7 | Records | R1-35 to R1-37 |
@@ -71,6 +71,7 @@ Source audit: audits/REVIEW_01.md
 | D21 | (2026-12-03) When the two models disagree in a real chat, the answer also goes on the review list, for review only. Nothing is learned from it. Adds to D16, which let only votes flag an answer. |
 | D22 | (O5, 2026-12-03) A lesson that comes only from made-up benchmark cases skips the 7-patient count, and no other check. The rare-word check compares it with the published sources and the medical word list only. |
 | D23 | (O6, 2026-12-03) After each approved lesson, the safety benchmark reruns on both models. |
+| D24 | (2026-12-04) Meditron is removed from the app (R1-56). It gave no answer on any benchmark case (M17) and was the heaviest model on this computer. Until then, the app test (R1-28) runs without it. |
 
 ## Gate: nothing starts until every question is answered
 
@@ -104,6 +105,10 @@ Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4
 | Installed models | BioMistral and Meditron are both tested, one at a time. This approves loading Meditron alone |
 | T4 setup | A separate folder, deleted afterward. The main Python is not changed |
 | Grading | Developers and AI first (Q14, tier 1). The model choice is provisional until clinicians have reviewed it |
+| Before each test (2026-12-04) | Check what else is running (apps, browser tabs, music or video, other servers) and record it with free memory, memory pressure and data moved to disk, so each result is measured from a known starting point. When the machine is pushed, even light apps such as music in a browser can fail |
+| Text size (2026-12-04) | Each model's `-c` is at most the length it was trained on. Meditron is not run above 2,048 (M17) |
+| Stop level (2026-12-04) | Memory is checked before each load and during the test. The test stops and the operator is told if data moved to disk passes 12 GB |
+| Meditron (2026-12-04) | Left out of the app test (R1-28) and to be removed from the app (D24, R1-56) |
 
 C-06 in [DOCS_REORG](DOCS_REORG.md) is a separate test and is still on hold.
 
@@ -292,7 +297,7 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 - 15.6 tokens per second at `-c 8192`; 5.8 at `-c 16384`. At `-c 16384` the server set aside memory for text it could not use, and data moved to disk reached 8.8 GB.
 - Like M16, this sent the questions straight to the model, not through the app.
 
-**Still to do:** Qwen Q5_K_M; BioMistral and Meditron through the app itself (M16, M17, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+**Still to do:** Qwen Q5_K_M; BioMistral through the app itself (M16, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
 
 ## Phase 0 — Tests first
 
@@ -483,7 +488,7 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
 
 - [ ] **R1-28** Try the whole workflow with real models.
   - **Why**: every test so far used stand-ins. The BioMistral test is paused, and Meditron has not been approved.
-  - **Fix**: run the documented setup unchanged, on a copy with separate data. **Needs the operator's approval first.**
+  - **Fix**: run the documented setup without Meditron (D24), on a copy with separate data. **Needs the operator's approval first.**
   - **Done when**: the result, memory use and any error are recorded here.
   - **How it was fixed**: not started
 
@@ -498,6 +503,12 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **What it limits**: each separate model call. A clinical answer makes calls in three rounds: both models together, then refine, then review. 24 saved answers from 2026-02-05 to 2026-02-09 took 1 to 30 minutes, about 10 on average. The server measured them. The unreliable times in [R02-H7](REVIEW_02_REMEDIATION.md) are the ones saved with votes.
   - **Fix**: set the limit to 30 minutes, change `.env.local` from 60 to 30 with the operator, and log a warning when a setting is cut.
   - **Done when**: a call still running at 30 minutes stops with a clear message, a 60-minute setting is reported and cut to 30, and the documents say 30.
+  - **How it was fixed**: not started
+
+- [ ] **R1-56** Remove Meditron from the app (D24).
+  - **Why**: M17. Meditron gave no answer on any of the 8 benchmark cases, the server caps it at 2,048 tokens, and it pushed data moved to disk to 8.8 GB. It is named in 13 code files, including the model list, the strategy and workflow code, the learning code and the chat screen, and in the setup guide.
+  - **Fix**: remove Meditron as a model the app chooses or calls, and its server from the documented setup. The workflow's second model becomes the one chosen in T2 (D20). Saved records that name Meditron stay as they are.
+  - **Done when**: the app starts and answers with no Meditron server, no code path selects Meditron, the documents no longer tell anyone to run it, and the closing checks pass.
   - **How it was fixed**: not started
 
 ## Phase 5 — Private memory that learns
