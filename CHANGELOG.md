@@ -1,5 +1,18 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-04 (BioMistral and Meditron tests; test rules; Meditron removal planned)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records BioMistral on the 8 benchmark cases (M16): every answer stopped after one heading or one paragraph. A four-way check shows it never wrote a full answer, and the app's instructions make it stop at once.
+  - Records Meditron on the same cases (M17): the server caps it at 2,048 tokens, no answer answered the case, and the run pushed data moved to disk to 8.8 GB.
+  - Adds test rules: record what else is running before each test, run each model within its trained length, and stop if data moved to disk passes 12 GB.
+  - Decides to remove Meditron from the app (D24) and adds the task (R1-56). The app test (R1-28) runs without it. Gate Step 2 stays open.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-04 (First on-machine model tests; D12 amended)
 
 ### Changed
