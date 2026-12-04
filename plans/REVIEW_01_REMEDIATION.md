@@ -62,7 +62,7 @@ Source audit: audits/REVIEW_01.md
 | D9 | (Q6) The time limit is 30 minutes for each model call. |
 | D10 | (Q7) The operator approves every lesson before the AI uses it. |
 | D11 | (Q8) A lesson drawn from chats must come from at least 7 different patients. |
-| D12 | (Q9) The AI models are not retrained. Develop a frontier system that handles learning internally. |
+| D12 | (Q9, amended 2026-12-04) The operator or the learning loop may train a model, or an add-on for it, only on made-up cases, published cases, results on those cases, and lessons the operator has approved. Nothing else from chats or votes is used. Each trained version is a separate file kept beside the original. Before use it reruns the safety benchmark on both models (as in D23) and needs the operator's approval (as in D10). A trained version cannot drop one lesson: to undo a lesson, drop the version or train again without it. Depends on T4, and on tests that training fits this computer and beats the original. Develop a frontier system that handles learning internally. |
 | D13 | (Q10) The 35 old chats stay saved and out of search. |
 | D17 | (O1) The learning loop may change lessons and how lessons are written. Amends Q29. The fixed rules in [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 8.1 stay out of its reach. |
 | D18 | (O2) Add a per-patient exclude switch. Follow legal advice before real patients' text is used; until then learning runs on made-up patients only. |
@@ -92,7 +92,7 @@ Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
-**How the tests run (operator answers, 2026-12-03).** Nothing has been downloaded or run yet. Starting still needs the operator's go-ahead.
+**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M15 in [Evidence](#evidence).
 
 | Topic | Answer |
 |-------|--------|
@@ -211,6 +211,69 @@ Read-only counts. No message text was read.
 | Strategy decisions / count the dashboard query gives | 31 / 52 |
 | Rows in the `strategy_outcomes` table that speed is read from | 0 |
 
+### On-machine model tests, 2026-12-03 (Gate Step 2, not finished)
+
+Run on this Mac (16 GB) with llama.cpp 1.1.0 (build 12774). T1, T2 and T3 are **not** passed. T4 and the 60-case set have not started.
+
+**Chat format (T1).** Checked with `/apply-template`, which writes no answer. Each model got a system message, then a history starting with an assistant message (the app sends this from question six, F14).
+
+| ID | Model | Result |
+|----|-------|--------|
+| M1 | BioMistral | System message accepted: the server joins it to the first user message. A history starting with an assistant message is **refused with a 400 error**. Not yet tried as a real chat through the app |
+| M2 | Meditron | Both accepted. The one answer tested repeated the prompt instead of answering |
+| M3 | Gemma 4 12B, Gemma 4 E4B, Qwen3.5-9B, Apertus-8B-MeditronFO | Both accepted (E4B: one combined check) |
+
+**Solo speed.** One short question ("grade I ankle sprain in 3 sentences"), one run per size. Files: `unsloth` for Gemma and Qwen, `EPFLiGHT` for Apertus (publisher not verified), all Q4_K_M. Meditron is the installed Q5_K_M.
+
+| ID | Model | Tokens per second at `-c 8192` | At `-c 16384` |
+|----|-------|------|------|
+| M4 | Gemma 4 12B | 12.4 | 12.1 |
+| M5 | Qwen3.5-9B | 16.3 | 15.9 |
+| M6 | Apertus-8B-MeditronFO | 18.7 | 18.4 |
+| M7 | Gemma 4 E4B | 26.7 | 26.1 |
+| M8 | Meditron, documented command (the server chose 2,048) | 18.4 at 2,048 | not run |
+| M9 | BioMistral | not run | not run |
+
+- With thinking on and a 200-token limit, Gemma 4 12B, Qwen and E4B used the whole limit on thinking and gave no answer. With 1,500 tokens they answered, using 435, 1,028 and 362 tokens. Apertus answered in 76 and 91 tokens, with no thinking.
+- The app's mode settings allow 5,500 to 6,500 tokens, so the 200-token result does not show what the app would do.
+- Memory per model is not recorded. The numbers collected (process memory) are unreliable, because macOS moves model data out of them.
+
+**Two models together (T2), both at `-c 16384`.** The app, Chroma and the embedding server were not started for these tests.
+
+| ID | Pair | Result |
+|----|------|--------|
+| M10 | Apertus and Gemma 4 12B | One 10-token request to Gemma did not finish in 20 seconds and was cancelled. It was reading the prompt at 2.5 tokens per second. Stopped after about 2 minutes. Swap before the test: 4.2 GB |
+| M11 | Apertus and Gemma 4 E4B | Loaded together about 33 minutes. All 144 short messages answered. Memory pressure at warning level in 64 of 72 checks, never critical. Apertus 12 to 20 tokens per second, E4B 22 to 28. Swap 3.7 to 4.2 GB |
+
+M11 sent 3-token requests, one model at a time, in three runs with short gaps. It shows that both can stay loaded. It does not show that they can do real work together.
+
+**Mistakes in how these tests were run**
+
+- The abort rule looked for pressure level 3. macOS uses 1, 2 and 4, so it could not fire before the last run of M11. Level 4 did not appear in any M11 check. Pressure was sampled only now and then in the other tests.
+- The operator approved M10 on a combined memory figure of 12.8 GB that came from the unreliable numbers above.
+- These settings were added without approval: answer limits of 200 and 1,500 tokens, temperature 0.2, request time limits, and the image add-ons that load with Gemma and Qwen but not Apertus.
+- Answers were judged on one question only.
+
+**Thinking on and off, 2026-12-03 to 2026-12-04 (M12 to M15).** Gemma 4 E4B, Qwen3.5-9B and Gemma 4 12B (all Q4_K_M, `-c 8192`) each answered the project's 8 benchmark cases (`cases.v1.json`) once with thinking off and once with it on: 48 tries. Each request used the app's system prompt and the mode's temperature and answer limit (5,500 to 6,500 tokens), sent straight to the model server. The app, its knowledge base and its multi-step workflow were not used. The image add-ons loaded with each model by default. The operator and Claude reviewed the answers together (Q14, tier 1). Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-03`, outside the repository.
+
+| ID | Model | Answered (off / on) | Average time, off / on | Better answer, case by case |
+|----|-------|-------|------|------|
+| M12 | Gemma 4 E4B | 8 / 8 | 58 s / 95 s | On in 3, off in 1, even in 4 |
+| M13 | Qwen3.5-9B | 8 / 3 | 135 s / 371 s | On in 2, off in 1. The other 5 thinking-on tries used the whole answer limit on thinking and gave no answer |
+| M14 | Gemma 4 12B | 8 / 8 | 137 s / 243 s | On in 4, off in 2, even in 2 |
+
+- **Quality.** Gemma 4 12B was better than Gemma 4 E4B in every case, in both modes. Qwen with thinking on gave the best answers in 2 of its 3 answered cases, but cannot be used at the app's answer limits.
+- **Memory.** Data moved to disk rose from 3.3 GB to 13.0 GB during the Gemma 4 12B run and fell back to 3.6 GB afterwards. Memory pressure was at warning level after all 16 Gemma 4 12B answers, and normal after all 16 Gemma 4 E4B answers.
+- **The project's scorer.** It matches exact phrases, so it missed correct answers worded differently. No answer passed, and it often scored the weaker answer of a pair higher. It is not a usable guide to quality.
+
+**M15: problems in every model and both modes**
+
+- **Too ready to operate.** Answers chose surgery where non-surgical treatment comes first, or before imaging showed it was needed. The app's mode prompts tell the model to act as an expert surgeon and to name procedures and technique details ([modeDefinitions.ts:35](../app/lib/domain/modeDefinitions.ts#L35), [:84](../app/lib/domain/modeDefinitions.ts#L84)), and every benchmark case states a planned procedure. Both probably push answers towards surgery.
+- **Confident wrong details.** Invented names, devices and X-ray views, and wrong anatomy. Both Qwen answers on the ankle named a hip and pelvis approach (Kocher-Langenbeck).
+- **Missed basics.** Standing X-rays, the main warning sign or dangerous look-alike for the case, and bone health after a fragility fracture were often left out.
+
+**Still to do:** Qwen Q5_K_M; BioMistral and Meditron at both sizes; long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+
 ## Phase 0 — Tests first
 
 - [ ] **R1-01** Add the 27 tests to the project.
@@ -325,6 +388,7 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **Why**: its built-in template raises an error for system messages and for turns that do not alternate. The app always sends a system message. Read from the server's `/props`; **not tested**.
   - **Fix**: check with the server's `/apply-template`, which generates no text. Adjust the message format if the check shows a problem. **Needs the operator's approval before any model is loaded.**
   - **Done when**: the result is recorded here, and the app's real messages pass the check.
+  - **Check result (2026-12-03)**: M1. System messages are accepted; a history that starts with an assistant message is refused. Not yet tried through the app.
   - **How it was fixed**: not started
 
 ## Phase 3 — Wrong votes and statistics
