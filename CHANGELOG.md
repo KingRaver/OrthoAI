@@ -1,5 +1,17 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-04 (Qwen Q5_K_M on the benchmark cases)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records Qwen3.5-9B Q5_K_M on the 8 benchmark cases (M19), run exactly as the Q4_K_M test (M13) with only the file changed, and reviewed side by side with the Q4 answers.
+  - Q5 gave the better answer in 5 of 8 cases and Q4 in 1, and with thinking on Q5 answered 5 cases against Q4's 3. Each case ran once, so this leans towards Q5 without proving it. Q5 is about 23% slower and still runs out of answer limit with thinking on in 3 of 8 cases.
+  - Every answer from both versions still shows the M15 problems, some of them dangerous. The model choice stays open until the full re-run. Gate Step 2 stays open.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-04 (Roadmap Phase 9: writer and checker on separate Macs)
 
 ### Added
