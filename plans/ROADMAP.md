@@ -302,6 +302,41 @@ OrthoAI is a privacy-first, offline-capable clinical intelligence assistant that
 
 ---
 
+## Phase 9: Writer and Checker on Separate Macs
+
+**Objective:** One model writes the answer and a different model checks it against the retrieved sources, each on its own Mac.
+
+**Added:** 2026-12-04 (operator). **Starts after** the [REVIEW_01](REVIEW_01_REMEDIATION.md) and [REVIEW_02](REVIEW_02_REMEDIATION.md) remediations are complete. The writer model is chosen by REVIEW_01 Gate Step 2.
+
+**Why:** today, for questions with a complexity of 30 or more, BioMistral and Meditron each draft an answer and the app keeps the one most like the other ([`ensemble.ts`](../app/lib/strategy/workflows/ensemble.ts)). BioMistral then "refines and expands" it and gives it a final review, with the instruction "do NOT shorten" ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)). Research does not support that design:
+- A model correcting itself without outside feedback rarely helps and can make answers worse ([Huang et al., 2024](https://consensus.app/papers/details/w:84d77352-6534-4cda-b6d6-3af69f2b5428/); [Kamoi et al., 2024](https://consensus.app/papers/details/w:1374243a-f715-4a06-af7e-d7519ca55fe2/)).
+- Models rate their own output too highly ([Panickssery et al., 2024](https://consensus.app/papers/details/w:e8c83980-3fb7-45fd-b39c-742792be31ec/)).
+- A review step that may not shorten cannot remove a wrong claim. Picking the draft most like the other picks the typical answer, not the correct one.
+
+### Hardware
+- [ ] Mac mini M4 16 GB runs the writer model. Nothing else runs on it, so the GPU memory limit can be raised for a larger model or longer context, if the operator approves.
+- [ ] MacBook Air M4 16 GB runs the app and the checker.
+- [ ] Later, a third Mac runs the app only, and the two model Macs each run one model.
+- [ ] The app reaches each model through the existing endpoint settings: `LLM_BASE_URL`, `LLM_BASE_URL_<MODEL>` or `MODEL_ENDPOINTS`, and `EMBEDDING_BASE_URL` ([`config.ts`](../app/lib/llm/config.ts)). The connection carries requests and replies only, so Ethernet or Wi-Fi is enough.
+
+### Checker
+- [ ] The checker is a different model from the writer.
+- [ ] It checks each claim against the retrieved sources, not against its own knowledge. Small, trained claim checkers reach GPT-4-level accuracy at far lower cost ([MiniCheck, Tang et al., 2024](https://consensus.app/papers/details/w:991ecd09-97df-46a1-986e-19f38a7a78c2/)).
+- [ ] Chain-of-Verification: draw check questions from the draft, answer each without showing the draft, then revise ([Dhuliawala et al., 2023](https://consensus.app/papers/details/w:9c30625b-399e-4dfb-a0d9-85df153634b8/)).
+- [ ] The checker's job is to find and remove or correct unsupported claims. Replace the "refine and expand" and "do NOT shorten" steps.
+- [ ] Each claim links to the source passage that supports it, so a reader can check it quickly ([Gero et al., 2023](https://consensus.app/papers/details/w:9660e7ea-4ced-4bc0-909e-aba2eaf70121/)).
+- [ ] Low agreement between the two drafts is shown as a warning, not used to pick the answer.
+- [ ] Decide the second draft model for the ensemble. Meditron is being removed (REVIEW_01 R1-56, D24).
+
+### Measure before trusting
+- [ ] Measure how often the checker is right when it flags a claim. A checker can be wrong too: one 2026 cardiology study found checkers right only 45–51% of the time when they flagged a hallucination ([arXiv 2611.34427](https://arxiv.org/pdf/2611.34427)).
+- [ ] Compare answers with and without the checker on the benchmark cases.
+- [ ] Measure the added wait per answer and the gain from running both drafts at the same time on two Macs.
+
+**Related work:** [VeReaFine, BioNLP 2025](https://aclanthology.org/2025.bionlp-share.34) (a checker narrows the evidence and rechecks drafts; its 7B writer matched a 32B medical model), [MedTrust-RAG](https://arxiv.org/pdf/2510.14400v2), [MedHalu](https://arxiv.org/pdf/2409.19492).
+
+---
+
 ## Success Metrics
 
 ### Performance Metrics
