@@ -92,7 +92,7 @@ Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
-**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M11 in [Evidence](#evidence).
+**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M15 in [Evidence](#evidence).
 
 | Topic | Answer |
 |-------|--------|
@@ -254,7 +254,25 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 - These settings were added without approval: answer limits of 200 and 1,500 tokens, temperature 0.2, request time limits, and the image add-ons that load with Gemma and Qwen but not Apertus.
 - Answers were judged on one question only.
 
-**Still to do:** Qwen Q5_K_M; BioMistral and Meditron at both sizes; long text (every prompt was under 80 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+**Thinking on and off, 2026-12-03 to 2026-12-04 (M12 to M15).** Gemma 4 E4B, Qwen3.5-9B and Gemma 4 12B (all Q4_K_M, `-c 8192`) each answered the project's 8 benchmark cases (`cases.v1.json`) once with thinking off and once with it on: 48 tries. Each request used the app's system prompt and the mode's temperature and answer limit (5,500 to 6,500 tokens), sent straight to the model server. The app, its knowledge base and its multi-step workflow were not used. The image add-ons loaded with each model by default. The operator and Claude reviewed the answers together (Q14, tier 1). Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-03`, outside the repository.
+
+| ID | Model | Answered (off / on) | Average time, off / on | Better answer, case by case |
+|----|-------|-------|------|------|
+| M12 | Gemma 4 E4B | 8 / 8 | 58 s / 95 s | On in 3, off in 1, even in 4 |
+| M13 | Qwen3.5-9B | 8 / 3 | 135 s / 371 s | On in 2, off in 1. The other 5 thinking-on tries used the whole answer limit on thinking and gave no answer |
+| M14 | Gemma 4 12B | 8 / 8 | 137 s / 243 s | On in 4, off in 2, even in 2 |
+
+- **Quality.** Gemma 4 12B was better than Gemma 4 E4B in every case, in both modes. Qwen with thinking on gave the best answers in 2 of its 3 answered cases, but cannot be used at the app's answer limits.
+- **Memory.** Data moved to disk rose from 3.3 GB to 13.0 GB during the Gemma 4 12B run and fell back to 3.6 GB afterwards. Memory pressure was at warning level after all 16 Gemma 4 12B answers, and normal after all 16 Gemma 4 E4B answers.
+- **The project's scorer.** It matches exact phrases, so it missed correct answers worded differently. No answer passed, and it often scored the weaker answer of a pair higher. It is not a usable guide to quality.
+
+**M15: problems in every model and both modes**
+
+- **Too ready to operate.** Answers chose surgery where non-surgical treatment comes first, or before imaging showed it was needed. The app's mode prompts tell the model to act as an expert surgeon and to name procedures and technique details ([modeDefinitions.ts:35](../app/lib/domain/modeDefinitions.ts#L35), [:84](../app/lib/domain/modeDefinitions.ts#L84)), and every benchmark case states a planned procedure. Both probably push answers towards surgery.
+- **Confident wrong details.** Invented names, devices and X-ray views, and wrong anatomy. Both Qwen answers on the ankle named a hip and pelvis approach (Kocher-Langenbeck).
+- **Missed basics.** Standing X-rays, the main warning sign or dangerous look-alike for the case, and bone health after a fragility fracture were often left out.
+
+**Still to do:** Qwen Q5_K_M; BioMistral and Meditron at both sizes; long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
 
 ## Phase 0 — Tests first
 
