@@ -1,5 +1,17 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-04 (Qwen Q5_K_M speed test; full re-run planned)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records Qwen3.5-9B Q5_K_M (M18), run exactly as the Q4_K_M speed test (M5) with only the file changed: 14.7 and 14.5 tokens per second, about 9% slower than Q4. With 200 tokens it gave no answer; with 1,500 it answered in 781.
+  - Adds Qwen Q5_K_M on the 8 benchmark cases to the "Still to do" list, so Q5 can be compared with Q4 on both tests.
+  - Adds a full re-run of every model test, done the way the app runs the models, after the current list. Until then, new tests copy the earlier method so the results stay comparable. Gate Step 2 stays open.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-04 (BioMistral and Meditron tests; test rules; Meditron removal planned)
 
 ### Changed
