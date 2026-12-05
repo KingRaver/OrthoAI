@@ -72,28 +72,29 @@ Source audit: audits/REVIEW_01.md
 | D22 | (O5, 2026-12-03) A lesson that comes only from made-up benchmark cases skips the 7-patient count, and no other check. The rare-word check compares it with the published sources and the medical word list only. |
 | D23 | (O6, 2026-12-03) After each approved lesson, the safety benchmark reruns on both models. |
 | D24 | (2026-12-04) Meditron is removed from the app (R1-56). It gave no answer on any benchmark case (M17) and was the heaviest model on this computer. Until then, the app test (R1-28) runs without it. |
+| D25 | (2026-12-05) Gate Step 2 is narrowed to the checks Phases 0 to 4 depend on. The checks only Phase 5 and later need (the pair test T2, T4, the lesson-drafting test and the 60-case set) move to a gate at the start of Phase 5, where they run against the parts as they are built. BioMistral through the app moves to Phase 4 (R1-28). The rule that no phase starts while a question it depends on is open still holds. |
 
 ## Gate: nothing starts until every question is answered
 
 Operator decision, 2026-12-02: no phase starts while any question is open, because the end result would be unknown.
 
 - [x] **Step 1** Every question below has the operator's answer, recorded as a decision.
-- [ ] **Step 2** The checks that only a real test can answer (T1 to T4) are approved, run and recorded.
-- [x] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark. Done 2026-12-03: [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 0. Values marked (T) there are set by Step 2.
+- [ ] **Step 2** The checks that only a real test can answer and that Phases 0 to 4 depend on (T1, T3 and the solo model tests) are approved, run and recorded. Narrowed by D25 (2026-12-05): T2, T4, the lesson-drafting test and the 60-case set moved to the [Phase 5 gate](#gate-before-phase-5-d25). All narrowed checks are recorded (M1 to M20); ticked with the commit on `main`.
+- [x] **Step 3** The end result and the private learning design (R1-39) are written and approved. They include every size, limit and pass mark. Done 2026-12-03: [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 0. Values marked (T) there are set by Step 2, or, for Phase 5 values, by the Phase 5 gate (D25).
 - [x] **Step 4** This plan is updated to match, and the operator approves it. Only then does Phase 0 start. Plan updated for D14 to D16 in `10ea325`; operator approved the plan on 2026-12-03.
 
 A new question found later stops the work it affects until it is answered.
 
 ## Next step: Gate Step 2, the on-machine tests (T1 to T4)
 
-Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4 are done.
+Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4 are done. **Narrowed by D25 (2026-12-05):** of the items below, only the solo model tests in item 1 stay in Step 2, and they are recorded. The pair test, the lesson-drafting prompts (item 1), T4 (item 2) and the case set (item 3) moved to the [Phase 5 gate](#gate-before-phase-5-d25).
 
 1. **T1 to T3, models.** Download Gemma 4 12B, Qwen3.5-9B, Apertus-8B-MeditronFO and Gemma 4 E4B (about 29 GB of disk, see the answers below) and compare them with BioMistral and Meditron. Measure speed and memory at `-c 8192` and `-c 16384`, chat format and system-role handling, how much text each handles well, whether the chosen pair runs together for 30 minutes (only after a second approval), and the share of 200 lesson-drafting prompts that pass the format check. This settles O4 and the (T) context limits.
 2. **T4, privacy.** In a separate test folder, install a working spaCy (the one in the main Python is an x86_64 library under an arm64 Python, and is left as it is), the Stanford de-identifier, OpenMed PII and openai/privacy-filter with a rules layer, and test them on made-up notes with at least 1,000 planted identifiers. This sets the layer miss rates and the 0-leaks pass mark.
 3. **Case set.** Start the 60-case orthopedic set with developer and AI review (Q14, tier 1), so the medical reviewers and clinicians (tiers 2 and 3) can take it over later.
 4. **Record** each result in the Evidence section and tick Step 2. Then Phase 0 (R1-01) can start.
 
-**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M19 in [Evidence](#evidence).
+**How the tests run (operator answers, 2026-12-03).** Started 2026-12-03 with the operator's go-ahead; not finished. Results so far are M1 to M22 in [Evidence](#evidence).
 
 | Topic | Answer |
 |-------|--------|
@@ -218,7 +219,7 @@ Read-only counts. No message text was read.
 
 ### On-machine model tests, 2026-12-03 (Gate Step 2, not finished)
 
-Run on this Mac (16 GB) with llama.cpp 1.1.0 (build 12774). T1, T2 and T3 are **not** passed. T4 and the 60-case set have not started.
+Run on this Mac (16 GB) with llama.cpp 1.1.0 (build 12774). T1, T2 and T3 are **not** passed. T4 and the 60-case set have not started. Since D25 (2026-12-05), T2, T4, the lesson-drafting test and the 60-case set belong to the [Phase 5 gate](#gate-before-phase-5-d25).
 
 **Chat format (T1).** Checked with `/apply-template`, which writes no answer. Each model got a system message, then a history starting with an assistant message (the app sends this from question six, F14).
 
@@ -313,7 +314,47 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 - Memory pressure was at warning level after 12 of 16 answers, never critical. Data moved to disk peaked at 5.5 GB.
 - Neither Qwen file gives answers that could be used without the app's knowledge base and review. The model choice stays open until the full re-run.
 
-**Still to do:** BioMistral through the app itself (M16, R1-28); long text (every prompt so far was under 1,100 tokens); the 200 lesson-drafting prompts; a pair test under real load; T4; the 60-case set.
+**M20: long text (T3), 2026-12-04 to 2026-12-05.** Each model got 12 made-up clinic handover lists: 25, 50, 88 and 175 patients (about 1,900, 3,600, 6,300 and 12,500 tokens; 3 lists of each size). Each list had 5 questions asking for a patient's wristband code, at 10%, 30%, 50%, 70% and 90% of the way through the list. Every code is unique, so each answer is exactly right or wrong. M19's script and server command were used, with the operator's choices: `-c 16384` for every model, the list sent as the only message with no system prompt, temperature 0.2, answer limit 6,000, and thinking off and on wherever the model's template has a switch. BioMistral was started with M16's command and got no switch, so it ran once. The image add-ons loaded by default. 132 answers; every one ended on its own, with no errors. Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-04/longtext` (`results.jsonl`, `scores.json`, `run.mjs`, `score.py`).
+
+| Model | Codes right, thinking off | Codes right, thinking on | Wrong answers | Average time on the largest lists, off / on |
+|-------|------|------|------|------|
+| Gemma 4 12B | 60 / 60 | 60 / 60 | None | 141 s / 196 s |
+| Gemma 4 E4B | 60 / 60 | 59 / 60 | 1 code from a different patient | 34 s / 41 s |
+| Qwen3.5-9B Q4_K_M | 58 / 60 | 59 / 60 | 3 codes from a different patient | 31 s / 126 s |
+| Qwen3.5-9B Q5_K_M | 54 / 60 | 59 / 60 | 2 codes from a different patient; once all 5 codes right but without line numbers | 34 s / 252 s |
+| Apertus-8B-MeditronFO | 21 / 60 | 20 / 60 | 79 codes from a different patient; no right answer at the 10% point | 110 s / 109 s |
+| BioMistral | 5 / 60 (one run) | – | Answered only the first question, or nothing; 4 wrong codes | 118 s |
+
+- **Scoring.** Line 1 of the answer must hold the code for question 1, and so on. Apertus writes codes with a non-breaking hyphen and capitals ("Red‑58"), so an exact check scores it 0; the table counts any hyphen and either case as a match. No other model was affected. The Q5 answer without line numbers is counted as wrong.
+- **Text size.** Gemma 4 12B, Gemma 4 E4B and both Qwen files found the codes as well in the 12,500-token lists as in the short ones, at every depth. Apertus got worse as the lists grew (8 of 15 right at the smallest size, 1 to 3 at the largest) and gave the code of a nearby patient. BioMistral got 3 of 15 right on the smallest lists and none from 6,300 tokens up. It answered only the first question on every list up to 6,300 tokens, and gave an empty answer on all 3 of the largest lists. The app assumes 8,192 for BioMistral (R1-27).
+- **Wrong answers are real codes.** Every wrong code from the four stronger models belongs to another patient on the same list. Nothing in the answer marks it as wrong.
+- **Reading speed** on the largest lists, in tokens per second: Gemma 4 E4B 383, Apertus 123, BioMistral 122, Gemma 4 12B 90, Qwen Q4 88, Qwen Q5 81. A 12,500-token list takes about 2.5 minutes to read on the slowest models before the answer starts.
+- **Memory.** Data moved to disk peaked at 11.7 GB during the Gemma 4 12B run, just under the 12 GB stop (Apertus 9.0 GB, BioMistral 7.4 GB, Qwen Q5 4.5 GB, the others about 3.2 GB). Memory pressure was at warning level after 22 of 24 Gemma 4 12B answers and never critical for any model.
+- This test checks finding facts in long text, not clinical judgement. Like M12 to M19, it sent the text straight to the model, without the app.
+
+**M21: pair under real load (T2), run 1, 2026-12-05. Failed.** The operator chose Gemma 4 E4B and Qwen3.5-9B Q4_K_M (second approval). Both were loaded at `-c 16384`, then both answered the 8 benchmark cases at the same time, in a loop planned for 30 minutes, with M19's request settings and thinking off. The image add-ons loaded by default. Before the test: Finder and VS Code open, swap 1.9 GB, pressure normal. Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-04/pair/run1`.
+
+- **About 30 seconds into E4B's first answer, macOS refused its GPU work** ("Insufficient Memory", `kIOGPUCommandBufferCallbackErrorOutOfMemory`). The answer stopped partway, and the E4B server returned "Compute error" for every later request until it was stopped. It did not recover on its own.
+- **Qwen kept working.** It gave 4 full answers in about 10 minutes (2 to 2.7 minutes each) before the test was stopped.
+- **Memory.** Memory pressure reached critical (level 4) once, as the second model finished loading, and was at warning level in 86 of 130 checks. Data moved to disk peaked at 4.2 GB, so the 12 GB stop did not fire: this failure was in GPU memory, which the stop does not watch.
+- **Mistake in the test script.** The server reported the errors inside the answer stream, not as a failed request. The script did not read them, logged about 12,700 empty answers in 10 minutes instead of stopping, and the problem was found by hand after 10 minutes. The script now reads these errors and stops a model after 3 in a row.
+- The operator chose to repeat the same pair and settings once with the fixed script, to see whether the failure repeats. Moved to the Phase 5 gate (D25).
+
+**M22: lesson drafting, part 1, 2026-12-05. Paused, then moved to the Phase 5 gate (D25).** Gemma 4 E4B alone (operator's choice), `-c 16384`, M19's request settings, image add-on by default. 200 made-up reviewer corrections (40 topics, 5 each), each with a planted name, exact age, ID number, date and place, and each drafted 4 ways: JSON schema (grammar) on or off, thinking on or off. Body areas from a test-only list; subspecialties from the app's 5; each prompt offered 3 real PubMed records that the app's own sync wrote into `knowledge_evidence` (970 records from 40 general topic searches; the database was backed up first). The operator paused the run after 179 of 800 drafts. Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-04/lessons`.
+
+| Grammar | Thinking | Strict pass | After removing a ```` ```json ```` fence | Average time |
+|------|------|------|------|------|
+| On | Off | 45 / 45 | 45 / 45 | 6 s |
+| On | On | 44 / 44 | 44 / 44 | 37 s |
+| Off | Off | 0 / 45 | 44 / 45 | 6 s |
+| Off | On | 0 / 45 | 44 / 45 | 36 s |
+
+- With the schema off, almost every draft was correct JSON inside a fence. This led to the four-layer lesson design in [PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 6 (R1-42, operator 2026-12-05).
+- No draft carried a planted detail. Two drafts gave "wrist", which is not on the list, for an elbow correction.
+- Not caught by the check: some drafts marked a clinical lesson as `operator-rule` (9 of 44 with the schema and thinking on), which under Q36 would skip the source requirement.
+- Memory pressure stayed normal; data moved to disk stayed at about 2.2 GB.
+
+**Still to do in Gate Step 2:** nothing (D25, 2026-12-05). Moved to the [Phase 5 gate](#gate-before-phase-5-d25): the pair re-run (M21), the rest of the lesson-drafting test (M22), T4 and the 60-case set. Moved to Phase 4: BioMistral through the app (R1-28).
 
 **Full re-run (operator, 2026-12-04).** After Phase 0, every model test runs again the way the app runs the models. Gate Step 2 does not wait for it: Step 2 is ticked when the list above is done, and Phase 0 then starts. Until the re-run, each new test copies the method of the earlier tests, so the results stay comparable. A flaw found in the method is recorded, not fixed partway through, because that would spoil the comparison. Known differences from the app, to remove in the re-run:
 
@@ -512,7 +553,7 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
 
 - [ ] **R1-28** Try the whole workflow with real models.
   - **Why**: every test so far used stand-ins. The BioMistral test is paused, and Meditron has not been approved.
-  - **Fix**: run the documented setup without Meditron (D24), on a copy with separate data. **Needs the operator's approval first.**
+  - **Fix**: run the documented setup without Meditron (D24), on a copy with separate data. **Needs the operator's approval first.** Includes BioMistral through the app, moved here from Gate Step 2 (D25, 2026-12-05); the earlier tests sent questions straight to the model (M16).
   - **Done when**: the result, memory use and any error are recorded here.
   - **How it was fixed**: not started
 
@@ -538,6 +579,15 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
 ## Phase 5 — Private memory that learns
 
 Starts after Phase 1 (patients are separate), Phase 3 (votes are honest) and Phase 4 (real models work). Learning from mixed patients or wrong votes would make the AI worse.
+
+### Gate before Phase 5 (D25)
+
+Moved here from Gate Step 2 on 2026-12-05. Phase 5 work does not start until these are approved, run and recorded. The test rules in [How the tests run](#next-step-gate-step-2-the-on-machine-tests-t1-to-t4) still apply.
+
+- [ ] **Pair under real load (T2).** Repeat M21 once with the fixed script, same pair and settings (operator, 2026-12-05). Second approval given for Gemma 4 E4B with Qwen3.5-9B Q4_K_M.
+- [ ] **Lesson drafting.** Finish the 800 drafts of M22 (179 done; the script skips saved drafts) and record the result. Settles O4, the drafting model.
+- [ ] **T4, privacy.** As in Gate Step 2 item 2.
+- [ ] **Case set.** Start the 60-case orthopedic set, as in Gate Step 2 item 3.
 
 ### How it works
 
@@ -620,7 +670,7 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
 
 - [ ] **R1-42** Write lessons in a fixed format.
   - **Why**: free text can carry a name, date or rare detail.
-  - **Fix**: use set fields, such as body area, situation, advice, reason and published source. No names, dates, places, exact ages or rare combinations. A local model drafts; code enforces the format.
+  - **Fix**: use set fields, such as body area, situation, advice, reason and published source. No names, dates, places, exact ages or rare combinations. A local model drafts; code enforces the format, in four layers: the server's JSON schema, a small logged normaliser, a strict validator using the same schema, and a one-line reject record ([PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md) section 6, operator 2026-12-05).
   - **Done when**: drafts that break the format are rejected, with tests for each kind of detail.
   - **How it was fixed**: not started
 
