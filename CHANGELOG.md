@@ -1,5 +1,16 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01 Phase 4 and REVIEW_02 R02-M3: Landed SHAs)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`): replaces the `Landed: not yet` lines of R1-27, R1-28, R1-29 and R1-56 with the merge of PR #60 (`f9f637d`). Phase 4 is on `main`; R1-30 landed earlier (`1757fc9`).
+- **REVIEW_02 plan** (`plans/REVIEW_02_REMEDIATION.md`): ticks R02-M3 with the merge of PR #61 (`bb1c9af`).
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `plans/REVIEW_02_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_02 R02-M3: retrieved text out of the system prompt; tools honour the toggle)
 
 ### Fixed
