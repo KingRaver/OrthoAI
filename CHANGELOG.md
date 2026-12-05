@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-17 Landed SHA)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Replaces R1-17's `**Landed**: not yet` line with the merge commit of PR #56 (`bc8ca48`).
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-17, BioMistral chat format)
 
 ### Fixed
