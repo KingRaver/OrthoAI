@@ -354,6 +354,13 @@ M11 sent 3-token requests, one model at a time, in three runs with short gaps. I
 - Not caught by the check: some drafts marked a clinical lesson as `operator-rule` (9 of 44 with the schema and thinking on), which under Q36 would skip the source requirement.
 - Memory pressure stayed normal; data moved to disk stayed at about 2.2 GB.
 
+**M23: BioMistral's chat template against the app's real messages (R1-17), 2026-12-05.** BioMistral alone, started as in `docs/STARTUP.md` (`-ngl -1`, port 8080) plus `-c 2048`, its trained length (the 2026-12-04 rule); the operator approved the load. The server's `/apply-template` was used, which checks the template and generates no text. Before the load: 72% memory free, swap 1.65 GB, VS Code, Chrome and Docker Desktop open, no containers or other servers running. Ready in about 4 seconds; free memory fell to 38%, swap stayed at 1.65 GB throughout, and a stop at 12 GB of swap was armed but never needed. The server was stopped afterwards. Results: `/Users/jeffspirlock/OrthoAI-test-results-2026-12-05/r1-17` (`pre-test-state.txt`, `memory-log.txt`, `server.log`).
+
+- **What the template accepts and refuses.** A system message plus a user message is accepted (the server joins them). A history of user, assistant, user is accepted. Two user turns in a row, and a history that starts with an assistant turn, are refused with HTTP 400 ("Conversation roles must alternate").
+- **A problem in the app's messages.** With the history as the app built it, the first, sixth and twentieth question passed, but a question that follows one with no answer was refused. R1-15 leaves an error bubble out of the request, so the history held two user turns in a row. This only affects the single-model fallback path: the chain's steps send one system and one user message, and all three (draft, refine, review) passed.
+- **Fixed.** `prepareHistory` in `app/lib/llm/history.ts` now joins consecutive turns with the same role, in order, so no text is dropped. With it, every scenario passes: first question, sixth, twentieth, one unanswered question, two unanswered, and all three chain steps. With the old behaviour put back on purpose, the two unanswered-question scenarios failed again.
+- Like M16, this checks the template, not the quality of an answer. The live check is `__tests__/review01.chat-format.test.ts`, skipped unless `R01_APPLY_TEMPLATE_URL` points at a running BioMistral server.
+
 **Still to do in Gate Step 2:** nothing (D25, 2026-12-05). Moved to the [Phase 5 gate](#gate-before-phase-5-d25): the pair re-run (M21), the rest of the lesson-drafting test (M22), T4 and the 60-case set. Moved to Phase 4: BioMistral through the app (R1-28).
 
 **Full re-run (operator, 2026-12-04).** After Phase 0, every model test runs again the way the app runs the models. Gate Step 2 does not wait for it: Step 2 is ticked when the list above is done, and Phase 0 then starts. Until the re-run, each new test copies the method of the earlier tests, so the results stay comparable. A flaw found in the method is recorded, not fixed partway through, because that would spoil the comparison. Known differences from the app, to remove in the re-run:
@@ -491,12 +498,14 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **How it was fixed**: New `trimHistoryToUserStart` (`app/lib/llm/history.ts`) keeps the last 10 messages and drops leading ones until the first user message; it is used for the strategy context and the messages sent. F14: histories of 1, 5, 6, 7, 11 and 20 questions start with a user message and alternate, in the helper and through the route.
   - **Landed**: `1757fc9` (PR #54, 2026-12-05)
 
-- [ ] **R1-17** Check BioMistral's chat format.
+- [x] **R1-17** Check BioMistral's chat format.
   - **Why**: its built-in template raises an error for system messages and for turns that do not alternate. The app always sends a system message. Read from the server's `/props`; **not tested**.
   - **Fix**: check with the server's `/apply-template`, which generates no text. Adjust the message format if the check shows a problem. **Needs the operator's approval before any model is loaded.**
   - **Done when**: the result is recorded here, and the app's real messages pass the check.
   - **Check result (2026-12-03)**: M1. System messages are accepted; a history that starts with an assistant message is refused. Not yet tried through the app.
-  - **How it was fixed**: not started
+  - **Check result (2026-12-05)**: M23. The app's real messages were sent to `/apply-template` with BioMistral loaded alone: they pass, after one fix below.
+  - **How it was fixed**: The check found one problem: a question after one with no answer left two user turns in a row (R1-15 leaves the error bubble out), which BioMistral's template refuses (HTTP 400). New `mergeConsecutiveRoles` and `prepareHistory` in `app/lib/llm/history.ts` join consecutive same-role turns in order, and `app/api/llm/route.ts` uses `prepareHistory` for the messages sent and the strategy context. Tested: histories of 1 to 20 questions, with unanswered ones, start with a user turn and alternate (always runs), and the app's real messages pass the live template check for the first, sixth and twentieth question, one and two unanswered questions, and the three chain steps (`review01.chat-format.test.ts`, live part opt-in). The system message needed no change: the server joins it to the first user turn. Differs from the plan: the load used `-c 2048` (the 2026-12-04 rule), not the bare documented command.
+  - **Landed**: not yet
 
 ## Phase 3 — Wrong votes and statistics
 
