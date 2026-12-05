@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
-import { parameterTuner } from '@/app/lib/learning/parameterTuner';
-import { qualityPredictor } from '@/app/lib/learning/qualityPredictor';
 import { strategyManager } from '@/app/lib/strategy/manager';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { getPerformanceSnapshot } from '@/app/lib/system/performance';
@@ -24,17 +22,8 @@ export async function GET(req: NextRequest) {
       data.themes = themeAnalytics;
     }
 
-    if (type === 'all' || type === 'parameters') {
-      // Get parameter tuning analytics
-      const parameterAnalytics = await parameterTuner.getParameterAnalytics();
-      data.parameters = parameterAnalytics;
-    }
-
-    if (type === 'all' || type === 'quality') {
-      // Get quality prediction analytics
-      const qualityAnalytics = await qualityPredictor.getQualityAnalytics();
-      data.quality = qualityAnalytics;
-    }
+    // R1-50 (D16): no tuner or predictor figures. Votes no longer tune settings,
+    // so the old 'parameters' and 'quality' types are not served.
 
     if (type === 'all' || type === 'strategies') {
       // R1-24: only strategies that are really registered.

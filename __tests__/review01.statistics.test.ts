@@ -288,6 +288,103 @@ describe('REVIEW_01 votes, statistics and settings (F2 to F10)', () => {
     expect(voted.userSatisfaction).toBe(1);
   });
 
+  it('F17: votes never change temperature, token limit or tool use, and a "not helpful" vote is flagged (R1-50, D16)', async () => {
+    const { POST } = await import('@/app/api/feedback/route');
+    const { NextRequest } = await import('next/server');
+    const { WorkflowStrategy } = await import('@/app/lib/strategy/implementations/workflowStrategy');
+    const { AdaptiveStrategy } = await import('@/app/lib/strategy/implementations/adaptiveStrategy');
+    const { ParameterTuner } = await import('@/app/lib/learning/parameterTuner');
+    const { QualityPredictor } = await import('@/app/lib/learning/qualityPredictor');
+    const send = async (body: Record<string, unknown>) => {
+      const response = await POST(
+        new NextRequest('http://localhost/api/feedback', { method: 'POST', body: JSON.stringify(body) })
+      );
+      return { status: response.status, json: (await response.json()) as Record<string, unknown> };
+    };
+    const context = {
+      userMessage: 'What are the indications for total knee arthroplasty surgery in a 68 year old?',
+      conversationHistory: [],
+      detectedMode: 'clinical-consult',
+      detectedDomain: null,
+      detectedFileType: 'unknown',
+      complexity: 'complex',
+      complexityScore: 60,
+      confidence: 0.9,
+      availableModels: [],
+      systemResources: { availableRAM: 32000, availableGPU: false, gpuLayers: 0, cpuThreads: 8, cpuUsage: 10, onBattery: false },
+      conversationMetadata: { id: 'c', messageCount: 0, totalTokens: 0, averageResponseTime: 0 },
+    } as never;
+    const settingsOf = (d: Record<string, unknown>) => ({
+      temperature: d.temperature,
+      maxTokens: d.maxTokens,
+      enableTools: d.enableTools,
+      chain: (d.modelChain as { steps: Array<{ temperature?: number; maxTokens?: number }> } | undefined)?.steps.map(
+        step => [step.temperature, step.maxTokens]
+      ),
+    });
+
+    const workflow = new WorkflowStrategy();
+    const adaptive = new AdaptiveStrategy();
+    const beforeWorkflow = (await workflow.decide(context)) as unknown as Record<string, unknown>;
+    const beforeAdaptive = (await adaptive.decide(context)) as unknown as Record<string, unknown>;
+    const theme = (beforeWorkflow.metadata as { detectedTheme: string }).detectedTheme;
+
+    // Twelve votes, all carrying the settings an old vote would have taught the tuner.
+    const decision = newDecision('f17-strategy');
+    await tracker.logDecision(decision);
+    for (let i = 0; i < 12; i += 1) {
+      const result = await send({
+        feedback: 'positive',
+        decisionId: (decision as { id: string }).id,
+        theme,
+        complexity: 60,
+        temperature: 0.9,
+        maxTokens: 3000,
+        toolsEnabled: true,
+        modelUsed: 'biomistral-7b-instruct',
+        userMessage: 'knee replacement question',
+      });
+      expect(result.status).toBe(200);
+      // The reply no longer claims that the tuner or the predictor learned from the vote.
+      expect(result.json.saved).not.toHaveProperty('parameterTuning');
+      expect(result.json.saved).not.toHaveProperty('qualityPrediction');
+      expect(result.json.learningUpdated).not.toHaveProperty('parameterTuning');
+      expect(result.json.learningUpdated).not.toHaveProperty('qualityPrediction');
+    }
+
+    // The next answers use the same temperature, token limit and tool use.
+    const afterWorkflow = (await workflow.decide(context)) as unknown as Record<string, unknown>;
+    const afterAdaptive = (await adaptive.decide(context)) as unknown as Record<string, unknown>;
+    expect(settingsOf(afterWorkflow)).toEqual(settingsOf(beforeWorkflow));
+    expect(settingsOf(afterAdaptive)).toEqual(settingsOf(beforeAdaptive));
+
+    // The tuner and the predictor stored nothing from the votes.
+    expect(await new ParameterTuner().getParameterAnalytics()).toEqual([]);
+    expect(await new QualityPredictor().getQualityAnalytics()).toEqual([]);
+
+    // A "not helpful" vote that was stored is flagged, and reads back as a vote on the decision.
+    const flagged = newDecision('f17-strategy');
+    await tracker.logDecision(flagged);
+    const negative = await send({ feedback: 'negative', decisionId: (flagged as { id: string }).id });
+    expect(negative.status).toBe(200);
+    expect(negative.json.flaggedForReview).toBe(true);
+    expect((await tracker.getFeedbackBreakdown('f17-strategy')).negative).toBe(1);
+
+    // A helpful vote is not flagged, and a vote that was not stored is not flagged either.
+    const positive = await send({ feedback: 'positive', decisionId: (decision as { id: string }).id });
+    expect(positive.json.flaggedForReview).toBe(false);
+    const notStored = await send({ feedback: 'negative', decisionId: 'unknown' });
+    expect(notStored.status).toBe(422);
+    expect(notStored.json.flaggedForReview).toBeUndefined();
+
+    // The analytics reply has no tuner or predictor figures.
+    const { GET } = await import('@/app/api/analytics/route');
+    const reply = await GET(new NextRequest('http://localhost/api/analytics?type=all'));
+    const body = (await reply.json()) as { data: Record<string, unknown> };
+    expect(body.data).not.toHaveProperty('parameters');
+    expect(body.data).not.toHaveProperty('quality');
+  });
+
   it('F10: a 60-minute time limit is reported and cut to 30 minutes, and a call still running at 30 minutes stops with a clear message', async () => {
     const { getLlmRequestTimeoutMs, resetLlmTimeoutWarningsForTests } = await import('@/app/lib/llm/config');
     const { fetchWithModelTimeout, ModelCallTimeoutError } = await import('@/app/lib/llm/timeout');

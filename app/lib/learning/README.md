@@ -6,7 +6,7 @@ Last verified: 2026-12-01 at `531386f`
 
 ## Overview
 
-OrthoAI’s learning system adjusts generation parameters based on your feedback. It does not choose the models: the registered workflow strategy uses a fixed pair (see [What Chooses Models](#5-what-chooses-models)). It is designed for attending-level orthopedic clinical workflows (clinical consults, surgical planning, complications/risk, imaging dx, rehab/RTP, evidence briefs), not coding tasks.
+A vote does not change any generation setting (D16, R1-50): temperature, token limit and tool use are fixed rules. A vote is stored, and a "not helpful" vote flags the answer for review. The system does not choose the models: the registered workflow strategy uses a fixed pair (see [What Chooses Models](#5-what-chooses-models)). It is designed for attending-level orthopedic clinical workflows (clinical consults, surgical planning, complications/risk, imaging dx, rehab/RTP, evidence briefs), not coding tasks.
 
 ## Key Features Implemented
 
@@ -24,8 +24,8 @@ Records feedback across multiple learning layers:
 - **Strategy outcomes** (every reply has a strategy decision)
 - **Mode analytics** (tracks which mode performed best)
 - **Theme patterns** (learns themes from user prompts)
-- **Parameter tuning** (temperature/maxTokens/tool usage)
-- **Quality prediction** (historical outcome modeling)
+
+Votes are no longer written to the parameter tuner or the quality predictor (R1-50). The reply carries `flaggedForReview`, true for a stored "not helpful" vote.
 
 ### 3. Pattern Recognition (Orthopedic Themes)
 **Location**: `app/lib/learning/patternRecognition.ts`
@@ -38,14 +38,12 @@ Detects core orthopedic clinical themes:
 - `rehab-rtp`
 - `evidence-brief`
 
-Records which models and parameters score well for each theme. The detected theme feeds parameter tuning.
+Records which models score well for each theme. The detected theme sets the strategy's suggested temperature; no tuner is involved.
 
-### 4. Dynamic Parameter Tuning
+### 4. Dynamic Parameter Tuning (stopped)
 **Location**: `app/lib/learning/parameterTuner.ts`
 
-- Buckets complexity (0–33, 34–66, 67–100)
-- Learns optimal temperature and token limits per theme/complexity
-- Enables tools only when confidence is high
+Stopped by R1-50 (D16). Nothing writes to it, no strategy reads its recommendations, and the analytics reply and dashboard no longer show it. Old rows are left in place.
 
 ### 5. What Chooses Models
 **Location**: `app/lib/strategy/implementations/workflowStrategy.ts`
@@ -54,14 +52,14 @@ The workflow strategy is the only registered strategy:
 - Complexity score below 30: BioMistral alone
 - Otherwise: BioMistral and Meditron draft, one draft is selected using subspecialty weights, and BioMistral refines and reviews it
 
-Learning affects it through the theme and the parameter tuning recommendation (temperature and tool setting). The subspecialty weights are stored in the main database (`app/lib/clinical/subspecialty.ts`).
+Votes do not affect its temperature, token limit or tool setting. The subspecialty weights are stored in the main database (`app/lib/clinical/subspecialty.ts`).
 
 `adaptiveStrategy.ts`, which weighs historical performance to pick BioMistral or Meditron, is in the repository but is not registered, so it does not run.
 
 ### 6. Quality Prediction Model
 **Location**: `app/lib/learning/qualityPredictor.ts`
 
-Predicts a quality score that is logged with each interaction. It does not change the reply. Based on:
+Predicts a quality score that is logged with each interaction. It does not change the reply. Votes are no longer written to it (R1-50), and the dashboard no longer shows it. Based on:
 - Theme match
 - Complexity alignment
 - Model history
