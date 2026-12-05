@@ -64,6 +64,7 @@ export default function CaseDetailPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [conversationId, setConversationId] = useState('');
   const [linkingConversation, setLinkingConversation] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [newStudyType, setNewStudyType] = useState('');
   const [newStudyModality, setNewStudyModality] = useState('');
   const [newStudyBodyPart, setNewStudyBodyPart] = useState('');
@@ -129,7 +130,11 @@ export default function CaseDetailPage() {
     setIsEditing(false);
   };
 
-  const handleCaseDeleted = () => {
+  const handleCaseDeleted = (_caseId?: string, warnings?: string[]) => {
+    // R1-38: report anything that could not be removed yet before leaving the page.
+    if (warnings && warnings.length > 0) {
+      alert(warnings.join('\n'));
+    }
     router.push('/cases');
   };
 
@@ -144,6 +149,7 @@ export default function CaseDetailPage() {
   const linkConversation = async () => {
     if (!conversationId.trim()) return;
     setLinkingConversation(true);
+    setLinkError(null);
     try {
       const response = await fetch(`/api/cases/${caseId}/link`, {
         method: 'POST',
@@ -153,9 +159,13 @@ export default function CaseDetailPage() {
       if (response.ok) {
         setConversationId('');
         await fetchCase();
+      } else {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setLinkError(body?.error || `Could not link the conversation (status ${response.status}).`);
       }
     } catch (error) {
       console.error('Error linking conversation:', error);
+      setLinkError('Could not link the conversation. Check the connection and try again.');
     } finally {
       setLinkingConversation(false);
     }
@@ -428,7 +438,10 @@ export default function CaseDetailPage() {
                   <input
                     type="text"
                     value={conversationId}
-                    onChange={(e) => setConversationId(e.target.value)}
+                    onChange={(e) => {
+                      setConversationId(e.target.value);
+                      setLinkError(null);
+                    }}
                     placeholder="Conversation ID"
                     className="flex-1 px-3 py-2 rounded-xl text-xs font-medium bg-white text-slate-900 border-2 border-slate-900/40 hover:border-slate-900/70 focus:outline-none focus:ring-2 focus:ring-teal/60"
                   />
@@ -440,6 +453,11 @@ export default function CaseDetailPage() {
                     {linkingConversation ? '...' : 'Link'}
                   </button>
                 </div>
+                {linkError && (
+                  <p role="alert" className="mt-2 text-xs font-medium text-red-700">
+                    {linkError}
+                  </p>
+                )}
               </div>
 
               {/* Clinical Dashboard */}

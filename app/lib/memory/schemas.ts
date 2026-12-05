@@ -47,6 +47,8 @@ export interface Conversation {
   total_tokens: number;
   summary?: string;
   tags?: string[];
+  /** Patient case that owns this conversation; null for the no-patient chat. */
+  owner_case_id?: string | null;
 }
 
 /**

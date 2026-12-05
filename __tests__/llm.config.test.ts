@@ -74,14 +74,16 @@ describe('llm/config', () => {
   });
 
   it('clamps timeout bounds and handles invalid timeout values', () => {
+    // D9 (R1-30): the limit is 30 minutes; it was 15 with a 20-minute ceiling.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     process.env.LLM_REQUEST_TIMEOUT_MS = 'not-a-number';
-    expect(getLlmRequestTimeoutMs()).toBe(900000);
+    expect(getLlmRequestTimeoutMs()).toBe(1800000);
 
     process.env.LLM_REQUEST_TIMEOUT_MS = '100';
     expect(getLlmRequestTimeoutMs()).toBe(600000);
 
     process.env.LLM_REQUEST_TIMEOUT_MS = '999999999';
-    expect(getLlmRequestTimeoutMs()).toBe(1200000);
+    expect(getLlmRequestTimeoutMs()).toBe(1800000);
 
     process.env.LLM_REQUEST_TIMEOUT_MS = '700000';
     expect(getLlmRequestTimeoutMs()).toBe(700000);

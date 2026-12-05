@@ -1,5 +1,50 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: tests first, patient separation, honest answers and statistics)
+
+### Added
+- **27 REVIEW_01 tests, plus 19 more checks** (`__tests__/review01.*`, `__tests__/helpers/review01-env.ts`). They run the real route, storage, migrations and screens in a temporary folder; only the models, the knowledge base and the vector database are replaced. Against the unmodified code on `main` all 29 first-batch tests failed; with this change they pass. Five more checks run against a real, temporary Chroma server and are skipped unless `R01_CHROMA_PORT` is set (start command at the top of `review01.real-chroma.test.ts`).
+- **Conversation owner** (migration `018_conversation_owner.sql`): each conversation has at most one owning patient. Conversations linked to two patients, and every conversation saved before this with no patient, stay saved but are kept out of search (D13). Also adds `search_queries.conversation_id` and a `pending_chroma_deletions` queue.
+- **A patient's saved chat comes back after a reload** (`GET /api/cases/[id]/chat`, D4), and the chat keeps one separate chat per patient plus one for no patient (D1).
+- **Deleting a patient deletes their chats** (D5, Q20): chats, summaries, logged question text, search copies and imaging records. It needs a confirmation that shows what will be removed (`GET /api/cases/[id]/deletion-preview`, `DELETE /api/cases/[id]?confirm=true`). Search copies that cannot be removed (for example Chroma is off) are reported and retried until they are gone.
+- **A time limit that stops each model call** (`app/lib/llm/timeout.ts`), with a clear message at 30 minutes.
+
+### Changed
+- **Patient separation** (R1-02 to R1-11, R1-38)
+  - A request whose patient and conversation do not match is refused (404 or 409) before anything is saved, searched or sent to a model; the conversation, its owner and the case link are created in one transaction.
+  - Memory search reads only the owner's conversations: a patient's own chats, or chats with no patient. There is no search across everything. The keyword search now takes a list of conversation IDs and returns nothing for an empty list.
+  - Replies, errors and votes go to the chat that sent them, not the one on screen. Every reply, including errors, carries the conversation ID so a retry reuses it.
+  - Linking a conversation by hand sets its owner and refuses another patient's conversation; the case page shows why.
+  - Deleting the profile with Chroma off reports the error and finishes the deletion later.
+- **Answers** (R1-12 to R1-16)
+  - A failed step in the model chain is never shown as an answer; the last good draft is kept, the reply says which checks did not run, and if every step fails the request fails.
+  - A finished answer is kept, with a warning, when saving it fails, and no second model call is made.
+  - The saved answer names the model whose text was used.
+  - Error bubbles are not sent to the model, and the history sent starts with a user message.
+- **Votes and statistics** (R1-18 to R1-26)
+  - One decision counts once however many votes it has (on the saved data: 31, not 52). A quality of 0 stays 0. A vote for a missing mode record is saved.
+  - A vote reports what was saved and returns an error when nothing was.
+  - Scores come from votes only: with no votes the dashboard shows "No votes yet" instead of 80%. Speed is read from the database the outcomes are written to. The analytics reply lists only strategies that exist, and the Strategy tab shows a message instead of a blank page.
+- **Time limit** (R1-30, D9): 30 minutes for each model call (was capped at 20 without a message). A setting outside 10 to 30 minutes is reported and cut. Docs updated. Local `.env.local` changed from 3600000 to 1800000.
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Ticks R1-01 to R1-16 (except R1-09 and R1-17), R1-18 to R1-26, R1-30 and R1-38, each with how it was fixed and a `Landed: not yet` line. New working method: tick when implemented and verified, and add the `main` SHA to the Landed line after the merge.
+  - R1-09 stays open (streamed text and a spoken reply are not tested). R1-17, R1-27 to R1-29, R1-50 and R1-56 are untouched.
+- **Existing tests changed:** two expectations in `domain.mode-analytics.integration.test.ts` (an unvoted interaction has no score), the timeout test in `llm.config.test.ts`, and the chain mocks in `strategy.orchestrator.test.ts`.
+
+### Notes
+- Migration `018` runs the next time the app starts.
+- The database now overwrites deleted content (`secure_delete`), so a deleted patient's text is not left in the file.
+- Not changed by design: votes still feed the tuner and the quality predictor (R1-50).
+
+### Files Modified
+- `app/api/llm/route.ts`, `app/api/feedback/route.ts`, `app/api/analytics/route.ts`, `app/api/profile/route.ts`, `app/api/cases/[id]/route.ts`, `app/api/cases/[id]/link/route.ts`
+- New: `app/api/cases/[id]/chat/route.ts`, `app/api/cases/[id]/deletion-preview/route.ts`, `app/lib/cases/scope.ts`, `app/lib/cases/deletion.ts`, `app/lib/llm/history.ts`, `app/lib/llm/timeout.ts`, `app/lib/memory/migrations/018_conversation_owner.sql`
+- `app/lib/memory/` (`index.ts`, `schemas.ts`, `storage/sqlite.ts`, `rag/index.ts`, `rag/retrieval.ts`), `app/lib/cases/index.ts`, `app/lib/llm/config.ts`
+- `app/lib/strategy/` (`analytics/tracker.ts`, `manager.ts`, `orchestrator.ts`, `types.ts`, `workflows/chain.ts`, `workflows/ensemble.ts`, `implementations/*`), `app/lib/domain/modeAnalytics.ts`, `app/lib/learning/patternRecognition.ts`, `app/lib/system/performance.ts`
+- `components/Chat.tsx`, `components/CaseForm.tsx`, `components/LearningDashboard.tsx`, `components/LeftToolbar.tsx`, `app/cases/[id]/page.tsx`
+- `README.md`, `app/lib/strategy/README.md`, `guides/CONFIGURATION.md`, `guides/TESTING.md`, `plans/REVIEW_01_REMEDIATION.md`, `CHANGELOG.md`
+- Tests: `__tests__/review01.*`, `__tests__/helpers/review01-env.ts`, and the three changed existing tests above
+
 ## [Beta Testing Ongoing] - 2026-12-05 (Gate Step 2 ticked)
 
 ### Changed

@@ -168,6 +168,22 @@ export class RAGManager {
   }
 
   /**
+   * R1-06: the conversations a search may read. The owner is found from the
+   * conversation, never from the query.
+   */
+  private resolveSearchableConversationIds(conversationId?: string): string[] {
+    const storage = getStorage();
+    if (!conversationId) {
+      return storage.getSearchableConversationIds(null);
+    }
+    const ownership = storage.getConversationOwnership(conversationId);
+    if (!ownership) {
+      return [];
+    }
+    return storage.getSearchableConversationIds(ownership.ownerCaseId);
+  }
+
+  /**
    * Retrieve similar messages for a query
    * Used to augment LLM context
    */
@@ -181,9 +197,10 @@ export class RAGManager {
     const config = getMemoryConfig();
     const storage = getStorage();
 
-    const hasConversationHistory = Boolean(
-      conversationId && storage.getConversationMessageCount(conversationId) > 0
-    );
+    // R1-06: every message search is limited to one owner's conversations.
+    // A patient finds only that patient's chats; no patient finds only chats
+    // with no patient. An unknown conversation finds nothing.
+    const searchableConversationIds = this.resolveSearchableConversationIds(conversationId);
     const summary = conversationId ? storage.getConversationSummary(conversationId) : null;
     const shouldQuerySummary = Boolean(summary && summary.embedding_status === 'success');
     const profile = includeProfile ? storage.getUserProfile() : null;
@@ -203,56 +220,37 @@ export class RAGManager {
 
       let results: RetrievalResult[] = [];
       let conversationResults: RetrievalResult[] = [];
-      let globalResults: RetrievalResult[] = [];
+      const globalResults: RetrievalResult[] = []; // R1-06: there is no global search any more
       let ftsResults: RetrievalResult[] = [];
       const retrievalLimit = topK ? topK * 2 : 10;
 
-      // Phase 3: Hybrid Retrieval (Dense + FTS)
+      // Phase 3: Hybrid Retrieval (Dense + FTS), both inside the owner's conversations
       if (config.ragHybrid) {
         memoryDebug('[RAGManager] Using hybrid retrieval (dense + FTS)');
-        if (conversationId && !hasConversationHistory) {
-          memoryDebug(
-            `[RAGManager] Conversation ${conversationId} has no prior messages; falling back to global dense/FTS retrieval`
-          );
-        }
 
-        // Run dense and FTS searches in parallel
-        denseStartTime = Date.now();
-        const ftsStartTime = Date.now();
+        if (searchableConversationIds.length > 0) {
+          denseStartTime = Date.now();
+          const ftsStartTime = Date.now();
 
-        const [denseResults, lexicalResults] = await Promise.all([
-          hasConversationHistory && conversationId
-            ? this.retrieveWithFilters(
-                query,
-                { conversation_id: conversationId },
-                retrievalLimit
-              )
-            : this.retrieval.search(query, retrievalLimit),
-          // FTS retrieval (lexical)
-          this.retrieval.ftsSearch(
-            query,
-            hasConversationHistory ? conversationId : undefined,
-            retrievalLimit
-          ),
-        ]);
+          const [denseResults, lexicalResults] = await Promise.all([
+            this.retrieveWithFilters(
+              query,
+              { conversation_ids: searchableConversationIds },
+              retrievalLimit,
+              conversationId
+            ),
+            this.retrieval.ftsSearch(query, searchableConversationIds, retrievalLimit),
+          ]);
 
-        denseMs = Date.now() - denseStartTime;
-        ftsMs = Date.now() - ftsStartTime;
-
-        if (hasConversationHistory) {
+          denseMs = Date.now() - denseStartTime;
+          ftsMs = Date.now() - ftsStartTime;
           conversationResults = denseResults;
-        } else {
-          globalResults = denseResults;
+          ftsResults = lexicalResults;
         }
-        ftsResults = lexicalResults;
 
         // Rerank combined results
         rerankStartTime = Date.now();
-        results = deduplicateAndRerank(
-          hasConversationHistory ? conversationResults : globalResults,
-          ftsResults,
-          query
-        );
+        results = deduplicateAndRerank(conversationResults, ftsResults, query);
         rerankMs = Date.now() - rerankStartTime;
 
         // Limit to topK after reranking
@@ -261,29 +259,18 @@ export class RAGManager {
         }
 
         memoryDebug(
-          `[RAGManager] Hybrid retrieval: ${conversationResults.length} conv-dense + ${globalResults.length} global-dense + ${ftsResults.length} FTS → ${results.length} reranked (dense: ${denseMs}ms, FTS: ${ftsMs}ms, rerank: ${rerankMs}ms)`
+          `[RAGManager] Hybrid retrieval: ${conversationResults.length} dense + ${ftsResults.length} FTS → ${results.length} reranked (dense: ${denseMs}ms, FTS: ${ftsMs}ms, rerank: ${rerankMs}ms)`
         );
-      } else {
-        // Phase 1-2: Dense-only retrieval (original behavior)
+      } else if (searchableConversationIds.length > 0) {
+        // Dense-only retrieval inside the owner's conversations. No global fallback.
         denseStartTime = Date.now();
-        if (hasConversationHistory && conversationId) {
-          conversationResults = await this.retrieveWithFilters(
-            query,
-            { conversation_id: conversationId },
-            topK
-          );
-          results = conversationResults;
-        } else if (conversationId) {
-          memoryDebug(
-            `[RAGManager] Conversation ${conversationId} has no prior messages; skipping conversation-scoped dense retrieval`
-          );
-        }
-
-        // Global fallback if conversation results are insufficient
-        if (results.length === 0) {
-          globalResults = await this.retrieval.search(query, topK);
-          results = globalResults;
-        }
+        conversationResults = await this.retrieveWithFilters(
+          query,
+          { conversation_ids: searchableConversationIds },
+          topK,
+          conversationId
+        );
+        results = conversationResults;
         denseMs = Date.now() - denseStartTime;
       }
 
@@ -394,16 +381,19 @@ export class RAGManager {
     query: string,
       filters: {
         conversation_id?: string;
+        conversation_ids?: string[];
         role?: 'user' | 'assistant';
         content_type?: 'message' | 'message_chunk' | 'conversation_summary' | 'user_profile' | 'knowledge_chunk';
       },
-      topK?: number
+      topK?: number,
+      logConversationId?: string
     ): Promise<RetrievalResult[]> {
     try {
       const results = await this.retrieval.searchWithFilters(
         query,
         filters,
-        topK
+        topK,
+        logConversationId
       );
 
       return results;
@@ -731,6 +721,21 @@ Continue to be rigorous, evidence-focused, and concise. Reference past conversat
    */
   async deleteUserProfileEmbedding(): Promise<void> {
     await this.retrieval.deleteDocumentEmbedding('profile_default');
+  }
+
+  /**
+   * Delete one document's search copy (throws if Chroma cannot do it)
+   */
+  async deleteDocumentEmbedding(id: string): Promise<void> {
+    await this.retrieval.deleteDocumentEmbedding(id);
+  }
+
+  /**
+   * Delete every search copy of a conversation: messages, chunks and summary
+   * (throws if Chroma cannot do it)
+   */
+  async deleteConversationEmbeddings(conversationId: string): Promise<void> {
+    await this.retrieval.deleteConversationEmbeddings(conversationId);
   }
 
   /**

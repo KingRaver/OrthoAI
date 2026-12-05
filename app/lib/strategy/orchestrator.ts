@@ -1,6 +1,6 @@
 // app/lib/strategy/orchestrator.ts
 import { StrategyDecision } from './types';
-import { ModelChainWorkflow } from './workflows/chain';
+import { ModelChainWorkflow, type ChainFailedStep } from './workflows/chain';
 import { EnsembleWorkflow } from './workflows/ensemble';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 
@@ -15,6 +15,7 @@ type CombinedWorkflowMetadata = {
   chain: {
     steps: number;
     totalTime: number;
+    failedSteps: ChainFailedStep[];
   };
 };
 
@@ -22,6 +23,7 @@ type ChainWorkflowMetadata = {
   type: 'chain';
   steps: number;
   totalTime: number;
+  failedSteps: ChainFailedStep[];
 };
 
 type EnsembleWorkflowMetadata = {
@@ -46,6 +48,8 @@ export class MultiModelOrchestrator {
     userQuestion: string
   ): Promise<{
     response: string;
+    /** The model whose text is the answer (the last step that produced text, or the ensemble winner). */
+    answeringModel: string;
     workflowMetadata: WorkflowMetadata;
     tokensUsed: number;
   }> {
@@ -66,6 +70,7 @@ export class MultiModelOrchestrator {
 
       return {
         response: chainResult.finalResponse,
+        answeringModel: chainResult.answeringModel,
         workflowMetadata: {
           type: 'combined',
           ensemble: {
@@ -76,7 +81,8 @@ export class MultiModelOrchestrator {
           },
           chain: {
             steps: chainResult.chainResults.length,
-            totalTime: chainResult.executionTime
+            totalTime: chainResult.executionTime,
+            failedSteps: chainResult.failedSteps
           }
         },
         tokensUsed: chainResult.totalTokens + ensembleResult.votes.reduce((sum, v) => sum + v.tokensUsed, 0)
@@ -91,10 +97,12 @@ export class MultiModelOrchestrator {
       
       return {
         response: chainResult.finalResponse,
+        answeringModel: chainResult.answeringModel,
         workflowMetadata: {
           type: 'chain',
           steps: chainResult.chainResults.length,
-          totalTime: chainResult.executionTime
+          totalTime: chainResult.executionTime,
+          failedSteps: chainResult.failedSteps
         },
         tokensUsed: chainResult.totalTokens
       };
@@ -111,6 +119,7 @@ export class MultiModelOrchestrator {
 
       return {
         response: ensembleResult.response,
+        answeringModel: ensembleResult.voteBreakdown.selectedModel,
         workflowMetadata: {
           type: 'ensemble',
           confidence: ensembleResult.confidence,

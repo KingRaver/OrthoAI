@@ -31,6 +31,8 @@ type ConversationRow = {
   total_tokens: number;
   summary: string | null;
   tags: string | null;
+  owner_case_id: string | null;
+  excluded_from_search: number;
 };
 
 type MessageRow = {
@@ -185,6 +187,9 @@ export class SQLiteStorage {
     this.db = new Database(dbPath);
     this.db.pragma('journal_mode = WAL'); // Write-Ahead Logging for better concurrency
     this.db.pragma('foreign_keys = ON'); // Enable foreign key constraints
+    // R1-38: overwrite deleted content instead of leaving it in free pages, so a
+    // deleted patient's text is not left in the database file.
+    this.db.pragma('secure_delete = ON');
   }
 
   /**
@@ -274,6 +279,239 @@ export class SQLiteStorage {
   }
 
   /**
+   * OWNERSHIP (R1-03): create a conversation, its owner and the case link in one
+   * transaction. A missing patient throws and leaves nothing saved.
+   */
+  createConversationForOwner(
+    conversation: Omit<Conversation, 'created_at' | 'updated_at'>,
+    ownerCaseId: string | null
+  ): Conversation {
+    const id = conversation.id || this.generateId('conv');
+    const now = new Date().toISOString();
+
+    const tx = this.db.transaction(() => {
+      if (ownerCaseId) {
+        const exists = this.db
+          .prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ?`)
+          .get(ownerCaseId);
+        if (!exists) {
+          throw new Error(`Patient case not found: ${ownerCaseId}`);
+        }
+      }
+
+      this.db.prepare(`
+        INSERT INTO conversations
+        (id, title, created_at, updated_at, model_used, total_tokens, summary, tags, owner_case_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        conversation.title,
+        now,
+        now,
+        conversation.model_used || null,
+        conversation.total_tokens,
+        conversation.summary || null,
+        conversation.tags ? JSON.stringify(conversation.tags) : null,
+        ownerCaseId
+      );
+
+      if (ownerCaseId) {
+        this.db.prepare(`
+          INSERT INTO case_conversations (case_id, conversation_id) VALUES (?, ?)
+        `).run(ownerCaseId, id);
+      }
+    });
+    tx();
+
+    return {
+      ...conversation,
+      id,
+      created_at: now,
+      updated_at: now,
+      owner_case_id: ownerCaseId,
+    };
+  }
+
+  /**
+   * OWNERSHIP: read who owns a conversation. Returns null when it does not exist.
+   */
+  getConversationOwnership(
+    conversationId: string
+  ): { ownerCaseId: string | null; excludedFromSearch: boolean } | null {
+    const row = this.db
+      .prepare(`SELECT owner_case_id, excluded_from_search FROM conversations WHERE id = ?`)
+      .get(conversationId) as
+      | { owner_case_id: string | null; excluded_from_search: number }
+      | undefined;
+    if (!row) return null;
+    return {
+      ownerCaseId: row.owner_case_id ?? null,
+      excludedFromSearch: row.excluded_from_search === 1,
+    };
+  }
+
+  /**
+   * OWNERSHIP (R1-05): link a conversation to a patient. An unowned conversation
+   * gets that owner; a conversation owned by another patient is refused.
+   */
+  claimConversation(
+    caseId: string,
+    conversationId: string
+  ): 'linked' | 'already_owned' | 'conflict' | 'case_not_found' | 'conversation_not_found' {
+    const tx = this.db.transaction(
+      ():
+        | 'linked'
+        | 'already_owned'
+        | 'conflict'
+        | 'case_not_found'
+        | 'conversation_not_found' => {
+        const patient = this.db.prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ?`).get(caseId);
+        if (!patient) return 'case_not_found';
+        const row = this.db
+          .prepare(`SELECT owner_case_id, excluded_from_search FROM conversations WHERE id = ?`)
+          .get(conversationId) as
+          | { owner_case_id: string | null; excluded_from_search: number }
+          | undefined;
+        if (!row) return 'conversation_not_found';
+        if (row.owner_case_id === caseId) {
+          this.db
+            .prepare(`INSERT OR IGNORE INTO case_conversations (case_id, conversation_id) VALUES (?, ?)`)
+            .run(caseId, conversationId);
+          return 'already_owned';
+        }
+        if (row.owner_case_id !== null) return 'conflict';
+        // A conversation saved before ownership existed with several patients
+        // (or none) stays out of search; it can be claimed but is not re-enabled.
+        this.db
+          .prepare(`UPDATE conversations SET owner_case_id = ? WHERE id = ?`)
+          .run(caseId, conversationId);
+        this.db
+          .prepare(`INSERT OR IGNORE INTO case_conversations (case_id, conversation_id) VALUES (?, ?)`)
+          .run(caseId, conversationId);
+        return 'linked';
+      }
+    );
+    return tx();
+  }
+
+  /**
+   * OWNERSHIP (R1-06): ids of the conversations one owner may search.
+   * A patient id returns that patient's conversations. null returns only
+   * conversations with no patient that are not excluded (D2, D13).
+   */
+  getSearchableConversationIds(ownerCaseId: string | null): string[] {
+    const rows = ownerCaseId
+      ? (this.db
+          .prepare(`SELECT id FROM conversations WHERE owner_case_id = ? AND excluded_from_search = 0`)
+          .all(ownerCaseId) as Array<{ id: string }>)
+      : (this.db
+          .prepare(`SELECT id FROM conversations WHERE owner_case_id IS NULL AND excluded_from_search = 0`)
+          .all() as Array<{ id: string }>);
+    return rows.map(row => row.id);
+  }
+
+  /**
+   * OWNERSHIP (D4, R1-10): the patient's most recent conversation id, or null.
+   */
+  getLatestConversationIdForOwner(ownerCaseId: string): string | null {
+    const row = this.db
+      .prepare(`
+        SELECT id FROM conversations
+        WHERE owner_case_id = ?
+        ORDER BY updated_at DESC, created_at DESC
+        LIMIT 1
+      `)
+      .get(ownerCaseId) as { id: string } | undefined;
+    return row?.id ?? null;
+  }
+
+  /**
+   * DELETION (R1-38): what deleting a patient would remove.
+   */
+  getCaseDeletionPreview(caseId: string): {
+    caseTitle: string;
+    conversations: number;
+    messages: number;
+    events: number;
+    imagingStudies: number;
+  } | null {
+    const patient = this.db
+      .prepare(`SELECT title FROM patient_cases WHERE id = ?`)
+      .get(caseId) as { title: string } | undefined;
+    if (!patient) return null;
+    const count = (sql: string) => (this.db.prepare(sql).get(caseId) as CountRow).count;
+    return {
+      caseTitle: patient.title,
+      conversations: count(`SELECT COUNT(*) AS count FROM conversations WHERE owner_case_id = ?`),
+      messages: count(`
+        SELECT COUNT(*) AS count FROM messages
+        WHERE conversation_id IN (SELECT id FROM conversations WHERE owner_case_id = ?)
+      `),
+      events: count(`SELECT COUNT(*) AS count FROM case_events WHERE case_id = ?`),
+      imagingStudies: count(`SELECT COUNT(*) AS count FROM imaging_studies WHERE case_id = ?`),
+    };
+  }
+
+  /**
+   * DELETION (D5, Q20, R1-38): delete a patient with their chats, summaries,
+   * logged search text and imaging records in one transaction. Returns the ids
+   * of the deleted conversations so the search copies can be removed too.
+   */
+  deleteCaseWithConversations(caseId: string): { conversationIds: string[] } | null {
+    const tx = this.db.transaction((id: string) => {
+      const exists = this.db.prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ?`).get(id);
+      if (!exists) return null;
+
+      const conversationIds = (
+        this.db.prepare(`SELECT id FROM conversations WHERE owner_case_id = ?`).all(id) as Array<{ id: string }>
+      ).map(row => row.id);
+
+      for (const conversationId of conversationIds) {
+        this.db.prepare(`DELETE FROM search_queries WHERE conversation_id = ?`).run(conversationId);
+        this.db.prepare(`DELETE FROM conversations WHERE id = ?`).run(conversationId);
+      }
+      this.db.prepare(`DELETE FROM imaging_studies WHERE case_id = ?`).run(id);
+      this.db.prepare(`DELETE FROM patient_cases WHERE id = ?`).run(id);
+      return { conversationIds };
+    });
+    const result = tx(caseId);
+    if (result) {
+      // Fold the write-ahead log into the main file so deleted text is not kept there.
+      this.db.pragma('wal_checkpoint(TRUNCATE)');
+    }
+    return result;
+  }
+
+  /**
+   * PENDING SEARCH-COPY DELETIONS (R1-11, R1-38)
+   */
+  queuePendingChromaDeletion(kind: 'document' | 'conversation', target: string, error: string): void {
+    this.db.prepare(`
+      INSERT INTO pending_chroma_deletions (id, kind, target, attempts, last_error)
+      VALUES (?, ?, ?, 1, ?)
+      ON CONFLICT(kind, target) DO UPDATE SET
+        attempts = attempts + 1,
+        last_error = excluded.last_error
+    `).run(this.generateId('pdel'), kind, target, error);
+  }
+
+  listPendingChromaDeletions(): Array<{ id: string; kind: 'document' | 'conversation'; target: string; attempts: number }> {
+    return this.db
+      .prepare(`SELECT id, kind, target, attempts FROM pending_chroma_deletions ORDER BY created_at ASC`)
+      .all() as Array<{ id: string; kind: 'document' | 'conversation'; target: string; attempts: number }>;
+  }
+
+  resolvePendingChromaDeletion(id: string): void {
+    this.db.prepare(`DELETE FROM pending_chroma_deletions WHERE id = ?`).run(id);
+  }
+
+  failPendingChromaDeletion(id: string, error: string): void {
+    this.db
+      .prepare(`UPDATE pending_chroma_deletions SET attempts = attempts + 1, last_error = ? WHERE id = ?`)
+      .run(error, id);
+  }
+
+  /**
    * READ: Get conversation by ID
    */
   getConversation(conversationId: string): Conversation | null {
@@ -293,6 +531,7 @@ export class SQLiteStorage {
       total_tokens: row.total_tokens,
       summary: row.summary ?? undefined,
       tags: row.tags ? JSON.parse(row.tags) : [],
+      owner_case_id: row.owner_case_id ?? null,
     };
   }
 
@@ -316,6 +555,7 @@ export class SQLiteStorage {
       total_tokens: row.total_tokens,
       summary: row.summary ?? undefined,
       tags: row.tags ? JSON.parse(row.tags) : [],
+      owner_case_id: row.owner_case_id ?? null,
     }));
   }
 
@@ -1229,16 +1469,25 @@ export class SQLiteStorage {
     query: string,
     retrievedCount: number,
     topSimilarity: number,
-    responsTimeMs: number
+    responsTimeMs: number,
+    conversationId?: string
   ): void {
     const id = this.generateId('search');
     const stmt = this.db.prepare(`
       INSERT INTO search_queries
-      (id, query, retrieved_messages_count, top_similarity_score, created_at, response_time_ms)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (id, query, retrieved_messages_count, top_similarity_score, created_at, response_time_ms, conversation_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(id, query, retrievedCount, topSimilarity, new Date().toISOString(), responsTimeMs);
+    stmt.run(
+      id,
+      query,
+      retrievedCount,
+      topSimilarity,
+      new Date().toISOString(),
+      responsTimeMs,
+      conversationId ?? null
+    );
   }
 
   /**
@@ -1360,7 +1609,7 @@ export class SQLiteStorage {
     stmt.run(
       id,
       outcome.decision_id,
-      outcome.response_quality || 0.8,
+      outcome.response_quality ?? 0.8,
       outcome.user_feedback || null,
       outcome.response_time_ms,
       outcome.tokens_used,

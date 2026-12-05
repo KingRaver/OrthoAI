@@ -75,7 +75,7 @@ export class AdaptiveStrategy extends BaseStrategy {
           themeConfidence: themeDetection.confidence,
           parameterLearningConfidence: parameterRec.confidence,
           strategyPerfMetrics: {
-            avgQuality: strategyPerf.averageQuality,
+            avgQuality: strategyPerf.averageQuality ?? undefined,
             totalDecisions: strategyPerf.totalDecisions
           }
         }
@@ -153,7 +153,7 @@ export class AdaptiveStrategy extends BaseStrategy {
 
     const themeInfo = themeDetection ? ` | theme: ${themeDetection.primaryTheme}` : '';
     const modeInfo = mode ? ` | mode: ${mode}` : '';
-    const strategyInfo = strategyPerf.totalDecisions > 10
+    const strategyInfo = strategyPerf.totalDecisions > 10 && strategyPerf.averageQuality !== null
       ? ` | strategy quality: ${strategyPerf.averageQuality.toFixed(2)}`
       : '';
 

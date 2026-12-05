@@ -1,6 +1,6 @@
 // app/lib/strategy/implementations/costStrategy.ts
 import { BaseStrategy } from '../baseStrategy';
-import { StrategyDecision, StrategyContext } from '../types';
+import { StrategyDecision, StrategyContext, NEUTRAL_SATISFACTION } from '../types';
 import { StrategyAnalytics } from '../analytics/tracker';
 
 export class CostStrategy extends BaseStrategy {
@@ -19,7 +19,7 @@ export class CostStrategy extends BaseStrategy {
     let maxTokens = 6000;
 
     // If users unhappy with cost strategy, gradually allow bigger models for complex tasks
-    const satisfactionBonus = perf.userSatisfaction < 0.65 && perf.totalDecisions > 5;
+    const satisfactionBonus = (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) < 0.65 && perf.totalDecisions > 5;
 
     if (complexity < 40) {
       model = this.selectModelBySize('3B', context.availableModels.map(m => m.name));
@@ -29,7 +29,7 @@ export class CostStrategy extends BaseStrategy {
       maxTokens = satisfactionBonus ? 8000 : 6000;
     } else {
       // For high complexity: if satisfaction is very low, allow 16B upgrade
-      if (satisfactionBonus && perf.userSatisfaction < 0.5) {
+      if (satisfactionBonus && (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) < 0.5) {
         model = this.selectModelBySize('16B', context.availableModels.map(m => m.name));
         maxTokens = 10000;
       } else {
@@ -49,7 +49,7 @@ export class CostStrategy extends BaseStrategy {
       streaming: true,
       enableTools: false,
       maxToolLoops: 2,
-      reasoning: `Cost-optimized. Selected ${model} (complexity: ${complexity}). ${satisfactionBonus ? `[Adapted: satisfaction ${(perf.userSatisfaction * 100).toFixed(0)}% - allowing more resources]` : `[Satisfaction: ${(perf.userSatisfaction * 100).toFixed(0)}%]`}`,
+      reasoning: `Cost-optimized. Selected ${model} (complexity: ${complexity}). ${satisfactionBonus ? `[Adapted: satisfaction ${((perf.userSatisfaction ?? NEUTRAL_SATISFACTION) * 100).toFixed(0)}% - allowing more resources]` : `[Satisfaction: ${((perf.userSatisfaction ?? NEUTRAL_SATISFACTION) * 100).toFixed(0)}%]`}`,
       confidence: 0.85,
       complexityScore: complexity
     };

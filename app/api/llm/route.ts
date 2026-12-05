@@ -30,6 +30,8 @@ import {
 } from '@/app/lib/llm/resilience';
 import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRegistry';
 import { logger } from '@/app/lib/system/logger';
+import { validateChatScope } from '@/app/lib/cases/scope';
+import { trimHistoryToUserStart } from '@/app/lib/llm/history';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
 const DEBUG_MEMORY = process.env.DEBUG_MEMORY === 'true' || DEBUG_METRICS;
@@ -79,6 +81,8 @@ export async function POST(req: NextRequest) {
   // Declare strategy variables outside try block for error handling
   let strategyDecision: StrategyDecision | null = null;
   let strategyStartTime = Date.now();
+  // Declared outside the try block so error replies can carry it (R1-08).
+  let currentConversationId: string | null = null;
 
   try {
     if (isShuttingDown()) {
@@ -111,7 +115,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Initialize with requested values (may be overridden by strategy)
-    let model = requestedModel;
+    let model: string = requestedModel;
     let stream = requestedStream;
     let enableTools = requestedEnableTools;
 
@@ -124,15 +128,28 @@ export async function POST(req: NextRequest) {
       console.log(`[Metrics] Memory queue depth: embeddings=${depths.embeddings} summaries=${depths.summaries}`);
     }
 
-    // Create conversation if needed
-    let currentConversationId = conversationId;
+    // R1-04: refuse a patient/conversation mismatch before anything is saved,
+    // searched or sent to a model.
+    currentConversationId = conversationId;
+    const scope = validateChatScope(caseId, conversationId);
+    if (!scope.ok) {
+      return NextResponse.json(
+        { error: scope.error, conversationId: conversationId ?? null },
+        { status: scope.status }
+      );
+    }
+    const patientCase = scope.patientCase;
+
+    // Create conversation if needed. R1-03: conversation, owner and link are one transaction.
     if (!currentConversationId) {
       const conversation = memory.createConversation(
         `Chat - ${new Date().toLocaleString()}`,
-        model
+        model,
+        caseId || null
       );
       currentConversationId = conversation.id;
     }
+    const activeConversationId: string = currentConversationId;
 
     // ============================================================
     // CONTEXT BUILDING: Build domain-aware system prompt
@@ -177,7 +194,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         'workflow',
         {
           userMessage: lastUserMessage?.content || '',
-          conversationHistory: messages.slice(-10),
+          conversationHistory: trimHistoryToUserStart(messages, 10),
           manualModeOverride,
           manualModelOverride: requestedModel,
           conversationId: currentConversationId
@@ -239,82 +256,64 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // CASE CONTEXT INJECTION: Add patient case context
     // ============================================================
     let activeCaseConditionHint: string | undefined;
-    if (caseId) {
-      try {
-        const { getCaseManager } = await import('@/app/lib/cases');
-        const caseManager = getCaseManager();
-        const patientCase = caseManager.getCase(caseId);
+    if (caseId && patientCase) {
+      const { getCaseManager } = await import('@/app/lib/cases');
+      const caseManager = getCaseManager();
+      const events = caseManager.listEvents(caseId);
 
-        if (patientCase) {
-          const events = caseManager.listEvents(caseId);
+      // Build case context block
+      let caseContext = `\n\n## Active Patient Case Context\n`;
+      caseContext += `**Case:** ${patientCase.title}\n`;
+      caseContext += `**Status:** ${patientCase.status}\n`;
 
-          // Build case context block
-          let caseContext = `\n\n## Active Patient Case Context\n`;
-          caseContext += `**Case:** ${patientCase.title}\n`;
-          caseContext += `**Status:** ${patientCase.status}\n`;
-
-          if (patientCase.demographics) {
-            const demo = patientCase.demographics;
-            const demoStr = [
-              demo.age ? `Age: ${demo.age}` : null,
-              demo.sex ? `Sex: ${demo.sex}` : null,
-              demo.occupation ? `Occupation: ${demo.occupation}` : null,
-            ].filter(Boolean).join(', ');
-            if (demoStr) caseContext += `**Demographics:** ${demoStr}\n`;
-          }
-
-          if (patientCase.complaints) {
-            caseContext += `**Chief Complaint:** ${patientCase.complaints}\n`;
-          }
-
-          if (patientCase.history) {
-            caseContext += `**History:** ${patientCase.history}\n`;
-          }
-
-          if (patientCase.medications) {
-            caseContext += `**Medications:** ${patientCase.medications}\n`;
-          }
-
-          if (patientCase.allergies) {
-            caseContext += `**Allergies:** ${patientCase.allergies}\n`;
-          }
-
-          if (patientCase.tags.length > 0) {
-            caseContext += `**Tags:** ${patientCase.tags.join(', ')}\n`;
-            activeCaseConditionHint = patientCase.tags[0];
-          }
-
-          // Add timeline events
-          if (events.length > 0) {
-            caseContext += `\n**Timeline:**\n`;
-            events.slice(-10).forEach(event => {
-              const date = event.occurred_at || event.created_at;
-              const formattedDate = new Date(date).toLocaleDateString();
-              caseContext += `- ${formattedDate} [${event.event_type}]: ${event.summary || 'No summary'}\n`;
-            });
-          }
-
-          caseContext += `\nUse this patient context to provide relevant, personalized responses. Reference the case details when applicable.`;
-          if (!activeCaseConditionHint && patientCase.complaints) {
-            activeCaseConditionHint = patientCase.complaints;
-          }
-
-          systemPrompt += caseContext;
-          console.log(`[Case] Injected context for case: ${patientCase.title}`);
-
-          // Link conversation to case if not already linked
-          if (currentConversationId) {
-            try {
-              caseManager.linkConversation(caseId, currentConversationId);
-            } catch {
-              // Ignore if already linked
-            }
-          }
-        }
-      } catch (error) {
-        console.warn('[Case] Error injecting case context:', error);
-        // Continue without case context
+      if (patientCase.demographics) {
+        const demo = patientCase.demographics;
+        const demoStr = [
+          demo.age ? `Age: ${demo.age}` : null,
+          demo.sex ? `Sex: ${demo.sex}` : null,
+          demo.occupation ? `Occupation: ${demo.occupation}` : null,
+        ].filter(Boolean).join(', ');
+        if (demoStr) caseContext += `**Demographics:** ${demoStr}\n`;
       }
+
+      if (patientCase.complaints) {
+        caseContext += `**Chief Complaint:** ${patientCase.complaints}\n`;
+      }
+
+      if (patientCase.history) {
+        caseContext += `**History:** ${patientCase.history}\n`;
+      }
+
+      if (patientCase.medications) {
+        caseContext += `**Medications:** ${patientCase.medications}\n`;
+      }
+
+      if (patientCase.allergies) {
+        caseContext += `**Allergies:** ${patientCase.allergies}\n`;
+      }
+
+      if (patientCase.tags.length > 0) {
+        caseContext += `**Tags:** ${patientCase.tags.join(', ')}\n`;
+        activeCaseConditionHint = patientCase.tags[0];
+      }
+
+      // Add timeline events
+      if (events.length > 0) {
+        caseContext += `\n**Timeline:**\n`;
+        events.slice(-10).forEach(event => {
+          const date = event.occurred_at || event.created_at;
+          const formattedDate = new Date(date).toLocaleDateString();
+          caseContext += `- ${formattedDate} [${event.event_type}]: ${event.summary || 'No summary'}\n`;
+        });
+      }
+
+      caseContext += `\nUse this patient context to provide relevant, personalized responses. Reference the case details when applicable.`;
+      if (!activeCaseConditionHint && patientCase.complaints) {
+        activeCaseConditionHint = patientCase.complaints;
+      }
+
+      systemPrompt += caseContext;
+      console.log(`[Case] Injected context for case: ${patientCase.title}`);
     }
 
     // ============================================================
@@ -427,7 +426,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         role: 'system' as const,
         content: systemPrompt,
       },
-      ...messages.slice(-10), // Keep last 10 messages for context window
+      ...trimHistoryToUserStart<ChatCompletionMessageParam>(messages, 10), // Keep last 10 messages, starting at a user message
     ];
 
     // ============================================================
@@ -463,21 +462,50 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           console.log(`[Metrics] Workflow latency: ${Date.now() - workflowStart}ms`);
         }
 
-        // Log workflow outcome
+        // Log workflow outcome. A logging failure must never discard a finished
+        // answer or start a second model call (R1-13).
         if (strategyDecision.id) {
-          await strategyManager.logOutcome(strategyDecision.id, {
-            decisionId: strategyDecision.id,
-            responseQuality: 0.9, // Workflows generally produce high quality
-            responseTime: Date.now() - strategyStartTime,
-            tokensUsed: workflowResult.tokensUsed,
-            errorOccurred: false,
-            retryCount: 0,
-            userFeedback: undefined
-          });
+          try {
+            await strategyManager.logOutcome(strategyDecision.id, {
+              decisionId: strategyDecision.id,
+              responseQuality: 0.9, // Workflows generally produce high quality
+              responseTime: Date.now() - strategyStartTime,
+              tokensUsed: workflowResult.tokensUsed,
+              errorOccurred: false,
+              retryCount: 0,
+              userFeedback: undefined
+            });
+          } catch (outcomeError) {
+            console.warn('[Strategy] Error logging workflow outcome:', outcomeError);
+          }
         }
 
-        // Store assistant response and return
-        await memory.saveMessage(currentConversationId, 'assistant', workflowResult.response, model);
+        // Notes for the reader: failed steps are named, never shown as an answer (R1-12).
+        const failedSteps = 'chain' in workflowResult.workflowMetadata
+          ? workflowResult.workflowMetadata.chain.failedSteps
+          : 'failedSteps' in workflowResult.workflowMetadata
+            ? workflowResult.workflowMetadata.failedSteps
+            : [];
+        let answerText = workflowResult.response;
+        if (failedSteps.length > 0) {
+          answerText += `\n\n> Note: some checks did not run (${failedSteps.map(step => step.role).join(', ')}).`;
+        }
+
+        // R1-13/R1-14: a failed save must not discard the answer or trigger a second
+        // model call. The answering model is saved, not the requested one.
+        const answeringModel = workflowResult.answeringModel || strategyDecision.selectedModel;
+        let saveWarning: string | undefined;
+        try {
+          await memory.saveMessage(currentConversationId, 'assistant', answerText, {
+            model_used: answeringModel,
+          });
+        } catch (saveError) {
+          logger.warn('Workflow answer could not be saved', {
+            conversationId: currentConversationId,
+            error: saveError instanceof Error ? saveError.message : String(saveError),
+          }, 'llm-route');
+          saveWarning = 'This answer could not be saved to the conversation history.';
+        }
 
         try {
           await modeAnalytics.logInteraction({
@@ -494,9 +522,11 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
 
         return new NextResponse(
           JSON.stringify({
-            content: workflowResult.response,
-            model: strategyDecision.selectedModel,
+            content: answerText,
+            conversationId: currentConversationId,
+            model: answeringModel,
             strategy: strategyDecision.strategyName,
+            saveWarning,
             workflowMetadata: workflowResult.workflowMetadata,
             decisionId: strategyDecision.id,
             modeInteractionId,
@@ -666,7 +696,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               if (fullContent) {
                 try {
                   await memory.saveMessage(
-                    currentConversationId,
+                    activeConversationId,
                     'assistant',
                     fullContent,
                     { model_used: model }
@@ -974,7 +1004,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     const status = lower.includes('temporarily unavailable') || lower.includes('all configured models')
       ? 503
       : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: message, conversationId: currentConversationId }, { status });
   } finally {
     completeRequest();
   }

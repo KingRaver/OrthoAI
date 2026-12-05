@@ -20,9 +20,11 @@ const DB_PATH = path.join(process.cwd(), '.data', 'mode_analytics.db');
 export interface ModePerformance {
   mode: string;
   totalInteractions: number;
-  averageQuality: number;
-  userSatisfaction: number;
-  successRate: number;
+  /** Votes saved for this mode. Scores below come from votes only (R1-25). */
+  voteCount: number;
+  averageQuality: number | null; // null = no votes yet
+  userSatisfaction: number | null; // null = no votes yet
+  successRate: number | null; // null = no votes yet
   feedbackBreakdown: {
     positive: number;
     negative: number;
@@ -34,6 +36,7 @@ export interface ModePerformance {
 
 type ModePerformanceRow = {
   total: number | null;
+  vote_count: number | null;
   avg_quality: number | null;
   satisfaction: number | null;
   positive_count: number | null;
@@ -115,26 +118,61 @@ export class ModeAnalytics {
     stmt.run([responseTime, tokensUsed, id]);
   }
 
-  async updateFeedback(id: string, feedback: 'positive' | 'negative' | 'neutral'): Promise<void> {
+  /**
+   * Save a vote on a mode interaction.
+   * R1-21: if the record does not exist and the mode is known, create it from the
+   * mode and model sent with the vote, so the vote is not lost.
+   * Returns whether the vote was saved and whether a record had to be created.
+   */
+  async updateFeedback(
+    id: string,
+    feedback: 'positive' | 'negative' | 'neutral',
+    context?: { mode?: string | null; modelUsed?: string | null }
+  ): Promise<{ saved: boolean; created: boolean }> {
     const qualityScore = feedback === 'positive' ? 0.95 : feedback === 'negative' ? 0.3 : 0.7;
 
-    const stmt = this.db.prepare(`
+    const result = this.db.prepare(`
       UPDATE mode_interactions
       SET user_feedback = ?, response_quality = ?
       WHERE id = ?
-    `);
+    `).run([feedback, qualityScore, id]);
 
-    stmt.run([feedback, qualityScore, id]);
+    if (result.changes > 0) {
+      return { saved: true, created: false };
+    }
+
+    if (!context?.mode) {
+      return { saved: false, created: false };
+    }
+
+    this.db.prepare(`
+      INSERT INTO mode_interactions
+      (id, mode, model_used, response_quality, response_time_ms, tokens_used, user_feedback, created_at)
+      VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)
+    `).run([
+      id,
+      context.mode,
+      context.modelUsed || null,
+      qualityScore,
+      feedback,
+      new Date().toISOString()
+    ]);
+    return { saved: true, created: true };
   }
 
+  /**
+   * R1-20, R1-25: real zeros are kept, and scores come from voted interactions
+   * only. A mode with no votes has no score (null), not a made-up default.
+   */
   async getModePerformance(mode: string): Promise<ModePerformance> {
     const stmt = this.db.prepare(`
       SELECT
         COUNT(*) as total,
-        AVG(response_quality) as avg_quality,
+        SUM(CASE WHEN user_feedback IS NOT NULL THEN 1 ELSE 0 END) as vote_count,
+        AVG(CASE WHEN user_feedback IS NOT NULL THEN response_quality END) as avg_quality,
         AVG(CASE WHEN user_feedback = 'positive' THEN 1
                  WHEN user_feedback = 'negative' THEN 0
-                 ELSE 0.5 END) as satisfaction,
+                 WHEN user_feedback = 'neutral' THEN 0.5 END) as satisfaction,
         SUM(CASE WHEN user_feedback = 'positive' THEN 1 ELSE 0 END) as positive_count,
         SUM(CASE WHEN user_feedback = 'negative' THEN 1 ELSE 0 END) as negative_count,
         SUM(CASE WHEN user_feedback IS NULL OR user_feedback = 'neutral' THEN 1 ELSE 0 END) as neutral_count
@@ -157,19 +195,22 @@ export class ModeAnalytics {
     `);
 
     const trendRows = trendStmt.all(mode) as ModeTrendRow[];
-    const satisfactionTrend = trendRows.map(r => r.score || 0.5).reverse();
+    const satisfactionTrend = trendRows.map(r => r.score ?? 0.5).reverse();
+
+    const voteCount = row.vote_count ?? 0;
 
     return {
       mode,
-      totalInteractions: row.total || 0,
-      averageQuality: row.avg_quality || 0.8,
-      userSatisfaction: row.satisfaction || 0.8,
-      successRate: row.avg_quality || 0.8,
+      totalInteractions: row.total ?? 0,
+      voteCount,
+      averageQuality: voteCount > 0 ? row.avg_quality : null,
+      userSatisfaction: voteCount > 0 ? row.satisfaction : null,
+      successRate: voteCount > 0 ? row.avg_quality : null,
       feedbackBreakdown: {
-        positive: row.positive_count || 0,
-        negative: row.negative_count || 0,
-        neutral: row.neutral_count || 0,
-        total: row.total || 0,
+        positive: row.positive_count ?? 0,
+        negative: row.negative_count ?? 0,
+        neutral: row.neutral_count ?? 0,
+        total: row.total ?? 0,
         satisfactionTrend
       }
     };

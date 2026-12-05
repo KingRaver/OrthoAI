@@ -189,7 +189,7 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 | `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Default model for inference |
 | `LLM_BASE_URL_MEDITRON_7B` | unset (uses `LLM_BASE_URL`) | Server for the second ensemble model |
 | `LLM_API_KEY` | `llama.cpp` | API key (if required) |
-| `LLM_REQUEST_TIMEOUT_MS` | `900000` | Request timeout (10-20 min range) |
+| `LLM_REQUEST_TIMEOUT_MS` | `1800000` | Time limit for each model call, limited to 600000–1800000 (10 to 30 minutes). A larger value is reported and cut to 30 minutes |
 | `EMBEDDING_BASE_URL` | Same as `LLM_BASE_URL` | Embedding server URL |
 | `EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model name |
 | `MEMORY_DB_PATH` | `./.data/orthoai.db` | SQLite database path |

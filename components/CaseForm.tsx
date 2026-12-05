@@ -7,7 +7,7 @@ interface CaseFormProps {
   initialCase?: PatientCase | null;
   onSave?: (patientCase: PatientCase) => void;
   onCancel?: () => void;
-  onDelete?: (caseId: string) => void;
+  onDelete?: (caseId: string, warnings?: string[]) => void;
 }
 
 interface FormData {
@@ -66,6 +66,7 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletePreview, setDeletePreview] = useState<string | null>(null);
 
   // Reset the form when a different case is passed in
   if (initialCase !== formSource) {
@@ -135,6 +136,27 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
     }
   };
 
+  // R1-38: show what will be removed before asking.
+  const handleDeleteRequest = async () => {
+    if (!initialCase) return;
+    setError(null);
+    try {
+      const res = await fetch(`/api/cases/${initialCase.id}/deletion-preview`);
+      if (!res.ok) throw new Error('Could not check what deleting this case removes');
+      const { preview } = (await res.json()) as {
+        preview: { conversations: number; messages: number; events: number; imagingStudies: number };
+      };
+      setDeletePreview(
+        `This permanently deletes the patient, ${preview.conversations} chat(s) with ${preview.messages} message(s), ` +
+          `${preview.events} timeline event(s) and ${preview.imagingStudies} imaging record(s). ` +
+          'It cannot be undone, and older backups are not changed.'
+      );
+      setShowDeleteConfirm(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   const handleDelete = async () => {
     if (!initialCase) return;
 
@@ -142,9 +164,10 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
     setError(null);
 
     try {
-      const res = await fetch(`/api/cases/${initialCase.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/cases/${initialCase.id}?confirm=true`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Failed to delete case');
-      onDelete?.(initialCase.id);
+      const body = (await res.json().catch(() => ({}))) as { warnings?: string[] };
+      onDelete?.(initialCase.id, body.warnings);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -310,8 +333,8 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
           {initialCase && onDelete && (
             <>
               {showDeleteConfirm ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-red-600">Delete case?</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-red-600">{deletePreview ?? 'Delete case?'}</span>
                   <button
                     onClick={handleDelete}
                     disabled={loading}
@@ -328,7 +351,7 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
                 </div>
               ) : (
                 <button
-                  onClick={() => setShowDeleteConfirm(true)}
+                  onClick={handleDeleteRequest}
                   className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/80 text-red-600 border border-red-600/50 hover:bg-red-50 transition-all"
                 >
                   Delete Case

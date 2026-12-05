@@ -95,6 +95,15 @@ export class StrategyManager {
   getStrategyPerformance(strategyType: StrategyType): Promise<PerformanceMetrics> {
     return this.analytics.getStrategyPerformance(strategyType);
   }
+
+  getFeedbackBreakdown(strategyType: StrategyType) {
+    return this.analytics.getFeedbackBreakdown(strategyType);
+  }
+
+  /** Answer rows logged since a time, for the speed figures (R1-23). */
+  getAnswerOutcomesSince(sinceIso: string) {
+    return this.analytics.getAnswerOutcomesSince(sinceIso);
+  }
 }
 
 // Singleton instance

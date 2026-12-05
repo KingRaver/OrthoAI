@@ -2,6 +2,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { ModelChainConfig, ModelChainStep } from '../types';
 import { getLlmChatUrlForModel } from '@/app/lib/llm/config';
+import { fetchWithModelTimeout } from '@/app/lib/llm/timeout';
 
 type LlmChatRequest = {
   model: string;
@@ -35,12 +36,17 @@ export class ModelChainWorkflow {
   ): Promise<{
     finalResponse: string;
     chainResults: ChainStepResult[];
+    /** Steps that threw. Their error text is never used as an answer (R1-12). */
+    failedSteps: ChainFailedStep[];
+    /** Model of the last step that produced text, which is the model whose draft is final (R1-14). */
+    answeringModel: string;
     totalTokens: number;
     executionTime: number;
   }> {
     const startTime = Date.now();
     let totalTokens = 0;
     const chainResults: ChainStepResult[] = [];
+    const failedSteps: ChainFailedStep[] = [];
     let currentResponse = options.initialResponse || '';
 
     console.log(`[Chain] Starting ${config.steps.length}-step chain`);
@@ -71,15 +77,20 @@ export class ModelChainWorkflow {
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : String(error);
         console.error(`[Chain:${step.role}] Error:`, error);
-        chainResults.push({
+        // Keep the last good draft in currentResponse. The error is recorded
+        // here only, never as a step result.
+        failedSteps.push({
           model: step.model,
           role: step.role,
-          output: `ERROR in ${step.role} (model: ${step.model}): ${errorMessage}`,
-          tokensUsed: 50,
-          confidence: 0,
+          error: errorMessage,
           timeMs: Date.now() - stepStart
         });
       }
+    }
+
+    if (chainResults.length === 0) {
+      const detail = failedSteps.map(f => `${f.role} (${f.model}): ${f.error}`).join('; ');
+      throw new Error(`Every chain step failed. ${detail}`);
     }
 
     const finalResponse = this.mergeChainResults(chainResults, config.mergeStrategy || 'vote');
@@ -88,6 +99,8 @@ export class ModelChainWorkflow {
     return {
       finalResponse,
       chainResults,
+      failedSteps,
+      answeringModel: chainResults[chainResults.length - 1].model,
       totalTokens,
       executionTime
     };
@@ -163,7 +176,7 @@ export class ModelChainWorkflow {
       body.max_tokens = maxTokens;
     }
 
-    const response = await fetch(getLlmChatUrlForModel(step.model), {
+    const response = await fetchWithModelTimeout(getLlmChatUrlForModel(step.model), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -214,6 +227,13 @@ export class ModelChainWorkflow {
         return insights ? `${insights}\n\n${'='.repeat(60)}\n\nFINAL:\n${final}` : final;
     }
   }
+}
+
+export interface ChainFailedStep {
+  model: string;
+  role: string;
+  error: string;
+  timeMs: number;
 }
 
 export interface ChainStepResult {

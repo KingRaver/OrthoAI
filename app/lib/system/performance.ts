@@ -1,5 +1,6 @@
 import os from 'os';
 import { getStorage } from '@/app/lib/memory';
+import { strategyManager } from '@/app/lib/strategy/manager';
 
 type Percentiles = {
   p50: number;
@@ -47,11 +48,17 @@ export async function getPerformanceSnapshot(hours: number): Promise<{
   const normalizedHours = Math.max(1, Math.min(168, hours));
   const sinceIso = new Date(Date.now() - normalizedHours * 60 * 60 * 1000).toISOString();
 
-  const llmRows = db.prepare(`
-    SELECT response_time_ms as value
-    FROM strategy_outcomes
-    WHERE created_at >= ? AND response_time_ms IS NOT NULL
-  `).all(sinceIso) as Array<{ value: number }>;
+  // R1-23: outcomes are written to strategy_analytics.db, so speed is read from there.
+  const answerRows = strategyManager.getAnswerOutcomesSince(sinceIso);
+  const llmRows = answerRows
+    .filter(row => row.response_time_ms !== null)
+    .map(row => ({ value: row.response_time_ms as number }));
+  const hourOf = (iso: string) => `${iso.slice(0, 13)}:00:00Z`;
+  const requestCounts = new Map<string, number>();
+  for (const row of answerRows) {
+    const hour = hourOf(row.created_at);
+    requestCounts.set(hour, (requestCounts.get(hour) ?? 0) + 1);
+  }
 
   const retrievalRows = db.prepare(`
     SELECT latency_total_ms as value
@@ -59,48 +66,21 @@ export async function getPerformanceSnapshot(hours: number): Promise<{
     WHERE created_at >= ?
   `).all(sinceIso) as Array<{ value: number }>;
 
-  const throughputRows = db.prepare(`
-    WITH message_counts AS (
-      SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS hour_bucket,
-             COUNT(*) AS message_count
-      FROM messages
-      WHERE created_at >= ?
-      GROUP BY hour_bucket
-    ),
-    request_counts AS (
-      SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS hour_bucket,
-             COUNT(*) AS request_count
-      FROM strategy_outcomes
-      WHERE created_at >= ?
-      GROUP BY hour_bucket
-    ),
-    combined AS (
-      SELECT m.hour_bucket AS hour_bucket,
-             COALESCE(r.request_count, 0) AS request_count,
-             m.message_count AS message_count
-      FROM message_counts m
-      LEFT JOIN request_counts r
-        ON m.hour_bucket = r.hour_bucket
-      UNION ALL
-      SELECT r.hour_bucket AS hour_bucket,
-             r.request_count AS request_count,
-             0 AS message_count
-      FROM request_counts r
-      LEFT JOIN message_counts m
-        ON r.hour_bucket = m.hour_bucket
-      WHERE m.hour_bucket IS NULL
-    )
-    SELECT hour_bucket,
-           SUM(request_count) AS request_count,
-           SUM(message_count) AS message_count
-    FROM combined
+  const messageRows = db.prepare(`
+    SELECT strftime('%Y-%m-%dT%H:00:00Z', created_at) AS hour_bucket,
+           COUNT(*) AS message_count
+    FROM messages
+    WHERE created_at >= ?
     GROUP BY hour_bucket
-    ORDER BY hour_bucket ASC
-  `).all(sinceIso, sinceIso) as Array<{
-    hour_bucket: string;
-    request_count: number;
-    message_count: number;
-  }>;
+  `).all(sinceIso) as Array<{ hour_bucket: string; message_count: number }>;
+  const messageCounts = new Map(messageRows.map(row => [row.hour_bucket, row.message_count]));
+  const throughputRows = Array.from(new Set([...messageCounts.keys(), ...requestCounts.keys()]))
+    .sort()
+    .map(hour => ({
+      hour_bucket: hour,
+      request_count: requestCounts.get(hour) ?? 0,
+      message_count: messageCounts.get(hour) ?? 0,
+    }));
 
   const processMemory = process.memoryUsage();
   return {

@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       responseTime,
       tokensUsed,
       userMessage,
+      conversationId,
       mode // Track interaction mode (clinical-consult, treatment-decision, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief, auto)
     } = await req.json();
 
@@ -55,10 +56,31 @@ export async function POST(req: NextRequest) {
                                 decisionId !== 'null' &&
                                 (decisionId.startsWith('dec_') || decisionId.startsWith('fallback_')); // Strategy decisions start with 'dec_'
 
+    // R1-22: record which parts of the vote were actually saved. A vote that saves
+    // nothing is reported as a failure, never as a success.
+    const saved = {
+      strategyOutcome: false,
+      themePattern: false,
+      parameterTuning: false,
+      qualityPrediction: false,
+      modeTracking: false,
+    };
+    const failures: string[] = [];
+    const attempt = async (part: keyof typeof saved, work: () => Promise<boolean | void>) => {
+      try {
+        const result = await work();
+        saved[part] = result !== false;
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn(`[Feedback] ${part} was not saved:`, message);
+        failures.push(`${part}: ${message}`);
+      }
+    };
+
     // Update the strategy outcome ONLY if we have a valid strategy decision
     // (Strategy was enabled during this interaction)
     if (hasValidDecisionId) {
-      try {
+      await attempt('strategyOutcome', async () => {
         await strategyManager.logOutcome(decisionId, {
           decisionId,
           responseQuality: qualityScore,
@@ -69,56 +91,59 @@ export async function POST(req: NextRequest) {
           userFeedback: feedback
         });
         console.log(`[Feedback] Strategy outcome logged for decision ${decisionId}`);
-      } catch (error: unknown) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        console.warn(`[Feedback] Could not log strategy outcome for ${decisionId}:`, errorMessage);
-        // Continue - mode tracking should still work
-      }
+      });
     } else {
       console.log(`[Feedback] No strategy decision (using mode ${mode || 'auto'} without strategy enabled)`);
     }
 
     // Record pattern recognition feedback for theme learning
     if (theme && userMessage) {
-      await patternRecognizer.recordThemeFeedback(
-        theme,
-        userMessage,
-        modelUsed || 'unknown',
-        qualityScore,
-        feedback,
-        complexity
+      await attempt('themePattern', () =>
+        patternRecognizer.recordThemeFeedback(
+          theme,
+          userMessage,
+          modelUsed || 'unknown',
+          qualityScore,
+          feedback,
+          complexity,
+          typeof conversationId === 'string' ? conversationId : undefined
+        )
       );
     }
 
     // Record parameter tuning experiment for dynamic learning
     if (theme && complexity !== undefined && temperature !== undefined) {
-      await parameterTuner.recordExperiment(
-        decisionId,
-        theme,
-        complexity,
-        temperature,
-        maxTokens || 8000,
-        toolsEnabled || false,
-        qualityScore,
-        feedback,
-        responseTime,
-        tokensUsed
+      await attempt('parameterTuning', () =>
+        parameterTuner.recordExperiment(
+          decisionId,
+          theme,
+          complexity,
+          temperature,
+          maxTokens || 8000,
+          toolsEnabled || false,
+          qualityScore,
+          feedback,
+          responseTime,
+          tokensUsed
+        )
       );
     }
 
     // Record outcome for quality prediction model
     if (theme && complexity !== undefined && modelUsed && temperature !== undefined) {
-      await qualityPredictor.recordOutcome(
-        theme,
-        complexity,
-        modelUsed,
-        temperature,
-        maxTokens || 8000,
-        toolsEnabled || false,
-        qualityScore,
-        feedback,
-        responseTime,
-        tokensUsed
+      await attempt('qualityPrediction', () =>
+        qualityPredictor.recordOutcome(
+          theme,
+          complexity,
+          modelUsed,
+          temperature,
+          maxTokens || 8000,
+          toolsEnabled || false,
+          qualityScore,
+          feedback,
+          responseTime,
+          tokensUsed
+        )
       );
     }
 
@@ -133,23 +158,51 @@ export async function POST(req: NextRequest) {
     }
 
     if (mode && resolvedModeInteractionId) {
-      await modeAnalytics.updateFeedback(resolvedModeInteractionId, feedback);
-      console.log(`[Feedback] Mode ${mode} feedback: ${feedback} (quality: ${qualityScore}) via ${resolvedModeInteractionId}`);
+      // R1-21: if the record is missing it is created from the mode and model sent with the vote.
+      await attempt('modeTracking', async () => {
+        const result = await modeAnalytics.updateFeedback(resolvedModeInteractionId, feedback, {
+          mode,
+          modelUsed,
+        });
+        console.log(`[Feedback] Mode ${mode} feedback: ${feedback} (quality: ${qualityScore}) via ${resolvedModeInteractionId}`);
+        return result.saved;
+      });
+    }
+
+    const savedAny = Object.values(saved).some(Boolean);
+    if (!savedAny) {
+      const attempted = failures.length > 0;
+      return NextResponse.json(
+        {
+          success: false,
+          error: attempted
+            ? 'Your vote could not be saved.'
+            : 'Your vote was not saved: it did not match any answer on record.',
+          saved,
+          failures,
+        },
+        { status: attempted ? 500 : 422 }
+      );
     }
 
     console.log(`[Feedback] User ${feedback} feedback recorded for decision ${decisionId} (theme: ${theme}, mode: ${mode || 'none'}, quality: ${qualityScore})`);
 
     return NextResponse.json({
       success: true,
-      message: 'Feedback recorded and learning updated',
+      partial: failures.length > 0,
+      message: failures.length > 0
+        ? 'Feedback partly saved'
+        : 'Feedback recorded and learning updated',
       decisionId,
       feedback,
       qualityScore,
+      saved,
+      failures,
       learningUpdated: {
-        themePattern: !!theme,
-        parameterTuning: !!(theme && complexity !== undefined),
-        qualityPrediction: !!(theme && complexity !== undefined && modelUsed),
-        modeTracking: !!mode
+        themePattern: saved.themePattern,
+        parameterTuning: saved.parameterTuning,
+        qualityPrediction: saved.qualityPrediction,
+        modeTracking: saved.modeTracking
       }
     });
 

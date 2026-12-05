@@ -15,10 +15,10 @@ let ModeAnalyticsClass: (new () => {
     tokensUsed: number;
     userFeedback?: 'positive' | 'negative' | 'neutral' | null;
   }) => Promise<void>;
-  updateFeedback: (id: string, feedback: 'positive' | 'negative' | 'neutral') => Promise<void>;
+  updateFeedback: (id: string, feedback: 'positive' | 'negative' | 'neutral') => Promise<unknown>;
   getModePerformance: (mode: string) => Promise<{
     totalInteractions: number;
-    averageQuality: number;
+    averageQuality: number | null;
     feedbackBreakdown: {
       positive: number;
       negative: number;

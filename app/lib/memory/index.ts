@@ -140,6 +140,9 @@ export class MemoryManager {
       await this.rag.initialize();
       this.initialized = true;
       memoryDebug('[MemoryManager] Memory system initialized');
+      await this.retryPendingDeletions().catch(error => {
+        console.warn('[MemoryManager] Could not retry pending deletions:', error);
+      });
     } catch (error) {
       console.error('[MemoryManager] Error initializing:', error);
       // Don't throw - allow graceful degradation
@@ -149,14 +152,18 @@ export class MemoryManager {
   /**
    * Create a new conversation
    */
-  createConversation(title: string, model?: string): Conversation {
-    return this.storage.saveConversation({
-      id: this.generateId('conv'),
-      title,
-      model_used: model,
-      total_tokens: 0,
-      tags: [],
-    });
+  createConversation(title: string, model?: string, ownerCaseId?: string | null): Conversation {
+    // Conversation, owner and case link are saved in one transaction (R1-03).
+    return this.storage.createConversationForOwner(
+      {
+        id: this.generateId('conv'),
+        title,
+        model_used: model,
+        total_tokens: 0,
+        tags: [],
+      },
+      ownerCaseId ?? null
+    );
   }
 
   /**
@@ -417,6 +424,9 @@ export class MemoryManager {
     conversationId?: string
   ): Promise<AugmentedPrompt> {
     try {
+      if (this.storage.listPendingChromaDeletions().length > 0) {
+        await this.retryPendingDeletions();
+      }
       const includeProfile = this.isProfileConsentGranted();
       return await this.rag.augmentPrompt(userMessage, topK, conversationId, includeProfile);
     } catch (error) {
@@ -621,27 +631,76 @@ Summary (2-3 sentences):`;
   }
 
   /**
-   * Clear single-user profile data and embeddings
+   * Clear single-user profile data and embeddings.
+   * R1-11: the saved profile is always deleted. If its search copy cannot be
+   * deleted (for example Chroma is off), the result says so and the deletion is
+   * queued and retried until it succeeds.
    */
-  async clearUserProfile(): Promise<void> {
+  async clearUserProfile(): Promise<{ complete: boolean; error?: string }> {
+    this.storage.deleteUserProfile();
     try {
-      this.storage.deleteUserProfile();
       await this.rag.deleteUserProfileEmbedding();
       recordMemorySuccess('profile');
+      return { complete: true };
     } catch (error) {
+      const message = this.getErrorMessage(error);
       recordMemoryFailure('profile', 'MemoryManager.clearUserProfile', error);
-      console.warn('[MemoryManager] Failed to clear user profile:', error);
+      this.storage.queuePendingChromaDeletion('document', 'profile_default', message);
+      console.warn('[MemoryManager] Profile search copy not deleted yet; queued for retry:', message);
+      return { complete: false, error: message };
     }
+  }
+
+  /**
+   * R1-38: remove the search copies of deleted conversations. Failures are
+   * queued and retried; the count of still-pending conversations is returned.
+   */
+  async removeConversationSearchCopies(
+    conversationIds: string[]
+  ): Promise<{ pending: number; error?: string }> {
+    let pending = 0;
+    let lastError: string | undefined;
+    for (const conversationId of conversationIds) {
+      try {
+        await this.rag.deleteConversationEmbeddings(conversationId);
+      } catch (error) {
+        pending += 1;
+        lastError = this.getErrorMessage(error);
+        this.storage.queuePendingChromaDeletion('conversation', conversationId, lastError);
+      }
+    }
+    return pending > 0 ? { pending, error: lastError } : { pending };
+  }
+
+  /**
+   * Retry search-copy deletions that did not finish. Safe to call often.
+   */
+  async retryPendingDeletions(): Promise<{ remaining: number }> {
+    const pending = this.storage.listPendingChromaDeletions();
+    for (const item of pending) {
+      try {
+        if (item.kind === 'document') {
+          await this.rag.deleteDocumentEmbedding(item.target);
+        } else {
+          await this.rag.deleteConversationEmbeddings(item.target);
+        }
+        this.storage.resolvePendingChromaDeletion(item.id);
+      } catch (error) {
+        this.storage.failPendingChromaDeletion(item.id, this.getErrorMessage(error));
+      }
+    }
+    return { remaining: this.storage.listPendingChromaDeletions().length };
   }
 
   /**
    * Update profile consent and enforce side effects on revocation
    */
-  async updateProfileConsent(consent: boolean): Promise<void> {
+  async updateProfileConsent(consent: boolean): Promise<{ complete: boolean; error?: string }> {
     this.setProfileConsent(consent);
     if (!consent) {
-      await this.clearUserProfile();
+      return this.clearUserProfile();
     }
+    return { complete: true };
   }
 
   /**

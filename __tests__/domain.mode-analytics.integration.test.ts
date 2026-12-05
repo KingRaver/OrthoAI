@@ -22,10 +22,10 @@ let ModeAnalyticsClass: (new () => {
     tokensUsed: number;
     userFeedback?: 'positive' | 'negative' | 'neutral' | null;
   }) => Promise<void>;
-  updateFeedback: (id: string, feedback: 'positive' | 'negative' | 'neutral') => Promise<void>;
+  updateFeedback: (id: string, feedback: 'positive' | 'negative' | 'neutral') => Promise<unknown>;
   getModePerformance: (mode: string) => Promise<{
     totalInteractions: number;
-    averageQuality: number;
+    averageQuality: number | null;
     feedbackBreakdown: {
       positive: number;
       negative: number;
@@ -68,7 +68,8 @@ describe('ModeAnalytics quality lifecycle', () => {
     });
 
     const before = await analytics.getModePerformance(mode);
-    expect(before.averageQuality).toBeCloseTo(0.75, 5);
+    // R1-25: no vote yet means no score (was 0.75, the predicted value).
+    expect(before.averageQuality).toBeNull();
     expect(before.feedbackBreakdown.positive).toBe(0);
 
     await analytics.updateFeedback(id, 'positive');
@@ -121,9 +122,9 @@ describe('ModeAnalytics quality lifecycle', () => {
     expect(result.totalInteractions).toBe(3);
     expect(result.feedbackBreakdown.positive).toBe(1);
     expect(result.feedbackBreakdown.negative).toBe(1);
-    // Third interaction: no feedback, quality stays 0.9
-    // averageQuality = (0.95 + 0.3 + 0.9) / 3 = 0.7167
-    expect(result.averageQuality).toBeCloseTo((0.95 + 0.3 + 0.9) / 3, 5);
+    // R1-25: the third interaction has no vote, so it has no score and is left out.
+    // averageQuality = (0.95 + 0.3) / 2 = 0.625 (was 0.7167 with the unvoted 0.9 included)
+    expect(result.averageQuality).toBeCloseTo((0.95 + 0.3) / 2, 5);
   });
 
   it('getAllModesPerformance returns all 8 canonical orthopedic modes', async () => {

@@ -13,7 +13,7 @@ Source audit: audits/REVIEW_01.md
 - **Why** is the proof the problem is real, recorded before any fix. Test IDs (E1, F1) point to the [Evidence](#evidence) tables.
 - **Fix** is the planned change. **Done when** is the test it must pass.
 - **How it was fixed** is filled in when the work is done: what changed, which files, the test result before and after, and anything that differs from the plan.
-- Tick a box only with the SHA of the commit on `main`. Finished work that is not on `main` yet stays unticked, with its **How it was fixed** filled in.
+- Tick a box when the work is implemented and verified on its branch, and fill in **How it was fixed**. Under it, add a line `**Landed**: not yet`. After the PR merges to `main`, replace it with `**Landed**: <SHA> (PR #<n>, <date>)`. A task is finished only when its Landed line has a SHA. To list work that is built but not yet on `main`, search for `Landed**: not yet`.
 - Some tasks overlap with [REVIEW_02](REVIEW_02_REMEDIATION.md). Work on one of those tasks is recorded here, and the REVIEW_02 item gets a link. This plan does not repeat the rest of REVIEW_02.
 
 ## Summary
@@ -366,113 +366,130 @@ The exact method is written down and approved before the re-run starts.
 
 ## Phase 0 — Tests first
 
-- [ ] **R1-01** Add the 27 tests to the project.
+- [x] **R1-01** Add the 27 tests to the project.
   - **Why**: 91 existing tests passed while all 27 of these failed.
   - **Fix**: add each test with the task that makes it pass, so `main` stays green. Rewrite E3b to check the new limits and E5 to check that the chats are deleted (D5), F10 to follow D9, and F9 and F15 to follow the wording chosen in R1-25 and R1-26.
   - **Done when**: all 27 are in the project and pass, or the reason for a changed test is recorded here.
-  - **How it was fixed**: not started
+  - **How it was fixed**: Added 27 tests in five files plus a helper: `__tests__/review01.patient-separation.test.ts` (E1, E2, E4, E6, E7), `review01.memory-scope.test.ts` (E3 twice, E3b, E5, F11), `review01.answers.test.ts` (F1, F12, F13, F14), `review01.statistics.test.ts` (F2 to F10) and `review01.chat-ui.test.tsx` (E8, E9, F15, F16), with `__tests__/helpers/review01-env.ts`. They run the real route, storage, migrations and screens in a temporary folder with its own databases; only the models, the knowledge base and the vector database are replaced. The vector stand-in honours the filter it is given and returns every saved message that passes it, so a missing filter shows as a leak. **Before:** run against the unmodified code on `main` (`3bd3ba6`), all 29 tests failed (the 27 plus E5 with Chroma off and the dashboard side of F9). **After:** all pass. Twelve more checks cover Done-when conditions of later tasks (`review01.followups.test.ts`, `review01.case-page.test.tsx` and more cases in the chat file): migration backfill, linking, a patient's saved chat, the delete confirmation, the case page, a late error, a late vote and a failed vote. 46 new tests in all, of which 5 (the real-Chroma checks, see R1-06) run only when a Chroma server is available; the suite is 132 passing and 5 skipped without Chroma, and 137 passing with it (91 before). Breaking two of the fixes on purpose made two of those checks fail, then the fixes were restored. **Rewritten as planned:** E3b (a keyword search must name the conversations it may read; none, or an empty list, finds nothing), E5 (D5: the chats are deleted, and a made-up word is in no database file), F9 and F15 (no score without a vote; a message, not a blank tab), F10 (D9: a 60-minute setting is reported and cut to 30). **Existing tests changed:** two expectations in `domain.mode-analytics.integration.test.ts` (an unvoted interaction has no score, R1-25), the timeout test in `llm.config.test.ts` (R1-30), and the two chain mocks in `strategy.orchestrator.test.ts` gained `failedSteps` and `answeringModel`. **Checks run:** `type-check` passed, `lint` 0 errors (6 older warnings), `test:run` 132 passed and 5 skipped (all 137 passed with the temporary Chroma running), `build` passed.
+  - **Landed**: not yet
 
 ## Phase 1 — Patient information can mix
 
 Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part of the protection. This phase also covers [R02-C2](REVIEW_02_REMEDIATION.md). It stays local-only (Q23, D15): login comes in Phase 8, so until then the app serves one clinician on this computer.
 
-- [ ] **R1-02** Save the owner on the conversation itself.
+- [x] **R1-02** Save the owner on the conversation itself.
   - **Why**: E4, E5. The link table allows several patients per conversation, and deleting a patient deletes its links ([009_case_system.sql](../app/lib/memory/migrations/009_case_system.sql)).
   - **Fix**: add migration `018` with an owner column on `conversations`. Deleting a patient must never turn a chat into a no-patient chat. Fill it from existing links. Mark any conversation with two or more patients, and every conversation saved before this change that has no patient (D13), as excluded from search.
   - **Done when**: the migration works on an empty database and on a copy of the local one, with no rows lost. A conversation can have only one owner.
-  - **How it was fixed**: not started
+  - **How it was fixed**: New migration `app/lib/memory/migrations/018_conversation_owner.sql` adds `conversations.owner_case_id` and `excluded_from_search`. The owner is a plain foreign key, so the database itself refuses to delete a patient while a chat still points at it (a chat can never turn into a no-patient chat). The backfill sets the owner where exactly one patient is linked; a conversation linked to two patients, and every conversation with no patient, is marked excluded from search (D13). The same migration adds `search_queries.conversation_id` and the `pending_chroma_deletions` table, which R1-11 and R1-38 use. Storage methods are in `app/lib/memory/storage/sqlite.ts`. **Checked:** all migrations apply to an empty database. On a copy of the local database (35 conversations, 82 messages) no row was lost, and all 35 were marked excluded; none got an owner because the local data has no patient links. A seeded test covers one patient, two patients and none, and a chat saved after the migration is not excluded. One owner per conversation holds because it is a single column, and linking a second patient is refused (R1-05). **Not yet applied to the live database:** that happens the next time the app starts.
+  - **Landed**: not yet
 
-- [ ] **R1-03** Set the owner when a conversation is created.
+- [x] **R1-03** Set the owner when a conversation is created.
   - **Why**: E7. The conversation is created first ([llm/route.ts:128](../app/api/llm/route.ts#L128)) and linked later, and a failed link is ignored ([llm/route.ts:305](../app/api/llm/route.ts#L305)).
   - **Fix**: create the conversation, owner and link in one database transaction.
   - **Done when**: a forced link failure returns an error and leaves nothing saved.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `createConversationForOwner` (`app/lib/memory/storage/sqlite.ts`) saves the conversation, its owner and the case link in one transaction, and `MemoryManager.createConversation` now takes the owner. The route no longer links afterwards or ignores a failed link. E7 forces the link insert to fail: the reply is an error, no conversation or message is saved and no model is called. Before: E7 failed (200, conversation saved). After: passes.
+  - **Landed**: not yet
 
-- [ ] **R1-04** Refuse a request whose patient and conversation do not match.
+- [x] **R1-04** Refuse a request whose patient and conversation do not match.
   - **Why**: E4, E6. The server accepts any pair, and treats an unknown patient as no patient ([llm/route.ts:242](../app/api/llm/route.ts#L242)).
   - **Fix**: check before anything is saved, searched or sent to a model. Return 404 for an unknown patient or conversation, and 409 when the conversation belongs to someone else or to no one. Stop if the patient's details cannot be loaded.
   - **Done when**: tests cover A to B, A to none, none to A, unknown patient and unknown conversation. Each saves nothing and calls no model.
-  - **How it was fixed**: not started
+  - **How it was fixed**: New `app/lib/cases/scope.ts` (`validateChatScope`) is called in `app/api/llm/route.ts` before anything is saved, searched or sent to a model. It returns 404 for an unknown patient or conversation and 409 when the conversation belongs to another patient or to no one (or the other way round); if the patient's details cannot be loaded the request stops with 500. The case-context block now uses the patient loaded up front and no longer swallows errors. E4 and E6 cover A to B, A to none, none to A, an unknown patient, an unknown conversation and a known patient with an unknown conversation; each leaves the conversation, message and link counts and the model calls unchanged.
+  - **Landed**: not yet
 
-- [ ] **R1-05** Apply the same rule to manual linking.
+- [x] **R1-05** Apply the same rule to manual linking.
   - **Why**: the case page can link any conversation ID, and [linkConversation](../app/lib/cases/index.ts#L220) has no owner check.
   - **Fix**: linking an unowned conversation sets its owner. Return 409 if another patient owns it, and 404 if either is missing.
   - **Done when**: tests cover all three outcomes, and the case page shows the error.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `CaseManager.linkConversation` now goes through `claimConversation`: it sets the owner of an unowned conversation, accepts the same patient again, and throws `CaseLinkError` (409 for another patient's conversation, 404 for a missing patient or conversation). The link route turns those into replies and the case page shows the reason. A conversation kept out of search before ownership existed can be claimed but stays out of search. Tested in `review01.followups.test.ts` (all three outcomes) and `review01.case-page.test.tsx` (the page shows the error). Breaking the ownership check on purpose made the linking test fail.
+  - **Landed**: not yet
 
-- [ ] **R1-06** Limit every memory search to one owner.
+- [x] **R1-06** Limit every memory search to one owner.
   - **Why**: E3, E3b. A new chat searches everything ([rag/index.ts:225](../app/lib/memory/rag/index.ts#L225)), and so does a chat with no match when hybrid search is off ([rag/index.ts:283](../app/lib/memory/rag/index.ts#L283)). Local settings have Memory and hybrid search on.
   - **Fix**: find the owner from the conversation. Limit vector, keyword and chunk searches to that owner's conversations, using the `$in` filter the installed Chroma client supports. Return nothing for an unknown conversation or an empty list. Keep the consented profile as a separate search.
   - **Done when**: patients A, B and none each find only their own older conversations, with hybrid and chunking on and off. One check uses a real, temporary Chroma database.
-  - **How it was fixed**: not started
+  - **How it was fixed**: Search is now limited to one owner. `app/lib/memory/rag/index.ts` finds the conversation's owner and reads only that owner's conversations: a patient finds their own chats, no patient finds chats with no patient that are not excluded, and an unknown conversation finds nothing. Dense search uses a Chroma `$in` filter, `ftsSearch` in `app/lib/memory/rag/retrieval.ts` now takes a list of conversation IDs (an empty list returns nothing; there is no search across everything), chunk search uses the same list, and the consented profile stays a separate search. The global fallbacks are gone. E3 (hybrid on and off) and E3b pass with a stand-in vector database that honours the filter; before, they failed. **Real Chroma (2026-12-05):** `__tests__/review01.real-chroma.test.ts` runs the same checks against a real, temporary Chroma server (a throwaway container from the already-downloaded `chromadb/chroma:latest`, no volume, port 18000; the `chromadb` container and its data were not touched), for hybrid on and off and chunking on and off: a patient, another patient and a no-patient chat each find only their own chats, and an unknown conversation finds nothing. Dropping the dense filter on purpose made all four combinations fail. The test is skipped unless `R01_CHROMA_PORT` points at a running server (the start command is at the top of the file), so CI is unchanged.
+  - **Landed**: not yet
 
-- [ ] **R1-07** Keep a separate chat for each patient.
+- [x] **R1-07** Keep a separate chat for each patient.
   - **Why**: E8. There is one message list and one conversation ID ([Chat.tsx:144-147](../components/Chat.tsx#L144-L147)), sent with whichever patient is selected ([Chat.tsx:290](../components/Chat.tsx#L290)).
   - **Fix**: keep messages, conversation ID, unsent text and loading state per patient, plus one chat for no patient. Show the patient's name in the chat.
   - **Done when**: switching A to B to A shows only the right chat, and no request holds another chat's text or ID.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `components/Chat.tsx` keeps messages, conversation ID, unsent text and loading state per patient, plus one chat for no patient, and shows whose chat it is. Requests carry only `role` and `content` and the chat's own conversation ID. E8: A to B to A shows only the right chat, and B's request holds nothing from A and no conversation ID. Before: failed. After: passes.
+  - **Landed**: not yet
 
-- [ ] **R1-08** Return the conversation ID in every reply (P02).
+- [x] **R1-08** Return the conversation ID in every reply (P02).
   - **Why**: E1, E2. The workflow reply ([llm/route.ts:495](../app/api/llm/route.ts#L495)) and error replies ([llm/route.ts:977](../app/api/llm/route.ts#L977)) leave it out.
   - **Fix**: include it in both, and read it in the chat. It must land with R1-04 and R1-07: alone, it would let one conversation pass between patients.
   - **Done when**: two workflow questions share one conversation, and a retry after an error reuses it.
-  - **How it was fixed**: not started
+  - **How it was fixed**: The workflow reply and every error reply now carry `conversationId`; it is declared outside the `try` so the error reply can read it, and the chat reads it from error replies too. E1: two workflow questions share one conversation. E2 and F16: a retry after an error reuses it. It landed together with R1-04 and R1-07, as the plan requires.
+  - **Landed**: not yet
 
 - [ ] **R1-09** Keep late replies in the chat that asked.
   - **Why**: E9. A reply goes into whatever chat is on screen ([Chat.tsx:340](../components/Chat.tsx#L340)).
   - **Fix**: record the chat at the moment of sending. Use it for replies, streamed text, errors, votes and voice. Stop speech on a switch.
   - **Done when**: tests cover a late reply, a late error, streamed text, a vote and a spoken reply.
-  - **How it was fixed**: not started
+  - **How it was fixed**: Everything a request produces is written to the chat that sent it: the chat is fixed at the moment of sending and used for the reply, the error, streamed text and the vote. A spoken reply starts only if that chat is still on screen, and speech stops on a switch. Tested: a late reply (E9), a late error and a late failed vote all stay in the chat that asked. **Not tested, so not ticked:** streamed text (the streaming branch is switched off until R1-29) and a spoken reply (needs the voice panel).
+  - **Landed**: not yet
 
-- [ ] **R1-10** Load a patient's saved chat (D4).
+- [x] **R1-10** Load a patient's saved chat (D4).
   - **Why**: chats exist only in the open page, and no API route returns a conversation's messages (from reading the code).
   - **Fix**: add a route that returns the patient's most recent conversation. Block sending until it loads. If loading fails, show the error with a retry button. Restored answers have no vote buttons, because vote IDs are not saved with messages.
   - **Done when**: a reload brings back the right chat, a failed load cannot send, and a slow load for A cannot fill B's chat.
-  - **How it was fixed**: not started
+  - **How it was fixed**: New route `GET /api/cases/[id]/chat` returns the patient's most recent conversation and its messages, and nothing from another patient. The chat loads it the first time a patient is selected, blocks sending until it has loaded, and on failure shows the error with a Retry button. A load writes only to its own patient's chat. Restored answers have no vote buttons. Tested: the route (latest chat only, no chat, unknown patient) and the chat (a saved chat comes back and the next question continues it; a failed load cannot send and Retry works; a slow load for A cannot fill B; breaking that last rule on purpose made the test fail).
+  - **Landed**: not yet
 
-- [ ] **R1-11** Report a profile that was not fully deleted.
+- [x] **R1-11** Report a profile that was not fully deleted.
   - **Why**: F11. With Chroma off, its copy of the profile stays and no error is shown ([rag/retrieval.ts](../app/lib/memory/rag/retrieval.ts), `deleteDocumentEmbedding`).
   - **Fix**: pass the error on, show it, and retry the deletion until it succeeds.
   - **Done when**: deleting with Chroma off shows an error, and the copy is gone after Chroma returns.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `deleteDocumentEmbedding` now passes the failure on. `MemoryManager.clearUserProfile` always deletes the saved profile, returns `{ complete, error }`, and puts an unfinished search-copy deletion in `pending_chroma_deletions`; the queue is retried when the memory system starts and before each memory search. `DELETE /api/profile` returns 502 with a plain message when the copy could not be removed, and the toolbar shows it. F11, with the real Chroma client pointed at a port nothing listens on: the error is returned, and the copy is deleted once Chroma returns. The toolbar's alert is not tested.
+  - **Landed**: not yet
 
-- [ ] **R1-38** Delete a patient's chats with the patient (D5).
+- [x] **R1-38** Delete a patient's chats with the patient (D5).
   - **Why**: E5. Today the messages stay saved. Deleting a conversation also leaves its copies in Chroma. Two other tables keep question text with no link to a conversation: `theme_feedback` (first 500 characters, [patternRecognition.ts:252](../app/lib/learning/patternRecognition.ts#L252)) and `search_queries` ([init.sql:66](../app/lib/memory/migrations/init.sql#L66)). From reading the code.
   - **Fix**: before deleting, show what will be removed and ask. Delete the patient, chats, summaries and search copies together. Retry Chroma until its copies are gone. Link new `theme_feedback` and `search_queries` rows to their conversation so they can be deleted too. Old rows have no link, so they cannot be matched to a patient. This covers the patient part of [R02-H2](REVIEW_02_REMEDIATION.md).
   - **Done when**: after a test deletion, a made-up word from that patient's chat is not found in any database file or in a temporary Chroma database. Other patients' chats are unchanged. Deleting with Chroma off reports it and finishes later.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `DELETE /api/cases/[id]` needs `?confirm=true`; without it nothing is deleted and the preview comes back (409). `GET /api/cases/[id]/deletion-preview` and the delete button show how many chats, messages, timeline events and imaging records will go. `deleteCaseWithChats` (`app/lib/cases/deletion.ts`) deletes the patient, their chats (with summaries, chunks and logged search text) and imaging records in one transaction, then the logged question text in `theme_feedback`, then the search copies. A search-copy failure is queued, retried and reported as a warning. New `search_queries` and `theme_feedback` rows carry their conversation ID; old rows cannot be matched. `secure_delete` is on and the log is folded into the main file after a delete, so deleted text is not left behind. E5: after a test deletion a made-up word is in no database file, and the other patient's chat and imaging are unchanged; with Chroma off the deletion reports what is pending and finishes on retry. Against the real, temporary Chroma server, deleting a conversation removes its message and chunk copies and leaves another conversation's copies, and a profile copy is deleted with no error (`review01.real-chroma.test.ts`). The delete dialog's wording is not tested.
+  - **Landed**: not yet
 
 ## Phase 2 — Wrong or lost answers
 
-- [ ] **R1-12** Never show an error message as an answer.
+- [x] **R1-12** Never show an error message as an answer.
   - **Why**: F1. A failed step's error text becomes a step result ([chain.ts:71-82](../app/lib/strategy/workflows/chain.ts#L71-L82)). Local data holds 1 such reply.
   - **Fix**: keep the last good draft. If no step worked, fail the request. Record failed steps in the metadata and show a clear "some checks did not run" note.
   - **Done when**: tests cover the first, middle, last and every step failing, in all three merge modes. No error text reaches a reply or the saved messages.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `app/lib/strategy/workflows/chain.ts`: a failed step is recorded in `failedSteps` and never becomes a result, so the last good draft carries forward; if every step fails, the request fails ("Every chain step failed"). The reply says which checks did not run ("Note: some checks did not run (review)"). F1 covers a failure in the first, middle and last step in all three merge modes, and every step failing. Before: the reply was `ERROR in review (model: m): model down`. After: the good draft. The 1 old saved reply with chain error text is not changed.
+  - **Landed**: not yet
 
-- [ ] **R1-13** Keep a finished answer when saving fails.
+- [x] **R1-13** Keep a finished answer when saving fails.
   - **Why**: F13. A failed save discards the answer and starts another model call ([llm/route.ts:480](../app/api/llm/route.ts#L480)).
   - **Fix**: keep the answer, log the failure and tell the user it was not saved. Do not call the models again.
   - **Done when**: a forced save failure still returns the answer, with the warning and no second call.
-  - **How it was fixed**: not started
+  - **How it was fixed**: The workflow branch of `app/api/llm/route.ts` saves the answer in its own `try`: a failed save is logged, the answer is returned with a `saveWarning`, and no second model call is made. A failed outcome log is isolated the same way (building the tests showed it could also throw the answer away). F13: the answer, the warning and exactly three chain calls.
+  - **Landed**: not yet
 
-- [ ] **R1-14** Save the name of the model that answered (P03).
+- [x] **R1-14** Save the name of the model that answered (P03).
   - **Why**: F12. The call passes text where an object is expected ([llm/route.ts:480](../app/api/llm/route.ts#L480)). 17 of 37 saved assistant messages have no model name. REVIEW_01's planned value is always `biomistral-7b-instruct`, so it would not name the real answering model.
   - **Fix**: return the answering model from the workflow and save that. Declare `let model: string`, which makes the type checker reject this mistake (checked in the copy: error TS2559 at line 480).
   - **Done when**: the saved name matches the step whose text was used, including after a fallback.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `let model: string` makes the type checker reject the old call. The workflow now returns `answeringModel` (the last step that produced text, or the ensemble winner) and that is saved as `{ model_used }`; the reply's `model` is the same. F12: with the last step failing, the saved name is the refined step's model; with no failure, it is the last step's.
+  - **Landed**: not yet
 
-- [ ] **R1-15** Do not send error bubbles to the model.
+- [x] **R1-15** Do not send error bubbles to the model.
   - **Why**: F16. An error is stored as an assistant message ([Chat.tsx:516](../components/Chat.tsx#L516)) and sent with the next question.
   - **Fix**: mark it as an error in the page, and leave it out of requests.
   - **Done when**: the request after an error holds only real questions and answers.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `components/Chat.tsx` marks an error bubble `isError` and leaves it out of requests (only `role` and `content` are sent). F16: the second request holds only the two questions.
+  - **Landed**: not yet
 
-- [ ] **R1-16** Start the kept history with a user message.
+- [x] **R1-16** Start the kept history with a user message.
   - **Why**: F14. `messages.slice(-10)` ([llm/route.ts:430](../app/api/llm/route.ts#L430)) begins with an assistant message from the sixth question on.
   - **Fix**: cut history at whole question-and-answer pairs.
   - **Done when**: histories of 1 to 20 questions always start with a user message and alternate.
-  - **How it was fixed**: not started
+  - **How it was fixed**: New `trimHistoryToUserStart` (`app/lib/llm/history.ts`) keeps the last 10 messages and drops leading ones until the first user message; it is used for the strategy context and the messages sent. F14: histories of 1, 5, 6, 7, 11 and 20 questions start with a user message and alternate, in the helper and through the route.
+  - **Landed**: not yet
 
 - [ ] **R1-17** Check BioMistral's chat format.
   - **Why**: its built-in template raises an error for system messages and for turns that do not alternate. The app always sends a system message. Read from the server's `/props`; **not tested**.
@@ -483,59 +500,68 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
 
 ## Phase 3 — Wrong votes and statistics
 
-- [ ] **R1-18** Count each decision once.
+- [x] **R1-18** Count each decision once.
   - **Why**: F2. Votes add rows, and the query counts rows ([tracker.ts:135](../app/lib/strategy/analytics/tracker.ts#L135)). Local data: 31 decisions count as 52.
   - **Fix**: count distinct decisions and use a decision's latest vote. Store a new vote on its decision. Leave old rows in place.
   - **Done when**: a copy of the local data shows 31, and a vote changes satisfaction but not the count.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `app/lib/strategy/analytics/tracker.ts` counts distinct decisions and uses each decision's latest vote; votes are still stored as new rows and old rows are left in place. F2: one decision and one vote count as 1, and a changed vote changes satisfaction, not the count. **Checked on a copy of the saved data** (the 2026-12-01 backup): the old query counted 52, the new one counts 31, and 21 of those decisions have a vote. The live `strategy_analytics.db` holds no strategy rows now; the tracker deletes rows older than 90 days when it opens, which is the likely reason.
+  - **Landed**: not yet
 
-- [ ] **R1-19** Keep a quality of 0.
+- [x] **R1-19** Keep a quality of 0.
   - **Why**: F3. `outcome.responseQuality || 0.8` turns 0 into 0.8 ([tracker.ts:120](../app/lib/strategy/analytics/tracker.ts#L120)).
   - **Fix**: use a default only when the value is missing.
   - **Done when**: a failed request is stored as 0.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `outcome.responseQuality ?? 0.8` in the tracker and `response_quality ?? 0.8` in `saveStrategyOutcome`. F3: a failed request with quality 0 is stored as 0; a missing value still gets 0.8.
+  - **Landed**: not yet
 
-- [ ] **R1-20** Keep real zeros in mode statistics.
+- [x] **R1-20** Keep real zeros in mode statistics.
   - **Why**: F6. The same mistake is at [modeAnalytics.ts:160-166](../app/lib/domain/modeAnalytics.ts#L160-L166).
   - **Fix**: use a default only when there is no data.
   - **Done when**: one "not helpful" vote shows 0% satisfaction.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `app/lib/domain/modeAnalytics.ts`: the default applies only when there is no data, and scores come from voted rows. F6: a quality of 0 with a "not helpful" vote shows 0 and 0.
+  - **Landed**: not yet
 
-- [ ] **R1-21** Save a vote even when its record is missing (P04).
+- [x] **R1-21** Save a vote even when its record is missing (P04).
   - **Why**: F4. The update changes no rows and reports nothing ([modeAnalytics.ts:121](../app/lib/domain/modeAnalytics.ts#L121)). `feature/updates` had a create-or-update version.
   - **Fix**: create the record if it is missing, using the mode and model sent with the vote.
   - **Done when**: the vote for a missing record appears in the statistics.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `updateFeedback` creates the record when it is missing, from the mode and model sent with the vote, and returns `{ saved, created }`; with nothing to create it from it returns `saved: false`. The feedback route passes the mode and model. F4: the vote appears in the statistics.
+  - **Landed**: not yet
 
-- [ ] **R1-22** Report votes honestly.
+- [x] **R1-22** Report votes honestly.
   - **Why**: F5. A vote that saves nothing still returns success ([feedback/route.ts:152](../app/api/feedback/route.ts#L152)).
   - **Fix**: return which parts were saved. Return an error if none was. The chat puts the button back and shows the failure.
   - **Done when**: tests cover all saved, some saved and none saved.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `app/api/feedback/route.ts` records which parts were saved (`strategyOutcome`, `themePattern`, `parameterTuning`, `qualityPrediction`, `modeTracking`) and which failed. All saved: 200. Some saved: 200 with `partial: true` and the failures. None saved: 422 when no record matched, 500 when saving was tried and failed, both with `success: false`. The chat puts the button back and shows the reason. F5 covers all, some and none; the chat tests cover the restored button and a late failure.
+  - **Landed**: not yet
 
-- [ ] **R1-23** Measure model speed.
+- [x] **R1-23** Measure model speed.
   - **Why**: F8. Speed is read from a table in `orthoai.db` ([performance.ts:45](../app/lib/system/performance.ts#L45)); outcomes are written to `strategy_analytics.db`. It is always 0.
   - **Fix**: read the database the outcomes are written to. Overlaps with [R02-H7](REVIEW_02_REMEDIATION.md).
   - **Done when**: a logged 5,000 ms answer appears in the speed figures.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `app/lib/system/performance.ts` reads answer rows from `strategy_analytics.db` through the strategy manager and builds the hourly counts in code. Vote rows are left out because their times are unreliable (that part stays with [R02-H7](REVIEW_02_REMEDIATION.md)). F8: a logged 5,000 ms answer gives 5,000 in the middle and top figures; before, they were 0.
+  - **Landed**: not yet
 
-- [ ] **R1-24** List only real strategies (P05).
+- [x] **R1-24** List only real strategies (P05).
   - **Why**: F7. A fixed list names six ([analytics/route.ts:42](../app/api/analytics/route.ts#L42)).
   - **Fix**: use `strategyManager.getAvailableStrategies()`.
   - **Done when**: the reply matches the registered strategies.
-  - **How it was fixed**: not started
+  - **How it was fixed**: The analytics route lists `strategyManager.getAvailableStrategies()` and no longer creates a new tracker per strategy. F7: the list is `['workflow']`.
+  - **Landed**: not yet
 
-- [ ] **R1-25** Do not show a score with no votes.
+- [x] **R1-25** Do not show a score with no votes.
   - **Why**: F9. With no data, quality is 80%. With answers but no votes, it shows 80 to 83%, from fixed starting values.
   - **Fix**: show "No data yet" or "No votes yet" instead. Scores come from votes. Overlaps with [R02-H7](REVIEW_02_REMEDIATION.md).
   - **Done when**: no dashboard score appears without a vote.
-  - **How it was fixed**: not started
+  - **How it was fixed**: Strategy and mode figures come from votes only. `averageQuality`, `userSatisfaction` and `successRate` are `null` with no votes, and the dashboard shows "No votes yet" instead of a percentage. F9 covers no data, answers with no votes and a voted answer, for strategies and modes, and the dashboard. **Existing tests changed:** two expectations in `domain.mode-analytics.integration.test.ts`. **Differs from the plan:** the old strategy rules (cost, complexity, quality, speed) keep an internal starting value of 0.8 (`NEUTRAL_SATISFACTION`) so their tuning rules still run; it is never shown. `successRate` still equals `averageQuality`, as before.
+  - **Landed**: not yet
 
-- [ ] **R1-26** Fix the Strategy tab (P06).
+- [x] **R1-26** Fix the Strategy tab (P06).
   - **Why**: F15. The tab is blank with no data, because the empty check runs before the filter ([LearningDashboard.tsx:271](../components/LearningDashboard.tsx#L271)). Line 360 still says "Enable adaptive mode", which does not exist.
   - **Fix**: filter first, then show a correct message.
   - **Done when**: the tab shows the message with no data, and the old sentence is gone.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `components/LearningDashboard.tsx` filters strategies first and then shows "No strategy data yet. It appears after the combined workflow answers a question."; the "Enable adaptive mode" sentence is gone from the code and docs, and the tab count uses the filtered list. F15: the tab shows the message with no data.
+  - **Landed**: not yet
 
 - [ ] **R1-50** Stop votes from changing settings (D16).
   - **Why**: today a vote is saved as a tuning experiment ([feedback/route.ts:94](../app/api/feedback/route.ts#L94)) and a quality outcome ([feedback/route.ts:110](../app/api/feedback/route.ts#L110)). `parameterTuner.getRecommendation` then sets temperature and tool use for later answers ([workflowStrategy.ts:47](../app/lib/strategy/implementations/workflowStrategy.ts#L47), [adaptiveStrategy.ts:40](../app/lib/strategy/implementations/adaptiveStrategy.ts#L40)). D16 says a vote only flags an answer for review. From reading the code.
@@ -563,12 +589,13 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **Done when**: a streamed workflow answer equals the saved one, and Cancel stops the model request.
   - **How it was fixed**: not started
 
-- [ ] **R1-30** Make the time limit match its setting (P09, D9).
+- [x] **R1-30** Make the time limit match its setting (P09, D9).
   - **Why**: F10. `.env.local` asks for 60 minutes; the code caps it at 20 ([llm/config.ts:6](../app/lib/llm/config.ts#L6)) and says nothing.
   - **What it limits**: each separate model call. A clinical answer makes calls in three rounds: both models together, then refine, then review. 24 saved answers from 2026-02-05 to 2026-02-09 took 1 to 30 minutes, about 10 on average. The server measured them. The unreliable times in [R02-H7](REVIEW_02_REMEDIATION.md) are the ones saved with votes.
   - **Fix**: set the limit to 30 minutes, change `.env.local` from 60 to 30 with the operator, and log a warning when a setting is cut.
   - **Done when**: a call still running at 30 minutes stops with a clear message, a 60-minute setting is reported and cut to 30, and the documents say 30.
-  - **How it was fixed**: not started
+  - **How it was fixed**: `app/lib/llm/config.ts`: the default and ceiling are 30 minutes (D9) and the floor is 10; a value outside that, or not a number, is cut and reported with a warning (once per value). New `fetchWithModelTimeout` (`app/lib/llm/timeout.ts`) stops each chain step and ensemble vote at the limit with "The model did not answer within 30 minutes and was stopped". The README, the strategy README, `guides/CONFIGURATION.md` and `guides/TESTING.md` say 30. F10, with fake timers: 3,600,000 gives 1,800,000 and a warning, and a call is still waiting one millisecond before the limit and stops at it. `.env.local` was changed from 3,600,000 to 1,800,000 with the operator on 2026-12-05 (the file is not in git). `incidents/UNDICI_TIMEOUT_FIX.md` still states the old 10 to 20 minutes; it is a record and was left as it is.
+  - **Landed**: not yet
 
 - [ ] **R1-56** Remove Meditron from the app (D24).
   - **Why**: M17. Meditron gave no answer on any of the 8 benchmark cases, the server caps it at 2,048 tokens, and it pushed data moved to disk to 8.8 GB. It is named in 13 code files, including the model list, the strategy and workflow code, the learning code and the chat screen, and in the setup guide.
