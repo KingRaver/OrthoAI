@@ -1,5 +1,24 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-17, BioMistral chat format)
+
+### Fixed
+- **A question after an unanswered one no longer breaks the single-model fallback.** BioMistral's chat template refuses two user turns in a row (HTTP 400, "Conversation roles must alternate"), which is what the history held after an error bubble was left out of the request (R1-15). `prepareHistory` (`app/lib/llm/history.ts`) now joins consecutive same-role turns in order, so no text is dropped, and `app/api/llm/route.ts` uses it. The model chain's calls (one system and one user message) were not affected.
+
+### Added
+- **Chat-format check** (`__tests__/review01.chat-format.test.ts`): an always-run test that histories of 1 to 20 questions start with a user turn and alternate, and an opt-in live check (`R01_APPLY_TEMPLATE_URL`) that sends the app's real messages to BioMistral's `/apply-template`.
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records M23, the template check run with BioMistral alone (documented command plus `-c 2048`; swap stayed at 1.65 GB and free memory never fell below 38%), and ticks R1-17 with `Landed: not yet`.
+
+### Files Modified
+- `app/api/llm/route.ts`
+- `app/lib/llm/history.ts`
+- `__tests__/review01.chat-format.test.ts`
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: Landed SHAs)
 
 ### Changed

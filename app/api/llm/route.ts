@@ -31,7 +31,7 @@ import {
 import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRegistry';
 import { logger } from '@/app/lib/system/logger';
 import { validateChatScope } from '@/app/lib/cases/scope';
-import { trimHistoryToUserStart } from '@/app/lib/llm/history';
+import { prepareHistory } from '@/app/lib/llm/history';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
 const DEBUG_MEMORY = process.env.DEBUG_MEMORY === 'true' || DEBUG_METRICS;
@@ -194,7 +194,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         'workflow',
         {
           userMessage: lastUserMessage?.content || '',
-          conversationHistory: trimHistoryToUserStart(messages, 10),
+          conversationHistory: prepareHistory(messages, 10),
           manualModeOverride,
           manualModelOverride: requestedModel,
           conversationId: currentConversationId
@@ -426,7 +426,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         role: 'system' as const,
         content: systemPrompt,
       },
-      ...trimHistoryToUserStart<ChatCompletionMessageParam>(messages, 10), // Keep last 10 messages, starting at a user message
+      ...prepareHistory<ChatCompletionMessageParam>(messages, 10), // Keep last 10 messages, starting at a user message, alternating
     ];
 
     // ============================================================
