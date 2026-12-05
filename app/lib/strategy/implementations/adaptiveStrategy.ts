@@ -2,7 +2,6 @@
 import { BaseStrategy } from '../baseStrategy';
 import { StrategyAnalytics } from '../analytics/tracker';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
-import { parameterTuner } from '@/app/lib/learning/parameterTuner';
 import {
   StrategyDecision,
   StrategyContext,
@@ -37,12 +36,7 @@ export class AdaptiveStrategy extends BaseStrategy {
         this.analytics.getModelPerformance('meditron-7b')
       ]);
 
-      const parameterRec = await parameterTuner.getRecommendation(
-        themeDetection.primaryTheme,
-        complexity
-      );
-      console.log(`[Adaptive] Parameter tuning: ${parameterRec.reasoning}`);
-
+      // R1-50 (D16): settings are not tuned from votes.
       const recommendation = this.calculateOptimalModel(
         complexity,
         mode,
@@ -50,8 +44,7 @@ export class AdaptiveStrategy extends BaseStrategy {
         modelPerfPrimary,
         modelPerfFast,
         context.systemResources,
-        themeDetection,
-        parameterRec
+        themeDetection
       );
 
       const decision: StrategyDecision = {
@@ -73,7 +66,6 @@ export class AdaptiveStrategy extends BaseStrategy {
           resourceConstrained: this.isResourceConstrained(context),
           detectedTheme: themeDetection.primaryTheme,
           themeConfidence: themeDetection.confidence,
-          parameterLearningConfidence: parameterRec.confidence,
           strategyPerfMetrics: {
             avgQuality: strategyPerf.averageQuality ?? undefined,
             totalDecisions: strategyPerf.totalDecisions
@@ -98,8 +90,7 @@ export class AdaptiveStrategy extends BaseStrategy {
     modelPrimary: ModelMetrics,
     modelFast: ModelMetrics,
     resources: SystemResourceInfo,
-    themeDetection?: { primaryTheme: string; confidence: number; suggestedModel: string; suggestedTemperature: number },
-    parameterRec?: { temperature: number; maxTokens: number; enableTools: boolean; confidence: number }
+    themeDetection?: { primaryTheme: string; confidence: number; suggestedModel: string; suggestedTemperature: number }
   ): {
     model: string;
     alternative: string;
@@ -137,17 +128,13 @@ export class AdaptiveStrategy extends BaseStrategy {
       reasoning = `BioMistral favored for complexity ${complexity} (score ${scorePrimary.toFixed(2)})`;
     }
 
-    if (parameterRec && parameterRec.confidence > 0.7) {
-      temperature = parameterRec.temperature;
-    } else if (themeDetection && themeDetection.confidence > 0.7) {
+    if (themeDetection && themeDetection.confidence > 0.7) {
       temperature = themeDetection.suggestedTemperature;
     } else {
       temperature = complexity > 70 ? 0.45 : 0.3;
     }
 
-    const maxTokens = parameterRec && parameterRec.confidence > 0.7
-      ? parameterRec.maxTokens
-      : (isConstrained ? 5000 : 12000);
+    const maxTokens = isConstrained ? 5000 : 12000;
 
     const enableTools = false;
 

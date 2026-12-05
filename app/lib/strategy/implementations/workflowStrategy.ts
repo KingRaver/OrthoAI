@@ -2,10 +2,8 @@
 import { BaseStrategy } from '../baseStrategy';
 import { StrategyAnalytics } from '../analytics/tracker';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
-import { parameterTuner } from '@/app/lib/learning/parameterTuner';
 import { StrategyDecision, StrategyContext } from '../types';
 import type { ThemeDetectionResult } from '@/app/lib/learning/patternRecognition';
-import type { TuningRecommendation } from '@/app/lib/learning/parameterTuner';
 import { getSubspecialtyManager } from '@/app/lib/clinical/subspecialty';
 
 /**
@@ -44,12 +42,8 @@ export class WorkflowStrategy extends BaseStrategy {
       );
       console.log(`[Workflow] Theme detected: ${themeDetection.primaryTheme} (confidence: ${themeDetection.confidence.toFixed(2)})`);
 
-      const parameterRec = await parameterTuner.getRecommendation(
-        themeDetection.primaryTheme,
-        complexity
-      );
-
-      const decision = this.buildCombinedWorkflow(complexity, mode, themeDetection, parameterRec);
+      // R1-50 (D16): settings are fixed here. Votes never tune temperature, token limit or tool use.
+      const decision = this.buildCombinedWorkflow(complexity, mode, themeDetection);
       console.log(`[Workflow] Selected combined workflow (conf: ${decision.confidence.toFixed(2)}) - ${decision.reasoning}`);
 
       return decision;
@@ -57,7 +51,7 @@ export class WorkflowStrategy extends BaseStrategy {
       console.warn('[Workflow] ML lookup failed, falling back to combined workflow:', error);
       return complexity < 30
         ? this.buildSimpleDecision(complexity, mode)
-        : this.buildCombinedWorkflow(complexity, mode, null, null);
+        : this.buildCombinedWorkflow(complexity, mode, null);
     }
   }
 
@@ -89,8 +83,7 @@ export class WorkflowStrategy extends BaseStrategy {
   private buildCombinedWorkflow(
     complexity: number,
     mode: string,
-    themeDetection: ThemeDetectionResult | null,
-    parameterRec: TuningRecommendation | null
+    themeDetection: ThemeDetectionResult | null
   ): StrategyDecision {
     const ensembleModels = ['biomistral-7b-instruct', 'meditron-7b'];
     const subspecialty = this.resolveSubspecialty(mode, themeDetection?.primaryTheme);
@@ -110,7 +103,7 @@ export class WorkflowStrategy extends BaseStrategy {
         model: 'biomistral-7b-instruct',
         role: 'refine' as const,
         maxTokens: 8000,
-        temperature: parameterRec?.temperature || 0.4,
+        temperature: 0.4,
         systemPromptSuffix: 'Refine and EXPAND the ensemble draft. Ensure comprehensive coverage of indications, techniques, outcomes, complications, and rehabilitation. Do NOT truncate - provide complete clinical detail.'
       },
       {
@@ -131,10 +124,10 @@ export class WorkflowStrategy extends BaseStrategy {
       strategyName: this.name,
       timestamp: new Date(),
       selectedModel: 'biomistral-7b-instruct',
-      temperature: parameterRec?.temperature || 0.4,
+      temperature: 0.4,
       maxTokens: 16000,
       streaming: false,
-      enableTools: parameterRec?.enableTools || complexity > 50,
+      enableTools: complexity > 50,
       maxToolLoops: 3,
       ensembleConfig: {
         enabled: true,
@@ -158,7 +151,6 @@ export class WorkflowStrategy extends BaseStrategy {
         votingStrategy,
         detectedTheme: themeDetection?.primaryTheme,
         themeConfidence: themeDetection?.confidence,
-        parameterLearningConfidence: parameterRec?.confidence,
         subspecialty,
         mode
       }

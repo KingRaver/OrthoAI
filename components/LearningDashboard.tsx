@@ -8,20 +8,6 @@ interface ThemeAnalytics {
   topModel: string;
 }
 
-interface ParameterAnalytics {
-  theme: string;
-  avgTemperature: number;
-  avgQuality: number;
-  sampleSize: number;
-}
-
-interface QualityAnalytics {
-  model: string;
-  avgQuality: number;
-  sampleCount: number;
-  successRate: number;
-}
-
 interface StrategyAnalytics {
   strategy: string;
   totalDecisions: number;
@@ -56,8 +42,6 @@ interface ModeAnalytics {
 
 interface AnalyticsData {
   themes?: ThemeAnalytics[];
-  parameters?: ParameterAnalytics[];
-  quality?: QualityAnalytics[];
   strategies?: StrategyAnalytics[];
   modes?: ModeAnalytics[];
   performance?: {
@@ -85,7 +69,7 @@ export default function LearningDashboard() {
   const [data, setData] = useState<AnalyticsData>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  type TabId = 'themes' | 'parameters' | 'quality' | 'strategies' | 'modes' | 'performance';
+  type TabId = 'themes' | 'strategies' | 'modes' | 'performance';
   const [activeTab, setActiveTab] = useState<TabId>('themes');
 
   const requestAnalytics = () =>
@@ -144,8 +128,6 @@ export default function LearningDashboard() {
       <div className="flex border-b border-slate-200 bg-slate-50">
         {([
           { id: 'themes', label: 'Theme Patterns', count: data.themes?.length || 0 },
-          { id: 'parameters', label: 'Parameter Tuning', count: data.parameters?.length || 0 },
-          { id: 'quality', label: 'Quality Prediction', count: data.quality?.length || 0 },
           { id: 'strategies', label: 'Strategy Performance', count: activeStrategies.length },
           { id: 'modes', label: 'Mode Performance', count: data.modes?.length || 0 },
           { id: 'performance', label: 'System Performance', count: data.performance ? 1 : 0 }
@@ -194,83 +176,6 @@ export default function LearningDashboard() {
             ) : (
               <div className="text-center text-slate-400 py-8">
                 No theme data yet. Patterns will appear as the system learns from interactions.
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'parameters' && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-bold text-slate-900 mb-4">Dynamic Parameter Optimization</h3>
-            {data.parameters && data.parameters.length > 0 ? (
-              <div className="grid gap-3">
-                {data.parameters.map((param, i) => (
-                  <div key={i} className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="font-semibold text-slate-900 capitalize">{param.theme}</div>
-                      <div className="text-xs text-slate-500">{param.sampleSize} samples</div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4 mt-3">
-                      <div>
-                        <div className="text-xs text-slate-500">Optimal Temperature</div>
-                        <div className="text-lg font-bold text-teal">{param.avgTemperature.toFixed(2)}</div>
-                      </div>
-                      <div>
-                        <div className="text-xs text-slate-500">Avg Quality</div>
-                        <div className="text-lg font-bold text-cyan-light">
-                          {(param.avgQuality * 100).toFixed(0)}%
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center text-slate-400 py-8">
-                No parameter data yet. The system learns optimal settings from your feedback.
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'quality' && (
-          <div className="space-y-4">
-            <h3 className="text-lg font-bold text-slate-900 mb-4">Model Quality Predictions</h3>
-            {data.quality && data.quality.length > 0 ? (
-              <div className="grid gap-3">
-                {data.quality.map((qual, i) => (
-                  <div key={i} className="p-4 bg-slate-50 rounded-lg border border-slate-200">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="font-semibold text-slate-900">{qual.model.split(':')[0]}</div>
-                      <div className="text-xs text-slate-500">{qual.sampleCount} predictions</div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <div className="text-xs text-slate-500">Avg Quality</div>
-                        <div className="text-2xl font-bold text-teal">
-                          {(qual.avgQuality * 100).toFixed(0)}%
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs text-slate-500">Success Rate</div>
-                        <div className="text-2xl font-bold text-cyan-light">
-                          {(qual.successRate * 100).toFixed(0)}%
-                        </div>
-                      </div>
-                    </div>
-                    {/* Quality bar */}
-                    <div className="mt-3 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-linear-to-r from-teal to-cyan-light"
-                        style={{ width: `${qual.avgQuality * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center text-slate-400 py-8">
-                No quality data yet. Predictions improve as you provide feedback.
               </div>
             )}
           </div>

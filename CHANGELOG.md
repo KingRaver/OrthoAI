@@ -1,5 +1,30 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-50, votes no longer change settings)
+
+### Fixed
+- **A vote no longer changes temperature, token limit or tool use (D16).** The feedback route (`app/api/feedback/route.ts`) stopped writing votes to the parameter tuner and the quality predictor, and the workflow and adaptive strategies no longer read `parameterTuner.getRecommendation`. Before, 12 votes moved the adaptive strategy's temperature from 0.3 to 0.9. Old tuner and predictor rows are left in place.
+- **A "not helpful" vote flags its answer for review.** The feedback reply has `flaggedForReview`, true when a negative vote was stored. It is read from the stored vote; no new table. It changes no setting.
+
+### Changed
+- **Analytics reply and dashboard.** `/api/analytics` no longer serves the `parameters` and `quality` types, and the Learning Dashboard drops its "Parameter Tuning" and "Quality Prediction" tabs. The feedback reply drops `parameterTuning` and `qualityPrediction` from `saved` and `learningUpdated`.
+- **Docs** (`app/lib/learning/README.md`) now say that votes change no setting.
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`): ticks R1-50 with `Landed: not yet`. Phase 3 is complete.
+
+### Added
+- **F17** (`__tests__/review01.statistics.test.ts`): votes change no setting in the next decision, the tuner and predictor stay empty, a "not helpful" vote is flagged, and the analytics reply has no tuner or predictor figures.
+
+### Files Modified
+- `app/api/feedback/route.ts`
+- `app/api/analytics/route.ts`
+- `app/lib/strategy/implementations/workflowStrategy.ts`
+- `app/lib/strategy/implementations/adaptiveStrategy.ts`
+- `components/LearningDashboard.tsx`
+- `app/lib/learning/README.md`
+- `__tests__/review01.statistics.test.ts`
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-17 Landed SHA)
 
 ### Changed

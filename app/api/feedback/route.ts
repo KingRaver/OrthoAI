@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { strategyManager } from '@/app/lib/strategy/manager';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
-import { parameterTuner } from '@/app/lib/learning/parameterTuner';
-import { qualityPredictor } from '@/app/lib/learning/qualityPredictor';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 
 /**
  * Feedback API Endpoint
- * Captures user feedback for continuous learning and adaptation
+ * Captures user votes. R1-50 (D16): a vote never changes a setting (temperature, token
+ * limit, tool use). It is stored, and a "not helpful" vote flags the answer for the
+ * operator's review.
  *
  * IMPORTANT: Handles both strategy and mode voting independently:
  * - Strategy votes: decisionId starts with 'dec_' (or 'fallback_') → strategy_analytics.db
@@ -29,9 +29,6 @@ export async function POST(req: NextRequest) {
       // Additional learning context
       theme,
       complexity,
-      temperature,
-      maxTokens,
-      toolsEnabled,
       modelUsed,
       responseTime,
       tokensUsed,
@@ -61,8 +58,6 @@ export async function POST(req: NextRequest) {
     const saved = {
       strategyOutcome: false,
       themePattern: false,
-      parameterTuning: false,
-      qualityPrediction: false,
       modeTracking: false,
     };
     const failures: string[] = [];
@@ -111,42 +106,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Record parameter tuning experiment for dynamic learning
-    if (theme && complexity !== undefined && temperature !== undefined) {
-      await attempt('parameterTuning', () =>
-        parameterTuner.recordExperiment(
-          decisionId,
-          theme,
-          complexity,
-          temperature,
-          maxTokens || 8000,
-          toolsEnabled || false,
-          qualityScore,
-          feedback,
-          responseTime,
-          tokensUsed
-        )
-      );
-    }
-
-    // Record outcome for quality prediction model
-    if (theme && complexity !== undefined && modelUsed && temperature !== undefined) {
-      await attempt('qualityPrediction', () =>
-        qualityPredictor.recordOutcome(
-          theme,
-          complexity,
-          modelUsed,
-          temperature,
-          maxTokens || 8000,
-          toolsEnabled || false,
-          qualityScore,
-          feedback,
-          responseTime,
-          tokensUsed
-        )
-      );
-    }
-
     // Record mode interaction feedback (for clinical-consult, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief, auto modes)
     const resolvedModeInteractionId =
       typeof modeInteractionId === 'string' && modeInteractionId.startsWith('mode_')
@@ -185,6 +144,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // R1-50 (D16): a "not helpful" vote that was stored flags its answer for review.
+    // The flag is read back from the stored vote (R1-45 lists flagged answers). It changes no setting.
+    const flaggedForReview = feedback === 'negative' && (saved.strategyOutcome || saved.modeTracking);
+
     console.log(`[Feedback] User ${feedback} feedback recorded for decision ${decisionId} (theme: ${theme}, mode: ${mode || 'none'}, quality: ${qualityScore})`);
 
     return NextResponse.json({
@@ -192,16 +155,15 @@ export async function POST(req: NextRequest) {
       partial: failures.length > 0,
       message: failures.length > 0
         ? 'Feedback partly saved'
-        : 'Feedback recorded and learning updated',
+        : 'Feedback recorded',
       decisionId,
       feedback,
       qualityScore,
       saved,
       failures,
+      flaggedForReview,
       learningUpdated: {
         themePattern: saved.themePattern,
-        parameterTuning: saved.parameterTuning,
-        qualityPrediction: saved.qualityPrediction,
         modeTracking: saved.modeTracking
       }
     });
