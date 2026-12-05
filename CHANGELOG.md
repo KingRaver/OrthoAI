@@ -1,5 +1,19 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (Gate Step 2 ticked)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Ticks Gate Step 2 with the merge commit of PR #51 (`d6a6de2`). All four gate steps are now done, so Phase 0 (R1-01) can start.
+  - Renames the heading "Next step: Gate Step 2, the on-machine tests (T1 to T4)" to "Gate Step 2: the on-machine tests (done 2026-12-05)", and updates the Phase 5 gate's link to it.
+- **CI** (`.github/workflows/ci.yml`)
+  - Sets `ONNXRUNTIME_NODE_INSTALL: skip`, so `npm ci` on GitHub's Linux machines no longer downloads onnxruntime's CUDA files from api.nuget.org. CI has no GPU and never used them, and that download timing out failed the Test job and then the Lint job on 2026-12-05.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `.github/workflows/ci.yml`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (Long text, pair test, lesson drafting, gate narrowed)
 
 ### Changed

@@ -10,6 +10,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# onnxruntime-node (via @chroma-core/default-embed) downloads CUDA files from api.nuget.org on Linux x64 during
+# npm ci. CI has no GPU and never uses them, and the download timing out failed whole jobs (2026-12-05).
+# The CPU build used by the app and tests ships inside the npm package.
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   lint:
     name: Lint
