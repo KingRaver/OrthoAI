@@ -1,5 +1,21 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (Long text, pair test, lesson drafting, gate narrowed)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Records the long-text test (M20): made-up clinic lists of up to about 12,500 tokens with planted wristband codes. Gemma 4 12B found 120 of 120 codes, Gemma 4 E4B 119, Qwen Q4 117, Qwen Q5 113, Apertus 41 and BioMistral 5 of 60. BioMistral answered only the first question and gave empty answers on the largest lists, well below the 8,192 tokens the app assumes.
+  - Records the pair test under real load (M21), Gemma 4 E4B with Qwen Q4: it failed in the first minute when macOS refused E4B's GPU memory. Records the test-script mistake that hid the errors, and its fix.
+  - Records part 1 of the lesson-drafting test (M22, 179 of 800 drafts): with the JSON schema on, every draft passed; with it off, almost every draft was correct JSON inside a code fence.
+  - New decision D25: Gate Step 2 now covers only what Phases 0 to 4 depend on, and is complete. The pair re-run, the rest of the lesson test, T4 and the 60-case set move to a new gate at the start of Phase 5. BioMistral through the app moves to Phase 4 (R1-28).
+- **Private learning spec** (`specs/PRIVATE_LEARNING.md`)
+  - Section 6 adds the four layers a lesson draft passes through: the server's JSON schema, a small logged normaliser, a strict validator using the same schema, and a one-line reject record. R1-42 points to it.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `specs/PRIVATE_LEARNING.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-04 (Qwen Q5_K_M on the benchmark cases)
 
 ### Changed

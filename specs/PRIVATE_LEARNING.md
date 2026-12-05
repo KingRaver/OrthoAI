@@ -213,6 +213,22 @@ A lesson may not contain: names, dates, places, exact ages, ID numbers, contact 
 
 Limits on the library: at most **50 active lessons**, at most **5 new drafts per run**, at most **200 pending drafts** (oldest dropped with a record). Drafts that fail a check are kept as a one-line reason only, with no text.
 
+### How a draft becomes a valid lesson (operator, 2026-12-05)
+
+A draft passes through four layers. Each layer has one job, so a layer can be changed or swapped without touching the others.
+
+| Layer | Job | Rules |
+|-------|-----|-------|
+| 1. Constraint | The model server holds the model to the lesson's JSON schema while it writes (grammar on) | The main guarantee. Every draft is written with it whenever the server supports it |
+| 2. Normaliser | Fixes known wrapping before the check | Only named steps, each tested. The first and only step for now: remove one ```` ```json ```` fence around the whole reply. Each time a step fires, it is logged |
+| 3. Validator | Strict check of the result | The same schema object as layer 1, then the field rules in the table above, sources checked against `knowledge_evidence`, then the privacy check (section 7). Anything else fails |
+| 4. Reject | Records a failed draft | One-line reason only, with no text (above) |
+
+- **One definition of the format.** The schema is written once and used by both layer 1 and layer 3. Changing a field or a limit there changes both.
+- **Layer 2 stays small.** It only removes wrapping and never edits field contents. A new step needs a test and the operator's approval. Its log shows when a model starts to depend on it.
+- **Swappable parts.** A different model, server, privacy detector or source store changes one layer only. If a server cannot apply the schema, layers 2 and 3 still enforce the format.
+- **Why.** In the lesson test (2026-12-05), Gemma 4 E4B with the schema on passed every draft so far. With it off, almost every draft was correct JSON inside a ```` ```json ```` fence, which a strict check rejects.
+
 ## 7. The checks
 
 If any check cannot run, the lesson is **rejected**, never passed.
