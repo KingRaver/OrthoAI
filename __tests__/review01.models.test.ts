@@ -257,10 +257,12 @@ describe('REVIEW_01 context size (F18, R1-27)', () => {
     expect(result.droppedBlocks[0]).toBe('references');
     expect(result.droppedBlocks).toContain('knowledge');
     expect(result.droppedBlocks).not.toContain('patient case');
-    expect(result.systemPrompt).toContain('## patient case');
-    expect(result.systemPrompt).not.toContain('## knowledge');
+    // R02-M3: the kept blocks come back as context text; the system prompt holds the instructions only.
+    expect(result.systemPrompt).toBe('b'.repeat(1500));
+    expect(result.contextText).toContain('## patient case');
+    expect(result.contextText).not.toContain('## knowledge');
     // What is kept is whole: no block is cut part way.
-    expect(result.systemPrompt).toContain('a'.repeat(600));
+    expect(result.contextText).toContain('a'.repeat(600));
     // The newest message is never cut, and the report says what was left out.
     expect(result.history[result.history.length - 1].content).toBe('newest question');
     expect(result.note).toMatch(/Left out to fit the model's size limit \(2048 tokens\).*knowledge/);

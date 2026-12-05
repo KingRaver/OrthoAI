@@ -54,6 +54,7 @@ describe('tools', () => {
   });
 
   it('executes calculator tool calls and appends tool messages', async () => {
+    process.env.ENABLE_GENERIC_TOOLS = 'true'; // R02-M3: only tools that are switched on run
     const messages: ChatCompletionMessageParam[] = [
       { role: 'user', content: 'calculate 2 + 2' },
     ];
@@ -77,6 +78,7 @@ describe('tools', () => {
   });
 
   it('returns structured tool errors for unknown tools and invalid arguments', async () => {
+    process.env.ENABLE_GENERIC_TOOLS = 'true';
     const unknownResult = await executeTools(
       [makeToolCall('tool_2', 'unknown_tool', '{}')],
       []
@@ -88,7 +90,7 @@ describe('tools', () => {
     }
 
     const unknownParsed = JSON.parse(unknownContent) as { error: string; tool: string };
-    expect(unknownParsed.error).toContain('Unknown tool');
+    expect(unknownParsed.error).toContain('is not enabled');
     expect(unknownParsed.tool).toBe('unknown_tool');
 
     const invalidArgsResult = await executeTools(
@@ -104,5 +106,40 @@ describe('tools', () => {
     const invalidParsed = JSON.parse(invalidContent) as { error: string; tool: string };
     expect(invalidParsed.error).toContain('Invalid tool arguments JSON');
     expect(invalidParsed.tool).toBe('calculator');
+  });
+
+  // R02-M3 (F22d): the executor runs only tools that getTools() lists. The model's output is untrusted,
+  // so a tool the model was never offered must not run just because it names one.
+  describe('F22d: the executor refuses tools that getTools() does not list', () => {
+    const run = async (name: string, args: Record<string, unknown>, allowedTools?: string[]) => {
+      const result = await executeTools(
+        [makeToolCall('t', name, JSON.stringify(args))],
+        [],
+        allowedTools ? { allowedTools } : undefined
+      );
+      return JSON.parse(String(result[0].content)) as { error?: string; result?: number; tool?: string };
+    };
+
+    it('refuses everything when generic tools are off, even a tool that exists', async () => {
+      delete process.env.ENABLE_GENERIC_TOOLS;
+      const reply = await run('calculator', { expression: '2 + 2' });
+      expect(reply.error).toBe('Tool calculator is not enabled');
+      expect(reply.result).toBeUndefined();
+    });
+
+    it('refuses code_exec unless code execution is switched on, and never runs its handler', async () => {
+      process.env.ENABLE_GENERIC_TOOLS = 'true';
+      delete process.env.ENABLE_CODE_EXEC;
+      const reply = await run('code_exec', { code: 'print(1)', language: 'python' });
+      expect(reply.error).toBe('Tool code_exec is not enabled');
+    });
+
+    it('runs a listed tool, and an allowlist can narrow it further but never widen it', async () => {
+      process.env.ENABLE_GENERIC_TOOLS = 'true';
+      expect((await run('calculator', { expression: '3 * 3' })).result).toBe(9);
+      expect((await run('calculator', { expression: '3 * 3' }, ['get_weather'])).error).toBe('Tool calculator is not enabled');
+      // code_exec is not offered, so naming it in allowedTools does not turn it on.
+      expect((await run('code_exec', { code: '1' }, ['code_exec'])).error).toBe('Tool code_exec is not enabled');
+    });
   });
 });

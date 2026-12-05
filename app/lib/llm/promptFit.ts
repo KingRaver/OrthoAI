@@ -45,10 +45,15 @@ export interface PromptFitInput {
   requestedMaxTokens: number;
   /** Defaults to a cautious estimate. */
   countTokens?: TokenCounter;
+  /** Text the context frame adds when at least one block is sent (R02-M3); counted so the budget is true. */
+  contextFrameText?: string;
 }
 
 export interface PromptFitResult {
+  /** The standing instructions only. Retrieved text is in contextText (R02-M3). */
   systemPrompt: string;
+  /** The blocks that were kept, joined. Empty when none. It goes in a context message, not the system prompt. */
+  contextText: string;
   history: ChatCompletionMessageParam[];
   droppedBlocks: string[];
   droppedTurns: number;
@@ -73,6 +78,7 @@ export async function fitPromptToContext(input: PromptFitInput): Promise<PromptF
 
   // Each piece is counted once; the totals below only add these numbers.
   const baseTokens = (await count(basePrompt)) + MESSAGE_OVERHEAD_TOKENS;
+  const frameTokens = input.contextFrameText ? await count(input.contextFrameText) : 0;
   const blockTokens = new Map<PromptBlock, number>();
   for (const block of blocks) blockTokens.set(block, await count(block.text));
   const turnTokens = new Map<ChatCompletionMessageParam, number>();
@@ -80,6 +86,7 @@ export async function fitPromptToContext(input: PromptFitInput): Promise<PromptF
 
   const total = () =>
     baseTokens +
+    (blocks.length > 0 ? frameTokens : 0) +
     blocks.reduce((sum, block) => sum + (blockTokens.get(block) ?? 0), 0) +
     history.reduce((sum, turn) => sum + (turnTokens.get(turn) ?? 0), 0);
 
@@ -118,7 +125,8 @@ export async function fitPromptToContext(input: PromptFitInput): Promise<PromptF
     : null;
 
   return {
-    systemPrompt: basePrompt + blocks.map(b => b.text).join(''),
+    systemPrompt: basePrompt,
+    contextText: blocks.map(b => b.text).join(''),
     history,
     droppedBlocks,
     droppedTurns,
