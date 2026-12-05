@@ -6,6 +6,7 @@
 - **Retrieved text no longer has system authority (R02-M3).** Memory, the patient case, knowledge, evidence and references were appended to the system prompt. They are now one delimited user-role message in front of the newest question (`app/lib/llm/contextMessage.ts`), marked as background and not instructions, with the two marker phrases rewritten inside retrieved text so it cannot close its own block. The system prompt is the standing instructions plus one fixed paragraph, added only when a block is sent. This is the code behind CodeQL alert #27 (system prompt injection).
 - **A tool the model names but was not offered no longer runs.** `executeTools` runs only tools that `getTools()` lists; others get `Tool X is not enabled` and their handler never loads.
 - **The chat's Tools toggle now gates tools.** The strategy used to override it; now tools need the toggle on and the strategy allowing them.
+- **The mode a client sends is checked.** `manualModeOverride` selects one of the app's mode definitions; it was used unchecked, so an unknown value crashed the request with a 500 (the lookup returned nothing) and CodeQL still traced it into the system prompt. `parseInteractionMode` (`app/lib/domain/modeDefinitions.ts`) now returns the app's own mode name or refuses the request with HTTP 400 before anything is saved or sent to a model. The chat screen only sends valid modes.
 
 ### Changed
 - `getTools` moved to `app/lib/tools/enabled.ts` (still exported from `app/lib/tools`). The R1-27 size fitting counts the context frame and returns the kept blocks separately.
@@ -14,11 +15,12 @@
 - **F21a** (`__tests__/review01.streaming-ui.test.tsx`) now waits for the context note. It checked for it at once, but the chat screen sets it when the stream closes, so the test failed about once in four full runs while lint and build ran in parallel.
 
 ### Added
-- **F22** (`__tests__/review02.m3.test.ts`, `__tests__/tools.test.ts`): 8 tests. Two older tool tests were changed because they ran tools with no flag set.
+- **F22** (`__tests__/review02.m3.test.ts`, `__tests__/tools.test.ts`): 10 tests. Two older tool tests were changed because they ran tools with no flag set.
 
 ### Files Modified
 - `app/api/llm/route.ts`
 - `app/lib/llm/promptFit.ts`
+- `app/lib/domain/modeDefinitions.ts`
 - `app/lib/llm/contextMessage.ts` (new)
 - `app/lib/tools/executor.ts`, `app/lib/tools/index.ts`, `app/lib/tools/enabled.ts` (new)
 - `__tests__/review02.m3.test.ts` (new), `__tests__/tools.test.ts`, `__tests__/review01.models.test.ts`

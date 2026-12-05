@@ -32,6 +32,7 @@ import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRe
 import { logger } from '@/app/lib/system/logger';
 import { validateChatScope } from '@/app/lib/cases/scope';
 import { prepareHistory } from '@/app/lib/llm/history';
+import { parseInteractionMode } from '@/app/lib/domain/modeDefinitions';
 import { ModelCallCancelledError } from '@/app/lib/llm/timeout';
 import type { WorkflowEvent, WorkflowRunOptions } from '@/app/lib/strategy/workflows/events';
 import {
@@ -157,10 +158,21 @@ export async function POST(req: NextRequest) {
       useMemory: requestedUseMemory = true,
       memoryPreferences,
       filePath, // Optional: file path for domain detection
-      manualModeOverride, // Optional: user-selected mode ('clinical-consult' | 'treatment-decision' | 'surgical-planning' | 'complications-risk' | 'imaging-dx' | 'rehab-rtp' | 'evidence-brief')
+      manualModeOverride: rawManualModeOverride, // Optional: user-selected mode, checked below against the modes the app defines
       caseId, // Optional: patient case ID for context injection
       researchMode = false, // Optional: enables remote evidence refresh (PubMed/Cochrane)
     } = requestBody;
+
+    // R02-M3: the mode picks one of the app's own mode definitions. A value that is not one of them is
+    // refused before anything is saved or sent to a model; before, it crashed the request with a 500.
+    const parsedMode = parseInteractionMode(rawManualModeOverride);
+    if (parsedMode === null) {
+      return NextResponse.json(
+        { error: 'Unknown mode.', conversationId: typeof conversationId === 'string' ? conversationId : null },
+        { status: 400 }
+      );
+    }
+    const manualModeOverride = parsedMode;
 
     if (memoryPreferences && typeof memoryPreferences === 'object') {
       const normalizedMemoryPreferences = normalizeMemoryRuntimePreferences(

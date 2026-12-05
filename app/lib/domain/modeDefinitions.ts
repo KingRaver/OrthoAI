@@ -248,6 +248,17 @@ TONE: Senior clinician, decisive and specific.`,
 };
 
 /**
+ * R02-M3: a mode name from a request, checked against the modes this app defines.
+ * Returns the mode (taken from the app's own list, never the request's text), `undefined` when none
+ * was sent (missing, null or an empty string), and `null` when the value is not a known mode.
+ */
+export function parseInteractionMode(value: unknown): InteractionMode | undefined | null {
+  if (value === undefined || value === null || value === '') return undefined;
+  if (typeof value !== 'string') return null;
+  return (Object.keys(MODE_DEFINITIONS) as InteractionMode[]).find(mode => mode === value) ?? null;
+}
+
+/**
  * Get mode definition by name
  */
 export function getModeDefinition(mode: InteractionMode): ModeDefinition {
