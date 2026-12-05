@@ -55,8 +55,9 @@ export abstract class BaseStrategy {
     size: '3B' | '7B' | '16B',
     availableModels: string[]
   ): string {
+    // R1-56 (D24): BioMistral is the only built-in model, so every size maps to it.
     const modelMap: Record<string, string> = {
-      '3B': 'meditron-7b',
+      '3B': 'biomistral-7b-instruct',
       '7B': 'biomistral-7b-instruct',
       '16B': 'biomistral-7b-instruct'
     };

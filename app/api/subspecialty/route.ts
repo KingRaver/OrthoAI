@@ -69,13 +69,13 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === 'set_weights') {
-    if (typeof body?.subspecialty !== 'string' || typeof body?.biomistralWeight !== 'number' || typeof body?.meditronWeight !== 'number') {
+    if (typeof body?.subspecialty !== 'string' || typeof body?.biomistralWeight !== 'number' || typeof body?.secondWeight !== 'number') {
       return NextResponse.json(
-        { error: 'subspecialty, biomistralWeight, and meditronWeight are required' },
+        { error: 'subspecialty, biomistralWeight, and secondWeight are required' },
         { status: 400 }
       );
     }
-    const weights = manager.setWeights(body.subspecialty, body.biomistralWeight, body.meditronWeight);
+    const weights = manager.setWeights(body.subspecialty, body.biomistralWeight, body.secondWeight);
     return NextResponse.json({ weights });
   }
 

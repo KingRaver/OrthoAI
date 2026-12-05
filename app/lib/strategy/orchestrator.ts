@@ -3,6 +3,7 @@ import { StrategyDecision } from './types';
 import { ModelChainWorkflow, type ChainFailedStep } from './workflows/chain';
 import { EnsembleWorkflow } from './workflows/ensemble';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
+import type { WorkflowRunOptions } from './workflows/events';
 
 type CombinedWorkflowMetadata = {
   type: 'combined';
@@ -45,7 +46,8 @@ export class MultiModelOrchestrator {
   static async executeWorkflow(
     decision: StrategyDecision,
     messages: ChatCompletionMessageParam[],
-    userQuestion: string
+    userQuestion: string,
+    run: WorkflowRunOptions = {}
   ): Promise<{
     response: string;
     /** The model whose text is the answer (the last step that produced text, or the ensemble winner). */
@@ -59,13 +61,14 @@ export class MultiModelOrchestrator {
         ensembleConfig,
         messages,
         userQuestion,
-        { maxTokens: decision.maxTokens }
+        { maxTokens: decision.maxTokens, signal: run.signal, onEvent: run.onEvent }
       );
 
       const chainConfig = decision.modelChain;
       const chainResult = await ModelChainWorkflow.executeChain(chainConfig, messages, {
         maxTotalTokens: decision.maxTokens,
-        initialResponse: ensembleResult.response
+        initialResponse: ensembleResult.response,
+        ...run
       });
 
       return {
@@ -92,7 +95,8 @@ export class MultiModelOrchestrator {
     if (decision.modelChain?.enabled) {
       const chainConfig = decision.modelChain;
       const chainResult = await ModelChainWorkflow.executeChain(chainConfig, messages, {
-        maxTotalTokens: decision.maxTokens
+        maxTotalTokens: decision.maxTokens,
+        ...run
       });
       
       return {
@@ -114,7 +118,7 @@ export class MultiModelOrchestrator {
         ensembleConfig,
         messages,
         userQuestion,
-        { maxTokens: decision.maxTokens }
+        { maxTokens: decision.maxTokens, signal: run.signal, onEvent: run.onEvent }
       );
 
       return {

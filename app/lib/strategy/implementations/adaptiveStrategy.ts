@@ -2,6 +2,7 @@
 import { BaseStrategy } from '../baseStrategy';
 import { StrategyAnalytics } from '../analytics/tracker';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
+import { getSecondModel } from '@/app/lib/llm/config';
 import {
   StrategyDecision,
   StrategyContext,
@@ -12,7 +13,7 @@ import {
 
 /**
  * Adaptive Strategy (ML-Driven)
- * Uses historical analytics + user feedback to pick BioMistral vs Meditron
+ * Uses historical analytics + user feedback to pick BioMistral vs the optional second model (not registered)
  */
 
 export class AdaptiveStrategy extends BaseStrategy {
@@ -33,7 +34,7 @@ export class AdaptiveStrategy extends BaseStrategy {
       const [strategyPerf, modelPerfPrimary, modelPerfFast] = await Promise.all([
         this.analytics.getStrategyPerformance('balanced'),
         this.analytics.getModelPerformance('biomistral-7b-instruct'),
-        this.analytics.getModelPerformance('meditron-7b')
+        this.analytics.getModelPerformance(getSecondModel() ?? 'biomistral-7b-instruct')
       ]);
 
       // R1-50 (D16): settings are not tuned from votes.
@@ -101,13 +102,14 @@ export class AdaptiveStrategy extends BaseStrategy {
     confidence: number;
   } {
     const isConstrained = resources.availableRAM < 8000 || resources.cpuUsage > 75;
+    const secondModel = getSecondModel();
 
     let scorePrimary = modelPrimary.successRate * (1 + Math.min(complexity / 300, 0.4));
     let scoreFast = modelFast.successRate * (1 - Math.min(complexity / 200, 0.3));
 
     if (themeDetection && themeDetection.confidence > 0.7) {
       const themeBoost = 0.15 * themeDetection.confidence;
-      if (themeDetection.suggestedModel.includes('meditron')) {
+      if (secondModel && themeDetection.suggestedModel === secondModel) {
         scoreFast += themeBoost;
       } else {
         scorePrimary += themeBoost;
@@ -117,13 +119,13 @@ export class AdaptiveStrategy extends BaseStrategy {
     let model, alternative, confidence, reasoning, temperature;
 
     if (isConstrained || scoreFast > scorePrimary * 0.95) {
-      model = 'meditron-7b';
+      model = secondModel ?? 'biomistral-7b-instruct';
       alternative = 'biomistral-7b-instruct';
       confidence = scoreFast;
-      reasoning = `Meditron favored (fast: ${scoreFast.toFixed(2)} vs BioMistral: ${scorePrimary.toFixed(2)})`;
+      reasoning = `${secondModel ?? 'BioMistral'} favored (fast: ${scoreFast.toFixed(2)} vs BioMistral: ${scorePrimary.toFixed(2)})`;
     } else {
       model = 'biomistral-7b-instruct';
-      alternative = 'meditron-7b';
+      alternative = secondModel ?? 'biomistral-7b-instruct';
       confidence = scorePrimary;
       reasoning = `BioMistral favored for complexity ${complexity} (score ${scorePrimary.toFixed(2)})`;
     }

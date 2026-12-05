@@ -2,7 +2,10 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { ModelChainConfig, ModelChainStep } from '../types';
 import { getLlmChatUrlForModel } from '@/app/lib/llm/config';
-import { fetchWithModelTimeout } from '@/app/lib/llm/timeout';
+import { fetchModelStream, fetchWithModelTimeout, ModelCallCancelledError } from '@/app/lib/llm/timeout';
+import { fitRequestToModel } from '@/app/lib/llm/contextSize';
+import { readChatStream } from '@/app/lib/llm/sse';
+import type { WorkflowRunOptions } from './events';
 
 type LlmChatRequest = {
   model: string;
@@ -10,6 +13,7 @@ type LlmChatRequest = {
   temperature: number;
   top_p: number;
   stream: boolean;
+  stream_options?: { include_usage: boolean };
   max_tokens?: number;
 };
 
@@ -32,7 +36,7 @@ export class ModelChainWorkflow {
       timeoutMs?: number;
       mergeStrategy?: 'last' | 'concat' | 'vote';
       initialResponse?: string;
-    } = {}
+    } & WorkflowRunOptions = {}
   ): Promise<{
     finalResponse: string;
     chainResults: ChainStepResult[];
@@ -51,9 +55,17 @@ export class ModelChainWorkflow {
 
     console.log(`[Chain] Starting ${config.steps.length}-step chain`);
 
+    // R1-29: the last step's text is streamed only when it is also the answer ('last' merge).
+    const streamLastStep = options.streamText === true && (config.mergeStrategy || 'vote') === 'last';
+
     for (let i = 0; i < config.steps.length; i++) {
       const step = config.steps[i];
       const stepStart = Date.now();
+      const isLast = i === config.steps.length - 1;
+
+      // Cancel stops the whole chain, not just this step.
+      if (options.signal?.aborted) throw new ModelCallCancelledError();
+      options.onEvent?.({ type: 'progress', phase: step.role, model: step.model, status: 'started', step: i + 1, steps: config.steps.length });
 
       try {
         const stepMaxTokens = typeof options.maxTotalTokens === 'number'
@@ -64,8 +76,12 @@ export class ModelChainWorkflow {
           step,
           messages,
           currentResponse,
-          i === config.steps.length - 1,
-          stepMaxTokens
+          isLast,
+          stepMaxTokens,
+          {
+            signal: options.signal,
+            onText: streamLastStep && isLast ? delta => options.onEvent?.({ type: 'text', delta }) : undefined,
+          }
         );
 
         chainResults.push(stepResult);
@@ -73,8 +89,13 @@ export class ModelChainWorkflow {
         totalTokens += stepResult.tokensUsed;
 
         console.log(`[Chain:${step.role}] ${stepResult.tokensUsed}t | conf: ${stepResult.confidence?.toFixed(2)}`);
+        options.onEvent?.({ type: 'progress', phase: step.role, model: step.model, status: 'done', step: i + 1, steps: config.steps.length });
 
       } catch (error: unknown) {
+        if (error instanceof ModelCallCancelledError || options.signal?.aborted) {
+          throw error instanceof ModelCallCancelledError ? error : new ModelCallCancelledError();
+        }
+        options.onEvent?.({ type: 'progress', phase: step.role, model: step.model, status: 'failed', step: i + 1, steps: config.steps.length });
         const errorMessage = error instanceof Error ? error.message : String(error);
         console.error(`[Chain:${step.role}] Error:`, error);
         // Keep the last good draft in currentResponse. The error is recorded
@@ -111,7 +132,8 @@ export class ModelChainWorkflow {
     baseMessages: ChatCompletionMessageParam[],
     previousOutput: string,
     isFinalStep: boolean,
-    maxTokens?: number
+    maxTokens?: number,
+    run: { signal?: AbortSignal; onText?: (delta: string) => void } = {}
   ): Promise<ChainStepResult> {
     const stepStart = Date.now();
 
@@ -172,28 +194,67 @@ export class ModelChainWorkflow {
       top_p: 0.9,
       stream: false,
     };
-    if (typeof maxTokens === 'number') {
+    // R1-27: prompt plus reply must fit this model's context size. When it cannot, this step
+    // fails with a clear message and is reported as a check that did not run (R1-12).
+    const fit = await fitRequestToModel(step.model, messages, maxTokens ?? Number.MAX_SAFE_INTEGER);
+    if (fit.contextTokens !== null) {
+      body.max_tokens = fit.maxTokens;
+    } else if (typeof maxTokens === 'number') {
       body.max_tokens = maxTokens;
     }
 
-    const response = await fetchWithModelTimeout(getLlmChatUrlForModel(step.model), {
+    const requestInit: RequestInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Connection': 'keep-alive'
       },
-      body: JSON.stringify(body)
-    });
+      signal: run.signal,
+    };
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`LLM server error: ${response.status} - ${error}`);
+    let output: string;
+    let tokensUsed: number;
+
+    if (run.onText) {
+      // R1-29: stream this step's text to the reader as it is written. The time limit keeps running
+      // while the body is read, and Cancel aborts the model request.
+      body.stream = true;
+      body.stream_options = { include_usage: true };
+      const { response, release, timeoutError } = await fetchModelStream(getLlmChatUrlForModel(step.model), {
+        ...requestInit,
+        body: JSON.stringify(body),
+      });
+      try {
+        if (!response.ok) {
+          const error = await response.text();
+          throw new Error(`LLM server error: ${response.status} - ${error}`);
+        }
+        const streamed = await readChatStream(response, run.onText);
+        output = streamed.text.trim();
+        tokensUsed = streamed.totalTokens ?? output.length / 4;
+      } catch (error) {
+        const timeout = timeoutError();
+        if (timeout) throw timeout;
+        if (run.signal?.aborted) throw new ModelCallCancelledError();
+        throw error;
+      } finally {
+        release();
+      }
+    } else {
+      const response = await fetchWithModelTimeout(getLlmChatUrlForModel(step.model), {
+        ...requestInit,
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`LLM server error: ${response.status} - ${error}`);
+      }
+
+      const completion = (await response.json()) as LlmChatResponse;
+      output = completion.choices?.[0]?.message?.content?.trim() || '';
+      tokensUsed = completion.usage?.total_tokens ?? output.length / 4;
     }
-
-    const completion = (await response.json()) as LlmChatResponse;
-
-    const output = completion.choices?.[0]?.message?.content?.trim() || '';
-    const tokensUsed = completion.usage?.total_tokens ?? output.length / 4;
 
     const confMatch = output.match(/confidence[:\s]*([0-9.]+)/i);
     const confidence = confMatch ? parseFloat(confMatch[1]) : 0.7;

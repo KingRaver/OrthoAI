@@ -50,11 +50,11 @@ Stopped by R1-50 (D16). Nothing writes to it, no strategy reads its recommendati
 
 The workflow strategy is the only registered strategy:
 - Complexity score below 30: BioMistral alone
-- Otherwise: BioMistral and Meditron draft, one draft is selected using subspecialty weights, and BioMistral refines and reviews it
+- Otherwise: BioMistral drafts (with the optional second model from `LLM_SECOND_MODEL`, if set), one draft is selected using subspecialty weights, and BioMistral refines and reviews it
 
 Votes do not affect its temperature, token limit or tool setting. The subspecialty weights are stored in the main database (`app/lib/clinical/subspecialty.ts`).
 
-`adaptiveStrategy.ts`, which weighs historical performance to pick BioMistral or Meditron, is in the repository but is not registered, so it does not run.
+`adaptiveStrategy.ts`, which weighs historical performance to pick BioMistral or the optional second model, is in the repository but is not registered, so it does not run.
 
 ### 6. Quality Prediction Model
 **Location**: `app/lib/learning/qualityPredictor.ts`

@@ -14,9 +14,12 @@ type ModelRegistryRow = {
 type WeightRow = {
   subspecialty: string;
   biomistral_weight: number;
-  meditron_weight: number;
+  /** Weight of the workflow's second model. Stored in the `meditron_weight` column, which keeps its name so saved rows stay valid (R1-56). */
+  second_weight: number;
   updated_at: string;
 };
+
+const WEIGHT_COLUMNS = 'subspecialty, biomistral_weight, meditron_weight AS second_weight, updated_at';
 
 function generateId(prefix: string): string {
   const hash = createHash('sha1');
@@ -28,13 +31,13 @@ function normalizeSubspecialty(value: string): string {
   return value.trim().toLowerCase() || 'general';
 }
 
-function normalizeWeights(biomistralWeight: number, meditronWeight: number): { biomistral: number; meditron: number } {
+function normalizeWeights(biomistralWeight: number, secondWeight: number): { biomistral: number; second: number } {
   const b = Math.max(0.05, biomistralWeight);
-  const m = Math.max(0.05, meditronWeight);
+  const m = Math.max(0.05, secondWeight);
   const total = b + m;
   return {
     biomistral: Math.round((b / total) * 1000) / 1000,
-    meditron: Math.round((m / total) * 1000) / 1000,
+    second: Math.round((m / total) * 1000) / 1000,
   };
 }
 
@@ -126,7 +129,7 @@ export class SubspecialtyManager {
   getWeights(subspecialty: string): WeightRow {
     const normalized = normalizeSubspecialty(subspecialty);
     const row = this.db.prepare(`
-      SELECT * FROM subspecialty_ensemble_weights WHERE subspecialty = ?
+      SELECT ${WEIGHT_COLUMNS} FROM subspecialty_ensemble_weights WHERE subspecialty = ?
     `).get(normalized) as WeightRow | undefined;
 
     if (row) return row;
@@ -136,16 +139,16 @@ export class SubspecialtyManager {
       INSERT INTO subspecialty_ensemble_weights
       (subspecialty, biomistral_weight, meditron_weight, updated_at)
       VALUES (?, ?, ?, ?)
-    `).run(normalized, defaults.biomistral, defaults.meditron, new Date().toISOString());
+    `).run(normalized, defaults.biomistral, defaults.second, new Date().toISOString());
 
     return this.db.prepare(`
-      SELECT * FROM subspecialty_ensemble_weights WHERE subspecialty = ?
+      SELECT ${WEIGHT_COLUMNS} FROM subspecialty_ensemble_weights WHERE subspecialty = ?
     `).get(normalized) as WeightRow;
   }
 
-  setWeights(subspecialty: string, biomistralWeight: number, meditronWeight: number): WeightRow {
+  setWeights(subspecialty: string, biomistralWeight: number, secondWeight: number): WeightRow {
     const normalized = normalizeSubspecialty(subspecialty);
-    const weights = normalizeWeights(biomistralWeight, meditronWeight);
+    const weights = normalizeWeights(biomistralWeight, secondWeight);
     this.db.prepare(`
       INSERT INTO subspecialty_ensemble_weights
       (subspecialty, biomistral_weight, meditron_weight, updated_at)
@@ -154,7 +157,7 @@ export class SubspecialtyManager {
         biomistral_weight = excluded.biomistral_weight,
         meditron_weight = excluded.meditron_weight,
         updated_at = excluded.updated_at
-    `).run(normalized, weights.biomistral, weights.meditron, new Date().toISOString());
+    `).run(normalized, weights.biomistral, weights.second, new Date().toISOString());
 
     return this.getWeights(normalized);
   }
@@ -170,16 +173,16 @@ export class SubspecialtyManager {
     `).all(`%${normalized}%`) as Array<{ strategy_variant: string; avg_quality: number | null }>;
 
     let biomistral = 0.7;
-    let meditron = 0.3;
+    let second = 0.3;
     for (const row of rows) {
       if (row.strategy_variant === 'variant_a') {
         biomistral = row.avg_quality ?? biomistral;
       } else if (row.strategy_variant === 'variant_b') {
-        meditron = row.avg_quality ?? meditron;
+        second = row.avg_quality ?? second;
       }
     }
 
-    return this.setWeights(normalized, biomistral, meditron);
+    return this.setWeights(normalized, biomistral, second);
   }
 
   getBenchmarkSummary(subspecialty: string): {

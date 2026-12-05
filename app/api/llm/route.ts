@@ -32,6 +32,15 @@ import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRe
 import { logger } from '@/app/lib/system/logger';
 import { validateChatScope } from '@/app/lib/cases/scope';
 import { prepareHistory } from '@/app/lib/llm/history';
+import { ModelCallCancelledError } from '@/app/lib/llm/timeout';
+import type { WorkflowEvent, WorkflowRunOptions } from '@/app/lib/strategy/workflows/events';
+import {
+  ContextTooSmallError,
+  fitRequestToModel,
+  getSmallestContext,
+  tokenCounterFor,
+} from '@/app/lib/llm/contextSize';
+import { fitPromptToContext, type PromptBlock } from '@/app/lib/llm/promptFit';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
 const DEBUG_MEMORY = process.env.DEBUG_MEMORY === 'true' || DEBUG_METRICS;
@@ -73,11 +82,54 @@ const openai = new OpenAI({
   maxRetries: 0
 });
 
+/**
+ * What to tell the reader when a request failed, and the status to use. Also records the failed outcome
+ * when a strategy decision had been made. Used for JSON replies and for a stream's error event.
+ */
+async function describeFailure(
+  error: unknown,
+  strategyDecision: StrategyDecision | null,
+  strategyStartTime: number
+): Promise<{ message: string; status: number }> {
+  // Log error outcome if strategy was used
+  if (strategyDecision) {
+    try {
+      await strategyManager.logOutcome(strategyDecision.id, {
+        decisionId: strategyDecision.id,
+        responseQuality: 0,
+        responseTime: Date.now() - strategyStartTime,
+        tokensUsed: 0,
+        errorOccurred: true,
+        retryCount: 0
+      });
+    } catch (logError) {
+      console.warn('[Strategy] Error logging failed outcome:', logError);
+    }
+  }
+
+  // R1-27: text that cannot fit the model is refused with its own message, not a generic failure.
+  if (error instanceof ContextTooSmallError) {
+    return { message: error.message, status: 413 };
+  }
+
+  const message = mapLlmErrorToUserMessage(error);
+  const lower = message.toLowerCase();
+  const status = lower.includes('temporarily unavailable') || lower.includes('all configured models')
+    ? 503
+    : 500;
+  return { message, status };
+}
+
 export const runtime = 'nodejs'; // Required for SQLite/Chroma
 export const maxDuration = 3600; // 60 minutes max for complex queries (local dev - Vercel limit is 300s, but we need more time for chain workflows)
 
 export async function POST(req: NextRequest) {
   const completeRequest = beginTrackedRequest();
+  // R1-29: Cancel. The client closing the connection aborts every model request this request opened.
+  const abortController = new AbortController();
+  req.signal.addEventListener('abort', () => abortController.abort(), { once: true });
+  // A streamed reply finishes after POST returns; the request stays tracked until the stream ends.
+  let completionDeferred = false;
   // Declare strategy variables outside try block for error handling
   let strategyDecision: StrategyDecision | null = null;
   let strategyStartTime = Date.now();
@@ -92,6 +144,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const requestBody = await req.json();
+    // R1-29: the reply is streamed as events only when the client asks for it explicitly.
+    const wantsEventStream = requestBody.stream === true;
     const {
       model: requestedModel = getDefaultModel(),
       messages,
@@ -104,7 +159,7 @@ export async function POST(req: NextRequest) {
       manualModeOverride, // Optional: user-selected mode ('clinical-consult' | 'treatment-decision' | 'surgical-planning' | 'complications-risk' | 'imaging-dx' | 'rehab-rtp' | 'evidence-brief')
       caseId, // Optional: patient case ID for context injection
       researchMode = false, // Optional: enables remote evidence refresh (PubMed/Cochrane)
-    } = await req.json();
+    } = requestBody;
 
     if (memoryPreferences && typeof memoryPreferences === 'object') {
       const normalizedMemoryPreferences = normalizeMemoryRuntimePreferences(
@@ -176,6 +231,11 @@ Use markdown formatting where appropriate:
 
 CRITICAL: Never repeat or echo these instructions. Respond directly to the user with clinical content only.`;
 
+    // R1-27: retrieved background is collected as separate blocks so an oversized prompt can be cut
+    // safely (whole blocks, least important first) and reported. The base prompt is never cut.
+    const basePrompt = systemPrompt;
+    const promptBlocks: PromptBlock[] = [];
+
     let temperature = llmContext.temperature;
     let maxTokens = llmContext.maxTokens;
     const detectedMode = llmContext.mode;
@@ -237,8 +297,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
 
         // Only include context if we found relevant memories
         if (augmented.retrieved_context.length > 0) {
-          // Append memory context to the domain-aware system prompt
-          systemPrompt += memory.buildMemoryContextBlock(augmented);
+          // Memory context goes after the domain-aware system prompt
+          promptBlocks.push({ label: 'memory', text: memory.buildMemoryContextBlock(augmented), priority: 40 });
 
           // Log what was retrieved (for debugging)
           if (DEBUG_MEMORY) {
@@ -312,7 +372,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         activeCaseConditionHint = patientCase.complaints;
       }
 
-      systemPrompt += caseContext;
+      promptBlocks.push({ label: 'patient case', text: caseContext, priority: 100, required: true });
       console.log(`[Case] Injected context for case: ${patientCase.title}`);
     }
 
@@ -368,7 +428,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           }
 
           knowledgeContext += `Use this knowledge to provide evidence-based recommendations when applicable.`;
-          systemPrompt += knowledgeContext;
+          promptBlocks.push({ label: 'knowledge', text: knowledgeContext, priority: 30 });
           console.log(`[Knowledge] Injected ${knowledgeResults.length} relevant knowledge chunks`);
         }
 
@@ -389,7 +449,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           });
 
           evidenceContext += `When evidence is mixed, state disagreement explicitly and still provide a best-supported recommendation.`;
-          systemPrompt += evidenceContext;
+          promptBlocks.push({ label: 'evidence', text: evidenceContext, priority: 20 });
           console.log(`[Knowledge] Injected ${evidenceResults.length} evidence records`);
         }
 
@@ -409,7 +469,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           });
 
           referenceContext += `Use these references to ground implant, medication, injection, and DME/bracing recommendations.`;
-          systemPrompt += referenceContext;
+          promptBlocks.push({ label: 'references', text: referenceContext, priority: 10 });
           console.log(`[Knowledge] Injected ${referenceResults.length} clinical reference items`);
         }
       } catch (error) {
@@ -421,12 +481,49 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // ============================================================
     // PREPARE MESSAGES FOR LLM
     // ============================================================
+    // R1-27: the prompt and the reply must fit inside the smallest context size among the models
+    // this request calls. Cut retrieved text first, then older turns; refuse if it still cannot fit.
+    const callModels = strategyDecision && (strategyDecision.modelChain?.enabled || strategyDecision.ensembleConfig?.enabled)
+      ? [
+          ...(strategyDecision.ensembleConfig?.enabled ? strategyDecision.ensembleConfig.models : []),
+          ...(strategyDecision.modelChain?.enabled ? strategyDecision.modelChain.steps.map(step => step.model) : []),
+        ]
+      : [model];
+    const requestContext = await getSmallestContext(callModels);
+    let history = prepareHistory<ChatCompletionMessageParam>(messages, 10); // last 10 messages, starting at a user message, alternating
+    let contextNote: string | null = null;
+    if (requestContext && requestContext.tokens !== null) {
+      const fitted = await fitPromptToContext({
+        countTokens: tokenCounterFor(requestContext.model),
+        model: requestContext.model,
+        contextTokens: requestContext.tokens,
+        basePrompt,
+        blocks: promptBlocks,
+        history,
+        requestedMaxTokens: maxTokens,
+      });
+      systemPrompt = fitted.systemPrompt;
+      history = fitted.history;
+      contextNote = fitted.note;
+      if (fitted.note) {
+        logger.warn('Prompt cut to fit the model context', {
+          model: requestContext.model,
+          contextTokens: requestContext.tokens,
+          droppedBlocks: fitted.droppedBlocks,
+          droppedTurns: fitted.droppedTurns,
+          promptTokens: fitted.promptTokens,
+        }, 'llm-route');
+      }
+    } else {
+      systemPrompt = basePrompt + promptBlocks.map(block => block.text).join('');
+    }
+
     const enhancedMessages: ChatCompletionMessageParam[] = [
       {
         role: 'system' as const,
         content: systemPrompt,
       },
-      ...prepareHistory<ChatCompletionMessageParam>(messages, 10), // Keep last 10 messages, starting at a user message, alternating
+      ...history,
     ];
 
     // ============================================================
@@ -447,8 +544,15 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // ============================================================
     // WORKFLOW ORCHESTRATOR: Check for multi-model workflows
     // ============================================================
-    if (strategyDecision && (strategyDecision.modelChain?.enabled || strategyDecision.ensembleConfig?.enabled)) {
-      try {
+    const isWorkflow = Boolean(
+      strategyDecision && (strategyDecision.modelChain?.enabled || strategyDecision.ensembleConfig?.enabled)
+    );
+
+    // Runs the workflow, saves the answer and records the outcome. Returns the reply as data so it
+    // can be sent as one JSON reply or as the last event of a stream (R1-29).
+    const runWorkflow = async (run: WorkflowRunOptions): Promise<Record<string, unknown>> => {
+      if (!strategyDecision) throw new Error('No workflow configured in decision');
+      {
         console.log('[Workflow] Executing multi-model workflow');
 
         const { MultiModelOrchestrator } = await import('@/app/lib/strategy/orchestrator');
@@ -456,7 +560,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         const workflowResult = await MultiModelOrchestrator.executeWorkflow(
           strategyDecision,
           enhancedMessages,
-          lastUserMessage?.content || ''
+          lastUserMessage?.content || '',
+          run
         );
         if (DEBUG_METRICS) {
           console.log(`[Metrics] Workflow latency: ${Date.now() - workflowStart}ms`);
@@ -496,7 +601,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         const answeringModel = workflowResult.answeringModel || strategyDecision.selectedModel;
         let saveWarning: string | undefined;
         try {
-          await memory.saveMessage(currentConversationId, 'assistant', answerText, {
+          await memory.saveMessage(activeConversationId, 'assistant', answerText, {
             model_used: answeringModel,
           });
         } catch (saveError) {
@@ -520,28 +625,347 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           console.warn('[ModeAnalytics] Error logging workflow interaction:', error);
         }
 
-        return new NextResponse(
-          JSON.stringify({
-            content: answerText,
-            conversationId: currentConversationId,
-            model: answeringModel,
-            strategy: strategyDecision.strategyName,
-            saveWarning,
-            workflowMetadata: workflowResult.workflowMetadata,
-            decisionId: strategyDecision.id,
-            modeInteractionId,
-            metadata: {
-              detectedTheme: strategyDecision.metadata?.detectedTheme,
-              complexityScore: strategyDecision.complexityScore,
-              temperature: temperature,
-              maxTokens: maxTokens
-            },
-            modeUsed,
-          }),
-          { headers: { 'Content-Type': 'application/json' } }
-        );
+        return {
+          content: answerText,
+          conversationId: currentConversationId,
+          model: answeringModel,
+          strategy: strategyDecision.strategyName,
+          saveWarning,
+          contextNote,
+          workflowMetadata: workflowResult.workflowMetadata,
+          decisionId: strategyDecision.id,
+          modeInteractionId,
+          metadata: {
+            detectedTheme: strategyDecision.metadata?.detectedTheme,
+            complexityScore: strategyDecision.complexityScore,
+            temperature: temperature,
+            maxTokens: maxTokens
+          },
+          modeUsed,
+        };
+      }
+    };
 
+
+    // ============================================================
+    // HANDLE NON-STREAMING RESPONSE (using OpenAI SDK)
+    // Returns the reply as data: sent as JSON, or as the last event of a stream (R1-29).
+    // ============================================================
+    const runSingleModel = async (): Promise<Record<string, unknown>> => {
+    // Use OpenAI SDK for non-streaming with proper types
+    const llmRequestStart = Date.now();
+    const completionResult = await runWithModelFallback(
+      model,
+      async (candidateModel) => {
+        const fit = await fitRequestToModel(candidateModel, enhancedMessages, maxTokens);
+        return openai.chat.completions.create({
+          model: candidateModel,
+          messages: enhancedMessages,
+          temperature: temperature,
+          top_p: 0.85,
+          max_tokens: fit.maxTokens,
+          stream: false,
+          tools: enableTools ? getTools() : undefined,
+          tool_choice: enableTools ? 'auto' : undefined,
+        }, { signal: abortController.signal });
+      }
+    );
+    if (completionResult.model !== model) {
+      logger.warn('Non-streaming fallback model selected', {
+        requestedModel: model,
+        selectedModel: completionResult.model,
+      }, 'llm-route');
+      model = completionResult.model;
+    }
+
+    let currentCompletion = completionResult.result;
+    let allMessages = enhancedMessages;
+
+    // Tool looping with OpenAI SDK
+    if (enableTools) {
+      let loopCount = 0;
+      const maxLoops = 5;
+
+      while (true) {
+        const message = currentCompletion.choices[0].message;
+
+        // Check for proper tool_calls format
+        if (message.tool_calls?.length) {
+          loopCount++;
+          if (loopCount > maxLoops) {
+            throw new Error('Max tool loop iterations reached');
+          }
+
+          const toolCalls = message.tool_calls.filter(
+            (tc): tc is ChatCompletionMessageFunctionToolCall =>
+              tc.type === 'function'
+          );
+          allMessages.push(message as ChatCompletionMessageParam);
+          allMessages = await executeTools(toolCalls, allMessages);
+
+          // Make another call with the updated messages
+          const retryCompletion = await runWithModelFallback(
+            model,
+            async (candidateModel) => {
+              const fit = await fitRequestToModel(candidateModel, allMessages, maxTokens);
+              return openai.chat.completions.create({
+                model: candidateModel,
+                messages: allMessages,
+                max_tokens: fit.maxTokens,
+                stream: false,
+              }, { signal: abortController.signal });
+            }
+          );
+          model = retryCompletion.model;
+          currentCompletion = retryCompletion.result;
+          continue;
+        }
+
+        // WORKAROUND: Some local servers return tool calls as text content
+        // Try to parse content as a tool call
+        if (message.content && typeof message.content === 'string') {
+          const content = message.content.trim();
+
+          // Check if content looks like a tool call JSON
+          if ((content.startsWith('{') && content.includes('"name"')) ||
+              (content.startsWith('```json') && content.includes('"name"'))) {
+            try {
+              // Extract JSON from code blocks if present
+              let jsonStr = content;
+              if (content.startsWith('```')) {
+                const match = content.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+                if (match) jsonStr = match[1];
+              }
+
+              const toolCall = JSON.parse(jsonStr);
+
+              if (toolCall.name && toolCall.arguments) {
+                loopCount++;
+                if (loopCount > maxLoops) {
+                  throw new Error('Max tool loop iterations reached');
+                }
+
+                console.log('[Tool Workaround] Detected tool call in content:', toolCall.name);
+
+                // Convert to proper tool_calls format
+                const syntheticToolCall: ChatCompletionMessageFunctionToolCall = {
+                  id: `call_${Date.now()}`,
+                  type: 'function' as const,
+                  function: {
+                    name: toolCall.name,
+                    arguments: JSON.stringify(toolCall.arguments)
+                  }
+                };
+
+                // Add assistant message without the tool call content
+                allMessages.push({
+                  role: 'assistant',
+                  content: null,
+                  tool_calls: [syntheticToolCall]
+                });
+
+                // Execute the tool
+                allMessages = await executeTools([syntheticToolCall], allMessages);
+
+                // Make another call with the updated messages
+                const retryCompletion = await runWithModelFallback(
+                  model,
+                  async (candidateModel) => {
+                    const fit = await fitRequestToModel(candidateModel, allMessages, maxTokens);
+                    return openai.chat.completions.create({
+                      model: candidateModel,
+                      messages: allMessages,
+                      max_tokens: fit.maxTokens,
+                      stream: false,
+                    }, { signal: abortController.signal });
+                  }
+                );
+                model = retryCompletion.model;
+                currentCompletion = retryCompletion.result;
+                continue;
+              }
+            } catch (e) {
+              // Not a valid tool call JSON, treat as normal content
+              console.log('[Tool Workaround] Content is not a valid tool call:', e);
+            }
+          }
+        }
+
+        // No tool calls found, exit loop
+        break;
+      }
+    }
+
+    const assistantMessage = currentCompletion.choices[0].message.content || '';
+    if (DEBUG_METRICS) {
+      console.log(`[Metrics] LLM latency: ${Date.now() - llmRequestStart}ms`);
+    }
+
+    // ============================================================
+    // SAVE ASSISTANT RESPONSE TO MEMORY (non-streaming)
+    // ============================================================
+    try {
+      await memory.saveMessage(
+        activeConversationId,
+        'assistant',
+        assistantMessage,
+        { model_used: model }
+      );
+    } catch (error) {
+      console.warn('[Memory] Error saving assistant message:', error);
+    }
+
+    const nonStreamingTokensUsed = currentCompletion.usage?.total_tokens || Math.max(1, Math.ceil(assistantMessage.length / 4));
+    const nonStreamingResponseTime = Date.now() - strategyStartTime;
+
+    // ============================================================
+    // LOG STRATEGY OUTCOME (non-streaming)
+    // ============================================================
+    if (strategyDecision) {
+      try {
+        await strategyManager.logOutcome(strategyDecision.id, {
+          decisionId: strategyDecision.id,
+          responseQuality: 0.8, // Default quality, can be improved with feedback
+          responseTime: nonStreamingResponseTime,
+          tokensUsed: nonStreamingTokensUsed,
+          errorOccurred: false,
+          retryCount: 0
+        });
+        console.log(`[Strategy] Outcome logged for decision ${strategyDecision.id}`);
       } catch (error) {
+        console.warn('[Strategy] Error logging outcome:', error);
+      }
+    }
+
+    try {
+      await modeAnalytics.logInteraction({
+        id: modeInteractionId,
+        mode: modeUsed,
+        modelUsed: model,
+        responseQuality: await computeInitialQuality(strategyDecision, model, temperature, maxTokens, enableTools, 0.8),
+        responseTime: nonStreamingResponseTime,
+        tokensUsed: nonStreamingTokensUsed,
+      });
+    } catch (error) {
+      console.warn('[ModeAnalytics] Error logging non-streaming interaction:', error);
+    }
+
+    // Return response with conversation ID, auto-selected model, decision ID, and learning metadata
+    type LlmResponsePayload = ChatCompletionMessage & {
+      conversationId: string | null;
+      autoSelectedModel: string;
+      decisionId?: string;
+      modeInteractionId: string;
+      contextNote?: string | null;
+      metadata?: {
+        detectedTheme?: string;
+        complexityScore: number;
+        temperature: number;
+        maxTokens: number;
+      };
+      modeUsed?: string;
+    };
+
+    const responsePayload: LlmResponsePayload = {
+      ...currentCompletion.choices[0].message,
+      conversationId: currentConversationId,
+      autoSelectedModel: model,
+      decisionId: strategyDecision ? strategyDecision.id : undefined,
+      modeInteractionId,
+      contextNote,
+      metadata: strategyDecision ? {
+        detectedTheme: strategyDecision.metadata?.detectedTheme as string | undefined,
+        complexityScore: strategyDecision.complexityScore,
+        temperature: temperature,
+        maxTokens: maxTokens
+      } : undefined,
+      modeUsed
+    };
+    return responsePayload as unknown as Record<string, unknown>;
+    };
+
+    // ============================================================
+    // WORKFLOW DISPATCH
+    // ============================================================
+    if (isWorkflow && wantsEventStream) {
+      // R1-29 (D8): progress and text are sent as events while the workflow runs. The last event
+      // carries the finished answer, which is exactly what was saved.
+      completionDeferred = true;
+      const encoder = new TextEncoder();
+      return new Response(
+        new ReadableStream({
+          async start(controller) {
+            const send = (event: Record<string, unknown>) => {
+              try {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+              } catch {
+                // the reader has gone
+              }
+            };
+            try {
+              send({
+                type: 'metadata',
+                decisionId: strategyDecision?.id,
+                modeInteractionId,
+                modeUsed,
+                conversationId: currentConversationId,
+                theme: strategyDecision?.metadata?.detectedTheme,
+                complexity: strategyDecision?.complexityScore,
+                temperature,
+                maxTokens,
+                modelUsed: strategyDecision?.selectedModel,
+                contextNote,
+              });
+
+              let payload: Record<string, unknown>;
+              try {
+                payload = await runWorkflow({
+                  signal: abortController.signal,
+                  streamText: true,
+                  onEvent: (event: WorkflowEvent) => send(event),
+                });
+              } catch (error) {
+                if (abortController.signal.aborted || error instanceof ModelCallCancelledError) {
+                  // Cancel: the model requests are already stopped and no answer is saved.
+                  send({ type: 'cancelled', conversationId: currentConversationId });
+                  return;
+                }
+                console.error('[Workflow] Error executing workflow:', error);
+                send({ type: 'progress', phase: 'single-model fallback', model, status: 'started' });
+                payload = await runSingleModel();
+              }
+              send({ type: 'final', ...payload });
+            } catch (error) {
+              if (abortController.signal.aborted) {
+                send({ type: 'cancelled', conversationId: currentConversationId });
+              } else {
+                const failure = await describeFailure(error, strategyDecision, strategyStartTime);
+                send({ type: 'error', error: failure.message, status: failure.status, conversationId: currentConversationId });
+              }
+            } finally {
+              try {
+                controller.close();
+              } catch {
+                // already closed
+              }
+              completeRequest();
+            }
+          },
+          cancel() {
+            abortController.abort();
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } }
+      );
+    }
+
+    if (isWorkflow) {
+      try {
+        return NextResponse.json(await runWorkflow({ signal: abortController.signal }));
+      } catch (error) {
+        if (abortController.signal.aborted || error instanceof ModelCallCancelledError) {
+          return NextResponse.json({ error: 'The request was cancelled.', conversationId: currentConversationId }, { status: 499 });
+        }
         console.error('[Workflow] Error executing workflow:', error);
         // Fall through to normal single-model execution
       }
@@ -552,7 +976,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // ============================================================
 
     // For streaming: use fetch for manual control
-    if (stream) {
+    if (stream && !enableTools) {
       const llmRequestStart = Date.now();
       const baseBody: {
         messages: ChatCompletionMessageParam[];
@@ -579,13 +1003,16 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       const { model: selectedModel, result: response } = await runWithModelFallback(
         model,
         async (candidateModel) => {
-          const body = { ...baseBody, model: candidateModel };
+          // R1-27: the reply limit is lowered to what is left after the prompt, and logged.
+          const fit = await fitRequestToModel(candidateModel, enhancedMessages, maxTokens);
+          const body = { ...baseBody, model: candidateModel, max_tokens: fit.maxTokens };
           const url = getLlmChatUrlForModel(candidateModel);
 
           // Undici is configured globally in instrumentation.ts with bounded timeouts
           const timeoutMs = getLlmRequestTimeoutMs();
           const controller = new AbortController();
           const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+          abortController.signal.addEventListener('abort', () => controller.abort(), { once: true });
 
           try {
             const candidateResponse = await fetch(url, {
@@ -642,7 +1069,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                 complexity: strategyDecision?.complexityScore,
                 temperature: temperature,
                 maxTokens: maxTokens,
-                modelUsed: model
+                modelUsed: model,
+                contextNote
               };
               controller.enqueue(
                 new TextEncoder().encode(`data: ${JSON.stringify(metadataChunk)}\n\n`)
@@ -749,6 +1177,9 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               controller.error(error);
             }
           },
+          cancel() {
+            abortController.abort();
+          },
         }),
         {
           headers: { 'Content-Type': 'text/event-stream' },
@@ -756,256 +1187,16 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       );
     }
 
-    // ============================================================
-    // HANDLE NON-STREAMING RESPONSE (using OpenAI SDK)
-    // ============================================================
-    // Use OpenAI SDK for non-streaming with proper types
-    const llmRequestStart = Date.now();
-    const completionResult = await runWithModelFallback(
-      model,
-      async (candidateModel) => openai.chat.completions.create({
-        model: candidateModel,
-        messages: enhancedMessages,
-        temperature: temperature,
-        top_p: 0.85,
-        max_tokens: maxTokens,
-        stream: false,
-        tools: enableTools ? getTools() : undefined,
-        tool_choice: enableTools ? 'auto' : undefined,
-      })
-    );
-    if (completionResult.model !== model) {
-      logger.warn('Non-streaming fallback model selected', {
-        requestedModel: model,
-        selectedModel: completionResult.model,
-      }, 'llm-route');
-      model = completionResult.model;
-    }
-
-    let currentCompletion = completionResult.result;
-    let allMessages = enhancedMessages;
-
-    // Tool looping with OpenAI SDK
-    if (enableTools) {
-      let loopCount = 0;
-      const maxLoops = 5;
-
-      while (true) {
-        const message = currentCompletion.choices[0].message;
-
-        // Check for proper tool_calls format
-        if (message.tool_calls?.length) {
-          loopCount++;
-          if (loopCount > maxLoops) {
-            throw new Error('Max tool loop iterations reached');
-          }
-
-          const toolCalls = message.tool_calls.filter(
-            (tc): tc is ChatCompletionMessageFunctionToolCall =>
-              tc.type === 'function'
-          );
-          allMessages.push(message as ChatCompletionMessageParam);
-          allMessages = await executeTools(toolCalls, allMessages);
-
-          // Make another call with the updated messages
-          const retryCompletion = await runWithModelFallback(
-            model,
-            async (candidateModel) => openai.chat.completions.create({
-              model: candidateModel,
-              messages: allMessages,
-              max_tokens: maxTokens,
-              stream: false,
-            })
-          );
-          model = retryCompletion.model;
-          currentCompletion = retryCompletion.result;
-          continue;
-        }
-
-        // WORKAROUND: Some local servers return tool calls as text content
-        // Try to parse content as a tool call
-        if (message.content && typeof message.content === 'string') {
-          const content = message.content.trim();
-
-          // Check if content looks like a tool call JSON
-          if ((content.startsWith('{') && content.includes('"name"')) ||
-              (content.startsWith('```json') && content.includes('"name"'))) {
-            try {
-              // Extract JSON from code blocks if present
-              let jsonStr = content;
-              if (content.startsWith('```')) {
-                const match = content.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
-                if (match) jsonStr = match[1];
-              }
-
-              const toolCall = JSON.parse(jsonStr);
-
-              if (toolCall.name && toolCall.arguments) {
-                loopCount++;
-                if (loopCount > maxLoops) {
-                  throw new Error('Max tool loop iterations reached');
-                }
-
-                console.log('[Tool Workaround] Detected tool call in content:', toolCall.name);
-
-                // Convert to proper tool_calls format
-                const syntheticToolCall: ChatCompletionMessageFunctionToolCall = {
-                  id: `call_${Date.now()}`,
-                  type: 'function' as const,
-                  function: {
-                    name: toolCall.name,
-                    arguments: JSON.stringify(toolCall.arguments)
-                  }
-                };
-
-                // Add assistant message without the tool call content
-                allMessages.push({
-                  role: 'assistant',
-                  content: null,
-                  tool_calls: [syntheticToolCall]
-                });
-
-                // Execute the tool
-                allMessages = await executeTools([syntheticToolCall], allMessages);
-
-                // Make another call with the updated messages
-                const retryCompletion = await runWithModelFallback(
-                  model,
-                  async (candidateModel) => openai.chat.completions.create({
-                    model: candidateModel,
-                    messages: allMessages,
-                    max_tokens: maxTokens,
-                    stream: false,
-                  })
-                );
-                model = retryCompletion.model;
-                currentCompletion = retryCompletion.result;
-                continue;
-              }
-            } catch (e) {
-              // Not a valid tool call JSON, treat as normal content
-              console.log('[Tool Workaround] Content is not a valid tool call:', e);
-            }
-          }
-        }
-
-        // No tool calls found, exit loop
-        break;
-      }
-    }
-
-    const assistantMessage = currentCompletion.choices[0].message.content || '';
-    if (DEBUG_METRICS) {
-      console.log(`[Metrics] LLM latency: ${Date.now() - llmRequestStart}ms`);
-    }
-
-    // ============================================================
-    // SAVE ASSISTANT RESPONSE TO MEMORY (non-streaming)
-    // ============================================================
-    try {
-      await memory.saveMessage(
-        currentConversationId,
-        'assistant',
-        assistantMessage,
-        { model_used: model }
-      );
-    } catch (error) {
-      console.warn('[Memory] Error saving assistant message:', error);
-    }
-
-    const nonStreamingTokensUsed = currentCompletion.usage?.total_tokens || Math.max(1, Math.ceil(assistantMessage.length / 4));
-    const nonStreamingResponseTime = Date.now() - strategyStartTime;
-
-    // ============================================================
-    // LOG STRATEGY OUTCOME (non-streaming)
-    // ============================================================
-    if (strategyDecision) {
-      try {
-        await strategyManager.logOutcome(strategyDecision.id, {
-          decisionId: strategyDecision.id,
-          responseQuality: 0.8, // Default quality, can be improved with feedback
-          responseTime: nonStreamingResponseTime,
-          tokensUsed: nonStreamingTokensUsed,
-          errorOccurred: false,
-          retryCount: 0
-        });
-        console.log(`[Strategy] Outcome logged for decision ${strategyDecision.id}`);
-      } catch (error) {
-        console.warn('[Strategy] Error logging outcome:', error);
-      }
-    }
-
-    try {
-      await modeAnalytics.logInteraction({
-        id: modeInteractionId,
-        mode: modeUsed,
-        modelUsed: model,
-        responseQuality: await computeInitialQuality(strategyDecision, model, temperature, maxTokens, enableTools, 0.8),
-        responseTime: nonStreamingResponseTime,
-        tokensUsed: nonStreamingTokensUsed,
-      });
-    } catch (error) {
-      console.warn('[ModeAnalytics] Error logging non-streaming interaction:', error);
-    }
-
-    // Return response with conversation ID, auto-selected model, decision ID, and learning metadata
-    type LlmResponsePayload = ChatCompletionMessage & {
-      conversationId: string | null;
-      autoSelectedModel: string;
-      decisionId?: string;
-      modeInteractionId: string;
-      metadata?: {
-        detectedTheme?: string;
-        complexityScore: number;
-        temperature: number;
-        maxTokens: number;
-      };
-      modeUsed?: string;
-    };
-
-    const responsePayload: LlmResponsePayload = {
-      ...currentCompletion.choices[0].message,
-      conversationId: currentConversationId,
-      autoSelectedModel: model,
-      decisionId: strategyDecision ? strategyDecision.id : undefined,
-      modeInteractionId,
-      metadata: strategyDecision ? {
-        detectedTheme: strategyDecision.metadata?.detectedTheme as string | undefined,
-        complexityScore: strategyDecision.complexityScore,
-        temperature: temperature,
-        maxTokens: maxTokens
-      } : undefined,
-      modeUsed
-    };
-
-    return NextResponse.json(responsePayload);
+    // Single-model answer as one JSON reply (also the fallback when a workflow fails).
+    return NextResponse.json(await runSingleModel());
   } catch (error: unknown) {
     console.error('[LLM API] Error:', error);
-
-    // Log error outcome if strategy was used
-    if (strategyDecision) {
-      try {
-        const responseTime = Date.now() - strategyStartTime;
-        await strategyManager.logOutcome(strategyDecision.id, {
-          decisionId: strategyDecision.id,
-          responseQuality: 0,
-          responseTime: responseTime,
-          tokensUsed: 0,
-          errorOccurred: true,
-          retryCount: 0
-        });
-      } catch (logError) {
-        console.warn('[Strategy] Error logging failed outcome:', logError);
-      }
-    }
-
-    const message = mapLlmErrorToUserMessage(error);
-    const lower = message.toLowerCase();
-    const status = lower.includes('temporarily unavailable') || lower.includes('all configured models')
-      ? 503
-      : 500;
-    return NextResponse.json({ error: message, conversationId: currentConversationId }, { status });
+    const failure = await describeFailure(error, strategyDecision, strategyStartTime);
+    return NextResponse.json(
+      { error: failure.message, conversationId: currentConversationId },
+      { status: failure.status }
+    );
   } finally {
-    completeRequest();
+    if (!completionDeferred) completeRequest();
   }
 }

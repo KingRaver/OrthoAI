@@ -103,6 +103,7 @@ interface Message {
   feedback?: 'positive' | 'negative' | null;
   isError?: boolean; // R1-15: an error bubble is shown but never sent to the model
   feedbackError?: string; // R1-22: the last vote did not save
+  contextNote?: string; // R1-27: what was left out to fit the model's size limit
   decisionId?: string; // For tracking strategy decisions and manual mode feedback
   learningContext?: {
     theme?: string;
@@ -130,6 +131,46 @@ type StreamMetadata = {
   temperature?: number;
   maxTokens?: number;
   modelUsed?: string;
+  contextNote?: string | null;
+};
+
+// R1-29 (D8): what the server sends while a workflow runs.
+type StreamEvent =
+  | { type: 'progress'; phase: string; model: string; status: 'started' | 'done' | 'failed'; step?: number; steps?: number }
+  | { type: 'text'; delta: string }
+  | {
+      type: 'final';
+      content?: string;
+      model?: string;
+      autoSelectedModel?: string;
+      decisionId?: string;
+      modeInteractionId?: string;
+      modeUsed?: string;
+      conversationId?: string | null;
+      contextNote?: string | null;
+      metadata?: { detectedTheme?: string; complexityScore?: number; temperature?: number; maxTokens?: number };
+    }
+  | { type: 'error'; error?: string; conversationId?: string | null }
+  | { type: 'cancelled'; conversationId?: string | null };
+
+const PHASE_LABELS: Record<string, string> = {
+  ensemble: 'Drafting',
+  draft: 'Drafting',
+  refine: 'Refining',
+  review: 'Reviewing',
+  validate: 'Checking',
+  critique: 'Critiquing',
+};
+
+/** One line for the reader: what the workflow is doing now. */
+const describeProgress = (event: Extract<StreamEvent, { type: 'progress' }>): string => {
+  if (event.phase === 'single-model fallback') {
+    return 'The multi-step workflow did not finish; answering with one model…';
+  }
+  const label = PHASE_LABELS[event.phase] ?? event.phase;
+  const position = event.step && event.steps ? ` (step ${event.step} of ${event.steps})` : '';
+  if (event.status === 'failed') return `${label} did not work (${event.model}); continuing…`;
+  return `${label} with ${event.model}${position}…`;
 };
 
 const isStreamMetadata = (value: unknown): value is StreamMetadata => {
@@ -150,6 +191,8 @@ interface ChatState {
   loadState: ChatLoadState;
   loadError?: string;
   patientName?: string;
+  /** What the workflow is doing now, while a request is running (R1-29). */
+  progress?: string;
 }
 
 const newChatState = (loadState: ChatLoadState): ChatState => ({
@@ -162,7 +205,7 @@ const newChatState = (loadState: ChatLoadState): ChatState => ({
 
 export default function Chat() {
   const DEFAULT_MODEL = 'biomistral-7b-instruct';
-  const WORKFLOW_LABEL = 'Meditron + BioMistral';
+  const WORKFLOW_LABEL = 'Multi-step workflow';
   const MESSAGE_WINDOW_STEP = 50;
 
   // State Management - one chat per patient (R1-07). Replies, errors and votes are
@@ -210,6 +253,8 @@ export default function Chat() {
   // Refs
   const activeKeyRef = useRef(activeKey);
   const requestedLoadsRef = useRef(new Set<string>());
+  // R1-29: one running request per chat, so Cancel stops the right one.
+  const abortControllersRef = useRef<Record<string, AbortController>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -380,23 +425,45 @@ export default function Chat() {
     // Reset scroll flag so auto-scroll resumes for new messages
     userHasScrolledUp.current = false;
 
+    // R1-29: text shown while streaming sits in a placeholder bubble until the finished answer arrives.
+    let placeholderAdded = false;
+    let streamingPlaceholderId: string | null = null;
+    let cancelledNoted = false;
+    const removePlaceholder = (chatKey: string) => {
+      if (placeholderAdded && streamingPlaceholderId) {
+        const id = streamingPlaceholderId;
+        placeholderAdded = false;
+        streamingPlaceholderId = null;
+        setMessagesFor(chatKey, prev => prev.filter(msg => msg.id !== id));
+      }
+    };
+    // Not sent to the model on the next question (same rule as an error bubble, R1-15).
+    const cancelNote = (): Message => ({
+      id: `cancelled-${Date.now()}`,
+      role: 'assistant',
+      content: 'Stopped. This answer was not saved.',
+      isError: true,
+    });
+
     try {
       // Notify voice system that LLM is thinking
       if (currentSettings.voiceEnabled) {
         voicePanelRef.current?.setThinking();
       }
 
-      // Send to LLM API
-      // Combined workflow is non-streaming by design
-      const shouldStream = false;
+      // R1-29 (D8): ask for a stream. A workflow answers with progress and text events and a final
+      // event; a single-model answer that uses tools answers with one JSON reply. Both are handled.
+      const controller = new AbortController();
+      abortControllersRef.current[key] = controller;
 
       const response = await fetch('/api/llm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           model: DEFAULT_MODEL,
           messages: requestMessages,
-          stream: shouldStream,
+          stream: true,
           enableTools: currentSettings.enableTools,
           researchMode: currentSettings.researchMode,
           useMemory: currentSettings.memoryConsent,
@@ -425,9 +492,10 @@ export default function Chat() {
 
       const aiId = (Date.now() + 1).toString();
       const requestStartTime = Date.now();
+      const contentType = response.headers?.get?.('content-type') ?? '';
 
-      if (!shouldStream) {
-        // Non-streaming response (tools enabled)
+      if (!contentType.includes('text/event-stream')) {
+        // One JSON reply
         const data = await response.json();
         if (data.conversationId) {
           setConversationIdFor(key, data.conversationId);
@@ -439,6 +507,7 @@ export default function Chat() {
           id: aiId,
           role: 'assistant',
           content,
+          contextNote: data.contextNote || undefined,
           decisionId: data.decisionId || aiId, // Use decisionId or fallback to message ID
           learningContext: {
             theme: data.metadata?.detectedTheme,
@@ -465,155 +534,146 @@ export default function Chat() {
             pendingSpeechRef.current = { text: cleanedContent, autoResume: true };
           }
         }
-      } else {
-        // Streaming response (tools disabled)
-        let streamDecisionId: string | undefined = undefined;
-        let streamModeInteractionId: string | undefined = undefined;
-        let streamLearningContext: LearningContext | undefined = undefined;
+      } else if (response.body) {
+        // Events: progress while the workflow runs, text as the last step writes it, then the finished
+        // answer. The finished answer is what was saved, so it replaces any text shown so far.
+        let streamDecisionId: string | undefined;
+        let streamLearningContext: LearningContext | undefined;
+        let streamContextNote: string | undefined;
+        let streamedText = '';
+        let finalContent: string | null = null;
 
-        const aiMsg: Message = { id: aiId, role: 'assistant', content: '' };
-        setMessagesFor(key, prev => [...prev, aiMsg]);
+        const showText = (text: string) => {
+          streamedText = text;
+          if (!placeholderAdded) {
+            placeholderAdded = true;
+            streamingPlaceholderId = aiId;
+            setMessagesFor(key, prev => [...prev, { id: aiId, role: 'assistant', content: text }]);
+          } else {
+            setMessagesFor(key, prev => prev.map(msg => (msg.id === aiId ? { ...msg, content: text } : msg)));
+          }
+        };
 
-        if (response.body) {
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = '';
-          let fullContent = '';
-
-          try {
-            while (true) {
-              const { done, value} = await reader.read();
-              if (done) break;
-
-              const chunk = decoder.decode(value, { stream: true });
-              const lines = (buffer + chunk).split('\n');
-              buffer = lines.pop() || '';
-
-              for (const line of lines) {
-                if (line.startsWith('data: ')) {
-                  const data = line.slice(6);
-                  if (data === '[DONE]') break;
-
-                  try {
-                    const parsed: unknown = JSON.parse(data);
-
-                    // Check for metadata chunk
-                    if (isStreamMetadata(parsed)) {
-                      if (parsed.decisionId) {
-                        streamDecisionId = parsed.decisionId;
-                      }
-                      if (parsed.modeInteractionId) {
-                        streamModeInteractionId = parsed.modeInteractionId;
-                      }
-                      if (parsed.conversationId) {
-                        setConversationIdFor(key, parsed.conversationId);
-                      }
-                      streamLearningContext = {
-                        theme: parsed.theme,
-                        complexity: parsed.complexity,
-                        temperature: parsed.temperature,
-                        maxTokens: parsed.maxTokens,
-                        toolsEnabled: currentSettings.enableTools,
-                        modelUsed: parsed.modelUsed || DEFAULT_MODEL,
-                        responseTime: 0,
-                        tokensUsed: 0,
-                        mode: parsed.modeUsed || currentSettings.manualMode || 'auto',
-                        modeInteractionId: parsed.modeInteractionId || aiId,
-                      };
-                      continue; // Skip rendering this metadata chunk
-                    }
-
-                    const content = (parsed as { choices?: Array<{ delta?: { content?: string } }> })
-                      .choices?.[0]?.delta?.content || '';
-                    if (content) {
-                      fullContent += content;
-                      setMessagesFor(key, prev => prev.map(msg =>
-                        msg.id === aiId
-                          ? { ...msg, content: fullContent }
-                          : msg
-                      ));
-                    }
-                  } catch {
-                    // Skip invalid JSON lines
-                  }
-                }
-              }
-            }
-
-            // Handle any remaining buffered line
-            const finalLine = buffer.trim();
-            if (finalLine.startsWith('data: ')) {
-              const data = finalLine.slice(6);
-              if (data !== '[DONE]') {
-                try {
-                  const parsed: unknown = JSON.parse(data);
-                  if (isStreamMetadata(parsed)) {
-                    if (parsed.decisionId) {
-                      streamDecisionId = parsed.decisionId;
-                    }
-                    if (parsed.modeInteractionId) {
-                      streamModeInteractionId = parsed.modeInteractionId;
-                    }
-                    if (parsed.conversationId) {
-                      setConversationIdFor(key, parsed.conversationId);
-                    }
-                    streamLearningContext = {
-                      theme: parsed.theme,
-                      complexity: parsed.complexity,
-                      temperature: parsed.temperature,
-                      maxTokens: parsed.maxTokens,
-                      toolsEnabled: currentSettings.enableTools,
-                      modelUsed: parsed.modelUsed || DEFAULT_MODEL,
-                      responseTime: 0,
-                      tokensUsed: 0,
-                      mode: parsed.modeUsed || currentSettings.manualMode || 'auto',
-                      modeInteractionId: parsed.modeInteractionId || aiId,
-                    };
-                  } else {
-                    const content = (parsed as { choices?: Array<{ delta?: { content?: string } }> })
-                      .choices?.[0]?.delta?.content || '';
-                    if (content) {
-                      fullContent += content;
-                      setMessagesFor(key, prev => prev.map(msg =>
-                        msg.id === aiId
-                          ? { ...msg, content: fullContent }
-                          : msg
-                      ));
-                    }
-                  }
-                } catch {
-                  // Skip invalid JSON lines
-                }
-              }
-            }
-
-            // After streaming completes, update message with decision ID and learning context
-            // Always set decisionId (even for manual mode) to enable voting
-            const finalDecisionId = streamDecisionId || aiId;
-            const finalModeInteractionId = streamModeInteractionId || aiId;
-            const responseTime = Date.now() - requestStartTime;
-            setMessagesFor(key, prev => prev.map(msg =>
-              msg.id === aiId
-                ? {
-                    ...msg,
-                    decisionId: finalDecisionId,
-                    learningContext: streamLearningContext || {
-                      modelUsed: DEFAULT_MODEL,
-                      responseTime,
-                      tokensUsed: Math.floor(fullContent.length / 4),
-                      mode: currentSettings.manualMode || 'auto',
-                      modeInteractionId: finalModeInteractionId,
-                    }
-                  }
-                : msg
-            ));
-          } finally {
-            reader.releaseLock();
+        const handleEvent = (parsed: unknown) => {
+          if (isStreamMetadata(parsed)) {
+            if (parsed.decisionId) streamDecisionId = parsed.decisionId;
+            if (parsed.conversationId) setConversationIdFor(key, parsed.conversationId);
+            if (parsed.contextNote) streamContextNote = parsed.contextNote;
+            streamLearningContext = {
+              theme: parsed.theme,
+              complexity: parsed.complexity,
+              temperature: parsed.temperature,
+              maxTokens: parsed.maxTokens,
+              toolsEnabled: currentSettings.enableTools,
+              modelUsed: parsed.modelUsed || DEFAULT_MODEL,
+              responseTime: 0,
+              tokensUsed: 0,
+              mode: parsed.modeUsed || currentSettings.manualMode || 'auto',
+              modeInteractionId: parsed.modeInteractionId || aiId,
+            };
+            return;
           }
 
+          const event = parsed as Partial<StreamEvent> & { choices?: Array<{ delta?: { content?: string } }> };
+          if (event.type === 'progress') {
+            updateChat(key, current => ({ ...current, progress: describeProgress(event as Extract<StreamEvent, { type: 'progress' }>) }));
+          } else if (event.type === 'text') {
+            showText(streamedText + (event as Extract<StreamEvent, { type: 'text' }>).delta);
+          } else if (event.type === 'final') {
+            const final = event as Extract<StreamEvent, { type: 'final' }>;
+            finalContent = final.content ?? streamedText;
+            showText(finalContent);
+            if (final.conversationId) setConversationIdFor(key, final.conversationId);
+            streamDecisionId = final.decisionId || streamDecisionId;
+            streamContextNote = final.contextNote || streamContextNote;
+            streamLearningContext = {
+              theme: final.metadata?.detectedTheme,
+              complexity: final.metadata?.complexityScore,
+              temperature: final.metadata?.temperature,
+              maxTokens: final.metadata?.maxTokens,
+              toolsEnabled: currentSettings.enableTools,
+              modelUsed: final.model || final.autoSelectedModel || streamLearningContext?.modelUsed || DEFAULT_MODEL,
+              responseTime: Date.now() - requestStartTime,
+              tokensUsed: Math.floor(finalContent.length / 4),
+              mode: final.modeUsed || currentSettings.manualMode || 'auto',
+              modeInteractionId: final.modeInteractionId || streamLearningContext?.modeInteractionId || aiId,
+            };
+          } else if (event.type === 'error') {
+            const failure = event as Extract<StreamEvent, { type: 'error' }>;
+            if (failure.conversationId) setConversationIdFor(key, failure.conversationId);
+            throw new Error(failure.error || 'API error');
+          } else if (event.type === 'cancelled') {
+            cancelledNoted = true;
+            removePlaceholder(key);
+            setMessagesFor(key, prev => [...prev, cancelNote()]);
+          } else {
+            // A plain model chunk (single-model answer without a workflow)
+            const delta = event.choices?.[0]?.delta?.content || '';
+            if (delta) showText(streamedText + delta);
+          }
+        };
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const lines = (buffer + decoder.decode(value, { stream: true })).split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.startsWith('data: ')) continue;
+              const data = line.slice(6);
+              if (data === '[DONE]') continue;
+              let parsed: unknown;
+              try {
+                parsed = JSON.parse(data);
+              } catch {
+                continue; // skip invalid JSON lines
+              }
+              handleEvent(parsed);
+            }
+          }
+          const finalLine = buffer.trim();
+          if (finalLine.startsWith('data: ') && finalLine.slice(6) !== '[DONE]') {
+            try {
+              handleEvent(JSON.parse(finalLine.slice(6)));
+            } catch (error) {
+              if (error instanceof Error && !(error instanceof SyntaxError)) throw error;
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        if (!cancelledNoted) {
+          // The decision ID is always set (even for manual mode) so the answer can be voted on.
+          const settledContent = finalContent ?? streamedText;
+          const finalDecisionId = streamDecisionId || aiId;
+          setMessagesFor(key, prev => prev.map(msg =>
+            msg.id === aiId
+              ? {
+                  ...msg,
+                  content: settledContent,
+                  contextNote: streamContextNote,
+                  decisionId: finalDecisionId,
+                  learningContext: streamLearningContext || {
+                    modelUsed: DEFAULT_MODEL,
+                    responseTime: Date.now() - requestStartTime,
+                    tokensUsed: Math.floor(settledContent.length / 4),
+                    mode: currentSettings.manualMode || 'auto',
+                    modeInteractionId: aiId,
+                  },
+                }
+              : msg
+          ));
+          placeholderAdded = false;
+          streamingPlaceholderId = null;
+
           // Speak full response if voice enabled (strip markdown for natural speech)
-          if (currentSettings.voiceEnabled && fullContent && activeKeyRef.current === key) {
-            const cleanedContent = stripMarkdownForSpeech(fullContent);
+          if (currentSettings.voiceEnabled && settledContent && activeKeyRef.current === key) {
+            const cleanedContent = stripMarkdownForSpeech(settledContent);
             if (voicePanelRef.current) {
               await voicePanelRef.current.speakResponse(cleanedContent, true);
             } else {
@@ -624,17 +684,31 @@ export default function Chat() {
       }
 
     } catch (error: unknown) {
-      console.error('[Chat] Send message error:', error);
-      const errorMsg: Message = {
-        id: Date.now().toString(),
-        role: 'assistant',
-        content: `Error: ${(error as Error).message}`,
-        isError: true,
-      };
-      setMessagesFor(key, prev => [...prev, errorMsg]);
+      // Text shown so far was never confirmed as the saved answer, so it is removed.
+      removePlaceholder(key);
+      if (!cancelledNoted && (abortControllersRef.current[key]?.signal.aborted || (error as Error)?.name === 'AbortError')) {
+        // R1-29: Cancel. The model request was stopped and no answer was saved.
+        cancelledNoted = true;
+        setMessagesFor(key, prev => [...prev, cancelNote()]);
+      } else if (!cancelledNoted) {
+        console.error('[Chat] Send message error:', error);
+        const errorMsg: Message = {
+          id: Date.now().toString(),
+          role: 'assistant',
+          content: `Error: ${(error as Error).message}`,
+          isError: true,
+        };
+        setMessagesFor(key, prev => [...prev, errorMsg]);
+      }
     } finally {
-      updateChat(key, current => ({ ...current, isLoading: false }));
+      delete abortControllersRef.current[key];
+      updateChat(key, current => ({ ...current, isLoading: false, progress: undefined }));
     }
+  };
+
+  /** Cancel button: stops the running request of the chat on screen (R1-29). */
+  const handleCancel = () => {
+    abortControllersRef.current[activeKey]?.abort();
   };
 
   const handleKeyPress = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -791,6 +865,11 @@ export default function Chat() {
                               }`}>
                                 <AssistantMessageContent content={msg.content} />
                               </div>
+                              {msg.contextNote && (
+                                <p className="mt-1 ml-2 text-xs font-medium text-slate-600" data-testid="context-note">
+                                  {msg.contextNote}
+                                </p>
+                              )}
                               {msg.feedbackError && (
                                 <p role="alert" className="mt-1 ml-2 text-xs font-medium text-red-700">
                                   {msg.feedbackError}
@@ -841,9 +920,16 @@ export default function Chat() {
                             <div className="w-2.5 h-2.5 bg-teal rounded-full animate-bounce [animation-delay:0.1s]" />
                             <div className="w-2.5 h-2.5 bg-yellow rounded-full animate-bounce [animation-delay:0.2s]" />
                           </div>
-                          <span className="text-xs font-medium text-slate-600 ml-1">
-                            {currentSettings.voiceEnabled ? 'Listening...' : 'Thinking...'} ({WORKFLOW_LABEL})
+                          <span className="text-xs font-medium text-slate-600 ml-1" role="status">
+                            {chat.progress ?? `${currentSettings.voiceEnabled ? 'Listening...' : 'Thinking...'} (${WORKFLOW_LABEL})`}
                           </span>
+                          <button
+                            type="button"
+                            onClick={handleCancel}
+                            className="ml-3 px-3 py-1 rounded-lg text-xs font-bold bg-slate-200 text-slate-800 hover:bg-red-100 hover:text-red-700 border border-slate-300"
+                          >
+                            Cancel
+                          </button>
                         </div>
                       </div>
                     </div>

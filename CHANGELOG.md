@@ -1,5 +1,52 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01 Phase 4: R1-27 model sizes, R1-29 streaming, R1-56 Meditron removed)
+
+### Added
+- **Each model's real context size (R1-27, R02-M4).** `app/lib/llm/contextSize.ts` holds one entry per model with its trained length and the largest size tested here (BioMistral 2,048 from its model card; Gemma 4 12B and E4B and Qwen3.5-9B 16,384), reads the server's size from `/props`, and uses the smaller. Every model call (route, chain steps, ensemble votes, tool loop) lowers its reply limit so prompt plus reply fit, logs it, and refuses with a clear message (HTTP 413) when fewer than 256 tokens are left. `app/lib/llm/promptFit.ts` cuts an oversized prompt by whole blocks (references, evidence, knowledge, memory), then older messages, and never the patient case, the standing instructions or the newest message. The reply and the chat screen say what was left out (`contextNote`).
+- **Streaming (R1-29, D8).** With `stream: true` the workflow answers as server-sent events: progress per step, the last step's text as it is written, and a final event holding exactly the saved answer. Cancel closes the connection and aborts every open model request; nothing is saved. The chat screen shows progress, live text, a Cancel button and the server's error text.
+- **`LLM_SECOND_MODEL`.** Optional second model for the draft round; unset by default.
+- **F18 to F21** (`review01.models.test.ts`, `review01.streaming.test.ts`, `review01.streaming-ui.test.tsx`): 27 tests.
+- **R1-28, the whole workflow with real models.** Run on the documented setup without Meditron: BioMistral at `-c 2048`, the embedding server, a separate Chroma container, the app on a copy with empty data. All 8 benchmark cases ran the full workflow with no errors (10 to 24 s each, text streamed), and Cancel stopped the real model request. BioMistral's answers were one "Assessment" paragraph of 317 to 595 characters, as in M16.
+- **Why BioMistral stops after one paragraph (diagnostic).** The model ends itself: after "Assessment:" its end token is the most likely next token (28.8%), and with that token banned it does not write the other headings but loops. It is a further-pretrained text model, not an assistant; no prompt or setting change fixes it. Recorded under R1-28 with three ways forward.
+
+### Changed
+- **Meditron removed from the app (R1-56, D24).** The model list, fallbacks, strategies, learning code and chat label no longer name it; the workflow drafts with BioMistral alone unless `LLM_SECOND_MODEL` is set. `LLM_FALLBACK_MODELS` defaults to `biomistral-7b-instruct`. The weights column keeps its stored name `meditron_weight` (read as `second_weight`); `/api/subspecialty` `set_weights` takes `secondWeight` instead of `meditronWeight`. README, `guides/SETUP.md`, `guides/CONFIGURATION.md` and the strategy and learning READMEs no longer tell anyone to run Meditron.
+- **Prompt size is counted by the model server's tokenizer (`/tokenize`)**, not estimated. R1-28 found the estimate (3 characters per token) refused the refine and review steps in 4 of 8 real cases; the server counted 1,269 tokens where the app said 1,690. The estimate remains as a fallback.
+- **BioMistral replies are shorter and carry less retrieved background**, because the app now keeps prompt plus reply inside 2,048 tokens.
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`): ticks R1-27, R1-29 and R1-56 with how each was fixed. R1-28 (real-model test) stays open and waits for the operator's approval.
+
+### Files Modified
+- `app/api/llm/route.ts`
+- `app/api/subspecialty/route.ts`
+- `app/lib/llm/config.ts`
+- `app/lib/llm/resilience.ts`
+- `app/lib/llm/timeout.ts`
+- `app/lib/clinical/subspecialty.ts`
+- `app/lib/learning/patternRecognition.ts`
+- `app/lib/learning/qualityPredictor.ts`
+- `app/lib/strategy/baseStrategy.ts`
+- `app/lib/strategy/context.ts`
+- `app/lib/strategy/orchestrator.ts`
+- `app/lib/strategy/implementations/adaptiveStrategy.ts`
+- `app/lib/strategy/implementations/complexityStrategy.ts`
+- `app/lib/strategy/implementations/workflowStrategy.ts`
+- `app/lib/strategy/resources/constraints.ts`
+- `app/lib/strategy/workflows/chain.ts`
+- `app/lib/strategy/workflows/ensemble.ts`
+- `components/Chat.tsx`
+- `app/lib/llm/contextSize.ts` (new)
+- `app/lib/llm/promptFit.ts` (new)
+- `app/lib/llm/sse.ts` (new)
+- `app/lib/strategy/workflows/events.ts` (new)
+- `__tests__/review01.models.test.ts` (new)
+- `__tests__/review01.streaming.test.ts` (new)
+- `__tests__/review01.streaming-ui.test.tsx` (new)
+- `__tests__/llm.config.test.ts`, `__tests__/strategy.orchestrator.test.ts`, `__tests__/domain.mode-analytics.integration.test.ts`
+- `README.md`, `guides/SETUP.md`, `guides/CONFIGURATION.md`, `app/lib/strategy/README.md`, `app/lib/learning/README.md`
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-50 Landed SHA)
 
 ### Changed

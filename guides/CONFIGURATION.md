@@ -35,7 +35,7 @@ CHROMA_PORT=8000
 | Role | Model | Notes |
 |------|-------|-------|
 | Primary (clinical decision support) | BioMistral 7B (Q4_K_M or Q5_K_M quantization) | Model name `biomistral-7b-instruct` |
-| Second ensemble model | Meditron 7B | Model name `meditron-7b`; the combined workflow calls it ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)) |
+| Second ensemble model | None by default | Set `LLM_SECOND_MODEL` to the alias of a second server to add one to the draft round ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)). Meditron was removed (D24) |
 | Embeddings | Nomic Embed Text v1.5 | Model name `nomic-embed-text` |
 
 ## Model servers
@@ -45,8 +45,9 @@ Read in [`app/lib/llm/config.ts`](../app/lib/llm/config.ts).
 | Variable | Default | Effect |
 |----------|---------|--------|
 | `LLM_BASE_URL` | `http://localhost:8080/v1` | OpenAI-compatible server. Used when no per-model URL applies |
-| `LLM_BASE_URL_<MODEL>` | unset | Server for one model. `<MODEL>` is the model name in upper case with `-` replaced by `_`, for example `LLM_BASE_URL_MEDITRON_7B` |
-| `MODEL_ENDPOINTS` | unset | JSON map of model name to base URL, for example `{"meditron-7b":"http://127.0.0.1:8082/v1"}`. Invalid JSON is ignored with a warning |
+| `LLM_BASE_URL_<MODEL>` | unset | Server for one model. `<MODEL>` is the model name in upper case with `-` replaced by `_`, for example `LLM_BASE_URL_MY_SECOND_MODEL` |
+| `MODEL_ENDPOINTS` | unset | JSON map of model name to base URL, for example `{"my-second-model":"http://127.0.0.1:8082/v1"}`. Invalid JSON is ignored with a warning |
+| `LLM_SECOND_MODEL` | unset | Alias of an optional second model that drafts beside BioMistral (R1-56, D24). Unset, or the same as `LLM_DEFAULT_MODEL`: BioMistral drafts alone. Its server is chosen as above. Which model to use is decided at the Phase 5 gate |
 | `LLM_API_KEY` | `llama.cpp` | API key for the OpenAI client (non-streaming single-model requests). The other model requests send no key |
 | `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Model for requests that name none, for summaries when `SUMMARY_MODEL` is unset, and in the health report. The workflow strategy chooses its own models |
 | `LLM_REQUEST_TIMEOUT_MS` | `1800000` | Time limit for each model call, limited to 600000–1800000 (10 to 30 minutes). A larger value is reported and cut to 30 minutes |
@@ -58,13 +59,34 @@ For each model, the URL is chosen in this order: `LLM_BASE_URL_<MODEL>`, then `M
 
 Per-model URLs apply to the ensemble, the model chain and streaming single-model requests. Non-streaming single-model requests and conversation summaries always use `LLM_BASE_URL`.
 
+## Context size
+
+Read in [`app/lib/llm/contextSize.ts`](../app/lib/llm/contextSize.ts) and [`promptFit.ts`](../app/lib/llm/promptFit.ts) (R1-27).
+
+Every model call fits its prompt and its reply inside the model's context size. The size used is the smaller of what the server reports (`-c`, read from `/props`) and what the app allows for that model: the length it was trained on, or the largest size at which quality has been measured, whichever is smaller. A larger size is allowed only after quality at that size is measured.
+
+| Model | Trained length | Tested to | Allowed |
+|-------|---------------|-----------|---------|
+| BioMistral 7B | 2,048 (model card "Sequence Length") | 16,384 (M16, M20: no gain) | 2,048 |
+| Gemma 4 12B | 262,144 | 16,384 (M20) | 16,384 |
+| Gemma 4 E4B | 131,072 | 16,384 (M20) | 16,384 |
+| Qwen3.5-9B | 262,144 | 16,384 (M20) | 16,384 |
+
+A model not in this table uses the server's size and logs a warning. Add it to `MODEL_CONTEXT_SPECS`.
+
+When a prompt is too large, whole background blocks are left out first (references, evidence, knowledge, memory, in that order), then the oldest earlier messages. The patient's case, the standing instructions and the newest message are never cut. The reply limit is lowered to what is left, and at least 256 tokens are kept; below that the request is refused with a clear message (HTTP 413). The reply names what was left out (`contextNote`), and each request logs `Prompt and reply fit the context` with the sizes. Token counts come from the model server's own tokenizer (`/tokenize`); if the server cannot be reached, a cautious estimate of 3 characters per token is used.
+
+## Streaming
+
+The chat screen sends `stream: true` (R1-29, D8). A combined workflow then answers with server-sent events: `metadata`, one `progress` event as each step starts, finishes or fails, `text` events as the last step writes the answer, and a last `final` event holding the finished answer, which is exactly what was saved. If the workflow fails, a single-model answer follows in the same stream. Cancel closes the connection, which aborts every model request the workflow has open (`cancelled` event; nothing is saved). Without `stream: true` the reply is one JSON answer as before.
+
 ## Retries and circuit breaker
 
 Read in [`app/lib/llm/resilience.ts`](../app/lib/llm/resilience.ts). These apply to single-model requests, not to the ensemble or the model chain.
 
 | Variable | Default | Effect |
 |----------|---------|--------|
-| `LLM_FALLBACK_MODELS` | `biomistral-7b-instruct,meditron-7b` | Comma-separated models tried after the selected model fails |
+| `LLM_FALLBACK_MODELS` | `biomistral-7b-instruct` | Comma-separated models tried after the selected model fails |
 | `LLM_REQUEST_RETRIES` | `2` | Retries per model for retryable errors |
 | `LLM_RETRY_BASE_DELAY_MS` | `500` | First retry delay, doubled each time; at least 50 |
 | `LLM_CIRCUIT_BREAKER_FAILURE_THRESHOLD` | `4` | Consecutive failures that stop calls to a model |
