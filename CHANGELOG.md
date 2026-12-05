@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (Gate Step 2 ticked)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Ticks Gate Step 2 with the merge commit of PR #51 (`d6a6de2`). All four gate steps are now done, so Phase 0 (R1-01) can start.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (Long text, pair test, lesson drafting, gate narrowed)
 
 ### Changed
