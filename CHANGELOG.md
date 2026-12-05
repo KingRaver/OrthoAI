@@ -5,6 +5,7 @@
 ### Changed
 - **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
   - Ticks Gate Step 2 with the merge commit of PR #51 (`d6a6de2`). All four gate steps are now done, so Phase 0 (R1-01) can start.
+  - Renames the heading "Next step: Gate Step 2, the on-machine tests (T1 to T4)" to "Gate Step 2: the on-machine tests (done 2026-12-05)", and updates the Phase 5 gate's link to it.
 
 ### Files Modified
 - `plans/REVIEW_01_REMEDIATION.md`

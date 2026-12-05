@@ -85,7 +85,7 @@ Operator decision, 2026-12-02: no phase starts while any question is open, becau
 
 A new question found later stops the work it affects until it is answered.
 
-## Next step: Gate Step 2, the on-machine tests (T1 to T4)
+## Gate Step 2: the on-machine tests (done 2026-12-05)
 
 Phase 0 starts only after these are approved, run and recorded. Steps 1, 3 and 4 are done. **Narrowed by D25 (2026-12-05):** of the items below, only the solo model tests in item 1 stay in Step 2, and they are recorded. The pair test, the lesson-drafting prompts (item 1), T4 (item 2) and the case set (item 3) moved to the [Phase 5 gate](#gate-before-phase-5-d25).
 
@@ -582,7 +582,7 @@ Starts after Phase 1 (patients are separate), Phase 3 (votes are honest) and Pha
 
 ### Gate before Phase 5 (D25)
 
-Moved here from Gate Step 2 on 2026-12-05. Phase 5 work does not start until these are approved, run and recorded. The test rules in [How the tests run](#next-step-gate-step-2-the-on-machine-tests-t1-to-t4) still apply.
+Moved here from Gate Step 2 on 2026-12-05. Phase 5 work does not start until these are approved, run and recorded. The test rules in [How the tests run](#gate-step-2-the-on-machine-tests-done-2026-12-05) still apply.
 
 - [ ] **Pair under real load (T2).** Repeat M21 once with the fixed script, same pair and settings (operator, 2026-12-05). Second approval given for Gemma 4 E4B with Qwen3.5-9B Q4_K_M.
 - [ ] **Lesson drafting.** Finish the 800 drafts of M22 (179 done; the script skips saved drafts) and record the result. Settles O4, the drafting model.
