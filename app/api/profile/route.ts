@@ -87,7 +87,21 @@ export async function POST(request: NextRequest) {
 export async function DELETE() {
   try {
     const memory = getMemoryManager();
-    await memory.clearUserProfile();
+    const result = await memory.clearUserProfile();
+
+    if (!result.complete) {
+      // R1-11: the saved profile is gone, but its search copy is not. Say so.
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Your profile was deleted, but its search copy could not be removed yet. It will be retried until it succeeds.',
+          detail: result.error,
+          pending: true,
+        },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

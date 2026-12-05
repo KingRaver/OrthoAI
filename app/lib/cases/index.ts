@@ -76,8 +76,25 @@ function generateId(prefix: string): string {
   return `${prefix}_${hash.digest('hex').slice(0, 16)}`;
 }
 
+export type CaseLinkErrorCode = 'case_not_found' | 'conversation_not_found' | 'conflict';
+
+/** Raised when a conversation cannot be linked to a patient (R1-05). */
+export class CaseLinkError extends Error {
+  constructor(public readonly code: CaseLinkErrorCode, message: string) {
+    super(message);
+    this.name = 'CaseLinkError';
+  }
+
+  get status(): 404 | 409 {
+    return this.code === 'conflict' ? 409 : 404;
+  }
+}
+
 export class CaseManager {
-  private db = getStorage().getDatabase();
+  // Read on every use so a closed and reopened database is never held stale.
+  private get db() {
+    return getStorage().getDatabase();
+  }
 
   listCases(limit = 50, offset = 0): PatientCase[] {
     const stmt = this.db.prepare(`
@@ -217,13 +234,25 @@ export class CaseManager {
     return this.mapEvent(row);
   }
 
+  /**
+   * Link a conversation to a patient. An unowned conversation gets this patient
+   * as owner. Throws CaseLinkError: 404 if either is missing, 409 if another
+   * patient already owns the conversation.
+   */
   linkConversation(caseId: string, conversationId: string): CaseConversationLink {
-    const stmt = this.db.prepare(`
-      INSERT OR IGNORE INTO case_conversations
-      (case_id, conversation_id)
-      VALUES (?, ?)
-    `);
-    stmt.run(caseId, conversationId);
+    const outcome = getStorage().claimConversation(caseId, conversationId);
+    if (outcome === 'case_not_found') {
+      throw new CaseLinkError('case_not_found', `Patient case not found: ${caseId}`);
+    }
+    if (outcome === 'conversation_not_found') {
+      throw new CaseLinkError('conversation_not_found', `Conversation not found: ${conversationId}`);
+    }
+    if (outcome === 'conflict') {
+      throw new CaseLinkError(
+        'conflict',
+        'This conversation already belongs to another patient and cannot be linked.'
+      );
+    }
     const row = this.db.prepare(`
       SELECT * FROM case_conversations
       WHERE case_id = ? AND conversation_id = ?

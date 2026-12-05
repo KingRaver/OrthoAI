@@ -3,7 +3,6 @@ import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { parameterTuner } from '@/app/lib/learning/parameterTuner';
 import { qualityPredictor } from '@/app/lib/learning/qualityPredictor';
 import { strategyManager } from '@/app/lib/strategy/manager';
-import type { StrategyType } from '@/app/lib/strategy/types';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { getPerformanceSnapshot } from '@/app/lib/system/performance';
 
@@ -38,14 +37,12 @@ export async function GET(req: NextRequest) {
     }
 
     if (type === 'all' || type === 'strategies') {
-      // Get strategy performance for each type
-      const strategyTypes = ['balanced', 'speed', 'quality', 'cost', 'adaptive', 'workflow'];
+      // R1-24: only strategies that are really registered.
+      const strategyTypes = strategyManager.getAvailableStrategies();
       const strategyPerf = await Promise.all(
         strategyTypes.map(async (strategyType) => {
-          const perf = await strategyManager.getStrategyPerformance(strategyType as StrategyType);
-          // Get detailed feedback breakdown
-          const analytics = new (await import('@/app/lib/strategy/analytics/tracker')).StrategyAnalytics();
-          const feedback = await analytics.getFeedbackBreakdown(strategyType);
+          const perf = await strategyManager.getStrategyPerformance(strategyType);
+          const feedback = await strategyManager.getFeedbackBreakdown(strategyType);
           return {
             strategy: strategyType,
             ...perf,

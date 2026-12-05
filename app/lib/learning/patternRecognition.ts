@@ -130,6 +130,28 @@ export class PatternRecognizer {
 
       CREATE INDEX IF NOT EXISTS idx_theme_feedback ON theme_feedback(theme);
     `);
+
+    // R1-38: link new rows to their conversation so they can be deleted with a
+    // patient. Older rows have no link.
+    const columns = this.db.prepare(`PRAGMA table_info(theme_feedback)`).all() as Array<{ name: string }>;
+    if (!columns.some(column => column.name === 'conversation_id')) {
+      this.db.exec(`ALTER TABLE theme_feedback ADD COLUMN conversation_id TEXT`);
+    }
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_theme_feedback_conversation ON theme_feedback(conversation_id)`);
+  }
+
+  /**
+   * R1-38: delete the question text kept for the given conversations.
+   */
+  deleteThemeFeedbackForConversations(conversationIds: string[]): number {
+    let deleted = 0;
+    this.db.pragma('secure_delete = ON');
+    const stmt = this.db.prepare(`DELETE FROM theme_feedback WHERE conversation_id = ?`);
+    for (const conversationId of conversationIds) {
+      deleted += stmt.run(conversationId).changes;
+    }
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+    return deleted;
   }
 
   /**
@@ -238,12 +260,13 @@ export class PatternRecognizer {
     modelUsed: string,
     qualityScore: number,
     userFeedback?: 'positive' | 'negative' | 'neutral',
-    complexity?: number
+    complexity?: number,
+    conversationId?: string
   ): Promise<void> {
     const feedbackStmt = this.db.prepare(`
       INSERT INTO theme_feedback
-      (id, theme, user_message, model_used, quality_score, user_feedback, complexity, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (id, theme, user_message, model_used, quality_score, user_feedback, complexity, created_at, conversation_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     feedbackStmt.run(
@@ -254,7 +277,8 @@ export class PatternRecognizer {
       qualityScore,
       userFeedback || null,
       complexity || 50,
-      new Date().toISOString()
+      new Date().toISOString(),
+      conversationId ?? null
     );
 
     const existingPattern = await this.getThemeHistory(theme);

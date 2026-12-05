@@ -297,6 +297,11 @@ export default function LeftToolbar({
       if (response.ok) {
         setProfile({});
         console.log('[LeftToolbar] Profile cleared');
+      } else {
+        // R1-11: the profile may be gone while its search copy is not. Say so.
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        if (body?.error) alert(body.error);
+        setProfile({});
       }
     } catch (error) {
       console.error('[LeftToolbar] Error clearing profile:', error);

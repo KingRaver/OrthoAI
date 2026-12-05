@@ -1,6 +1,6 @@
 // app/lib/strategy/implementations/qualityStrategy.ts
 import { BaseStrategy } from '../baseStrategy';
-import { StrategyDecision, StrategyContext } from '../types';
+import { StrategyDecision, StrategyContext, NEUTRAL_SATISFACTION } from '../types';
 import { StrategyAnalytics } from '../analytics/tracker';
 
 export class QualityStrategy extends BaseStrategy {
@@ -16,9 +16,9 @@ export class QualityStrategy extends BaseStrategy {
     const perf = await this.analytics.getStrategyPerformance('quality');
 
     // If getting negative feedback, adjust temperature down for more focused responses
-    const adaptiveTemperature = perf.userSatisfaction < 0.7 && perf.totalDecisions > 5
+    const adaptiveTemperature = (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) < 0.7 && perf.totalDecisions > 5
       ? 0.4  // More focused
-      : perf.userSatisfaction > 0.85
+      : (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) > 0.85
         ? 0.6  // Keep creative if working well
         : 0.5; // Middle ground
 
@@ -33,7 +33,7 @@ export class QualityStrategy extends BaseStrategy {
       streaming: true,
       enableTools: false,
       maxToolLoops: 5,
-      reasoning: `Quality-first strategy. Using best model (${expertModel}) with full capabilities. Temperature tuned to ${adaptiveTemperature} based on ${perf.totalDecisions} interactions (satisfaction: ${(perf.userSatisfaction * 100).toFixed(0)}%)`,
+      reasoning: `Quality-first strategy. Using best model (${expertModel}) with full capabilities. Temperature tuned to ${adaptiveTemperature} based on ${perf.totalDecisions} interactions (satisfaction: ${((perf.userSatisfaction ?? NEUTRAL_SATISFACTION) * 100).toFixed(0)}%)`,
       confidence: 0.95,
       complexityScore: context.complexityScore || 0
     };

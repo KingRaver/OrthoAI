@@ -1,6 +1,6 @@
 // app/lib/strategy/implementations/complexityStrategy.ts
 import { BaseStrategy } from '../baseStrategy';
-import { StrategyDecision, StrategyContext } from '../types';
+import { StrategyDecision, StrategyContext, NEUTRAL_SATISFACTION } from '../types';
 import { StrategyAnalytics } from '../analytics/tracker';
 
 /**
@@ -23,8 +23,8 @@ export class ComplexityStrategy extends BaseStrategy {
     const perf = await this.analytics.getStrategyPerformance('balanced');
 
     // Adaptive thresholds: if satisfaction is low, be more aggressive with bigger models
-    const simpleThreshold = perf.userSatisfaction < 0.6 ? 20 : 30;  // Lower = use better models sooner
-    const complexThreshold = perf.userSatisfaction < 0.6 ? 60 : 70;
+    const simpleThreshold = (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) < 0.6 ? 20 : 30;  // Lower = use better models sooner
+    const complexThreshold = (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) < 0.6 ? 60 : 70;
 
     let selectedModel: string;
     let temperature: number;
@@ -61,7 +61,7 @@ export class ComplexityStrategy extends BaseStrategy {
 
     // Add learning insights
     if (perf.totalDecisions > 5) {
-      reasoning += ` [Learning: ${perf.totalDecisions} decisions, ${(perf.userSatisfaction * 100).toFixed(0)}% satisfaction, thresholds: ${simpleThreshold}/${complexThreshold}]`;
+      reasoning += ` [Learning: ${perf.totalDecisions} decisions, ${((perf.userSatisfaction ?? NEUTRAL_SATISFACTION) * 100).toFixed(0)}% satisfaction, thresholds: ${simpleThreshold}/${complexThreshold}]`;
     }
 
     const decision: StrategyDecision = {

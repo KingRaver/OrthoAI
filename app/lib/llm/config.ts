@@ -1,9 +1,28 @@
 // app/lib/llm/config.ts
 
 const DEFAULT_LLM_BASE_URL = 'http://localhost:8080/v1';
-const DEFAULT_LLM_TIMEOUT_MS = 900000; // 15 minutes
+// D9: the time limit is 30 minutes for each model call.
+const DEFAULT_LLM_TIMEOUT_MS = 1800000; // 30 minutes
 const MIN_LLM_TIMEOUT_MS = 600000; // 10 minutes
-const MAX_LLM_TIMEOUT_MS = 1200000; // 20 minutes
+const MAX_LLM_TIMEOUT_MS = 1800000; // 30 minutes
+
+// A setting that is cut is reported once per distinct value, not on every request.
+const reportedTimeoutCuts = new Set<string>();
+
+function warnTimeoutCut(raw: number, used: number): void {
+  const key = `${raw}->${used}`;
+  if (reportedTimeoutCuts.has(key)) return;
+  reportedTimeoutCuts.add(key);
+  console.warn(
+    `[Config] LLM_REQUEST_TIMEOUT_MS=${raw} (${Math.round(raw / 60000)} min) is outside ` +
+      `${MIN_LLM_TIMEOUT_MS}-${MAX_LLM_TIMEOUT_MS} ms (10-30 min); using ${used} ms (${Math.round(used / 60000)} min).`
+  );
+}
+
+/** Test helper: forget which cuts were already reported. */
+export function resetLlmTimeoutWarningsForTests(): void {
+  reportedTimeoutCuts.clear();
+}
 
 function normalizeBaseUrl(url: string): string {
   return url.endsWith('/') ? url.slice(0, -1) : url;
@@ -83,11 +102,21 @@ export function getEmbeddingModel(): string {
 }
 
 export function getLlmRequestTimeoutMs(): number {
-  const raw = parseInt(process.env.LLM_REQUEST_TIMEOUT_MS || `${DEFAULT_LLM_TIMEOUT_MS}`, 10);
+  const rawText = process.env.LLM_REQUEST_TIMEOUT_MS;
+  const raw = parseInt(rawText || `${DEFAULT_LLM_TIMEOUT_MS}`, 10);
   if (Number.isNaN(raw)) {
+    console.warn(
+      `[Config] LLM_REQUEST_TIMEOUT_MS="${rawText}" is not a number; using ${DEFAULT_LLM_TIMEOUT_MS} ms (30 min).`
+    );
     return DEFAULT_LLM_TIMEOUT_MS;
   }
-  if (raw < MIN_LLM_TIMEOUT_MS) return MIN_LLM_TIMEOUT_MS;
-  if (raw > MAX_LLM_TIMEOUT_MS) return MAX_LLM_TIMEOUT_MS;
+  if (raw < MIN_LLM_TIMEOUT_MS) {
+    warnTimeoutCut(raw, MIN_LLM_TIMEOUT_MS);
+    return MIN_LLM_TIMEOUT_MS;
+  }
+  if (raw > MAX_LLM_TIMEOUT_MS) {
+    warnTimeoutCut(raw, MAX_LLM_TIMEOUT_MS);
+    return MAX_LLM_TIMEOUT_MS;
+  }
   return raw;
 }

@@ -205,14 +205,22 @@ export interface StrategyOutcome {
 // ANALYTICS METRICS
 // ============================================================
 
+/**
+ * Internal starting point for the old strategies' tuning rules when a strategy
+ * has no votes yet. Never shown as a score (R1-25).
+ */
+export const NEUTRAL_SATISFACTION = 0.8;
+
 export interface PerformanceMetrics {
   strategyName: string;
   totalDecisions: number;
-  successRate: number; // 0-1
+  /** Decisions that have a vote. Scores below come from votes only (R1-25). */
+  voteCount: number;
+  successRate: number | null; // 0-1, null = no votes yet
   averageResponseTime: number; // ms
   averageTokens: number;
-  averageQuality: number; // 0-1
-  userSatisfaction: number; // 0-1
+  averageQuality: number | null; // 0-1, null = no votes yet
+  userSatisfaction: number | null; // 0-1, null = no votes yet
   costEfficiency: number; // tokens saved vs quality
   lastUpdated: Date;
 }

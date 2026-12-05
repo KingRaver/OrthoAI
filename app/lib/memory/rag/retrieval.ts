@@ -273,7 +273,8 @@ export class ChromaRetrieval {
   async search(
     query: string,
     topK?: number,
-    filters?: Where
+    filters?: Where,
+    logConversationId?: string
   ): Promise<RetrievalResult[]> {
     try {
       const k = topK || this.topK;
@@ -310,7 +311,8 @@ export class ChromaRetrieval {
           query,
           results.ids?.[0]?.length || 0,
           topScore,
-          responseTime
+          responseTime,
+          logConversationId
         );
       }
       const filterScope = filters ? JSON.stringify(filters) : 'global';
@@ -437,16 +439,26 @@ export class ChromaRetrieval {
     query: string,
     filters: {
       conversation_id?: string;
+      conversation_ids?: string[];
       role?: 'user' | 'assistant';
       dateRange?: { from: Date; to: Date };
       content_type?: 'message' | 'message_chunk' | 'conversation_summary' | 'user_profile' | 'knowledge_chunk';
     },
-    topK?: number
+    topK?: number,
+    logConversationId?: string
   ): Promise<RetrievalResult[]> {
     const conditions: Where[] = [];
 
     if (filters.conversation_id) {
       conditions.push({ conversation_id: { $eq: filters.conversation_id } });
+    }
+
+    if (filters.conversation_ids) {
+      if (filters.conversation_ids.length === 0) {
+        // An empty list matches nothing. Never fall back to an unfiltered search.
+        return [];
+      }
+      conditions.push({ conversation_id: { $in: filters.conversation_ids } });
     }
 
     if (filters.role) {
@@ -470,7 +482,7 @@ export class ChromaRetrieval {
     // Note: Chroma doesn't have direct date range support in filters
     // We'll filter on the client side after retrieval
 
-    return this.search(query, topK, chromaFilters);
+    return this.search(query, topK, chromaFilters, logConversationId ?? filters.conversation_id);
   }
 
   /**
@@ -519,7 +531,9 @@ export class ChromaRetrieval {
 
       await collection.delete({ ids: [id] });
     } catch (error) {
+      // R1-11: pass the failure on. A hidden failure leaves the search copy behind.
       console.error('[ChromaRetrieval] Error deleting document embedding:', error);
+      throw error;
     }
   }
 
@@ -611,9 +625,14 @@ export class ChromaRetrieval {
    */
   async ftsSearch(
     query: string,
-    conversationId?: string,
+    conversationIds: string[],
     limit: number = 10
   ): Promise<RetrievalResult[]> {
+    // R1-06: a keyword search always names the conversations it may read.
+    // An empty list returns nothing; there is no search across everything.
+    if (!Array.isArray(conversationIds) || conversationIds.length === 0) {
+      return [];
+    }
     try {
       const storage = getStorage();
       const db = storage.getDatabase();
@@ -648,11 +667,9 @@ export class ChromaRetrieval {
 
       const params: Array<string | number> = [ftsQuery];
 
-      // Filter by conversation if provided
-      if (conversationId) {
-        sql += ` AND f.conversation_id = ?`;
-        params.push(conversationId);
-      }
+      const idPlaceholders = conversationIds.map(() => '?').join(', ');
+      sql += ` AND f.conversation_id IN (${idPlaceholders})`;
+      params.push(...conversationIds);
 
       sql += `
         ORDER BY bm25_score ASC
@@ -715,10 +732,8 @@ export class ChromaRetrieval {
             WHERE chunks_fts.content MATCH ?
           `;
           const chunkParams: Array<string | number> = [ftsQuery];
-          if (conversationId) {
-            chunkSql += ` AND c.conversation_id = ?`;
-            chunkParams.push(conversationId);
-          }
+          chunkSql += ` AND c.conversation_id IN (${idPlaceholders})`;
+          chunkParams.push(...conversationIds);
           chunkSql += `
             ORDER BY bm25_score ASC
             LIMIT ?

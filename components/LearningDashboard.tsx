@@ -25,9 +25,10 @@ interface QualityAnalytics {
 interface StrategyAnalytics {
   strategy: string;
   totalDecisions: number;
-  averageQuality: number;
-  userSatisfaction: number;
-  successRate: number;
+  voteCount?: number;
+  averageQuality: number | null; // null = no votes yet
+  userSatisfaction: number | null;
+  successRate: number | null;
   feedbackBreakdown?: {
     positive: number;
     negative: number;
@@ -40,9 +41,10 @@ interface StrategyAnalytics {
 interface ModeAnalytics {
   mode: string;
   totalInteractions: number;
-  averageQuality: number;
-  userSatisfaction: number;
-  successRate: number;
+  voteCount?: number;
+  averageQuality: number | null; // null = no votes yet
+  userSatisfaction: number | null;
+  successRate: number | null;
   feedbackBreakdown: {
     positive: number;
     negative: number;
@@ -71,6 +73,13 @@ interface AnalyticsData {
     };
   };
 }
+
+// R1-25: a score is shown only when a vote backs it.
+const NO_VOTES_LABEL = 'No votes yet';
+const formatScore = (value: number | null | undefined): string =>
+  typeof value === 'number' ? `${(value * 100).toFixed(0)}%` : NO_VOTES_LABEL;
+const scoreClass = (value: number | null | undefined, color: string): string =>
+  typeof value === 'number' ? `text-lg font-bold ${color}` : 'text-sm font-medium text-slate-400';
 
 export default function LearningDashboard() {
   const [data, setData] = useState<AnalyticsData>({});
@@ -121,6 +130,8 @@ export default function LearningDashboard() {
     );
   }
 
+  const activeStrategies = (data.strategies ?? []).filter(strategy => strategy.totalDecisions > 0);
+
   return (
     <div className="bg-white rounded-2xl shadow-xl border-2 border-slate-200 overflow-hidden">
       {/* Header */}
@@ -135,7 +146,7 @@ export default function LearningDashboard() {
           { id: 'themes', label: 'Theme Patterns', count: data.themes?.length || 0 },
           { id: 'parameters', label: 'Parameter Tuning', count: data.parameters?.length || 0 },
           { id: 'quality', label: 'Quality Prediction', count: data.quality?.length || 0 },
-          { id: 'strategies', label: 'Strategy Performance', count: data.strategies?.length || 0 },
+          { id: 'strategies', label: 'Strategy Performance', count: activeStrategies.length },
           { id: 'modes', label: 'Mode Performance', count: data.modes?.length || 0 },
           { id: 'performance', label: 'System Performance', count: data.performance ? 1 : 0 }
         ] as Array<{ id: TabId; label: string; count: number }>).map(tab => (
@@ -268,10 +279,10 @@ export default function LearningDashboard() {
         {activeTab === 'strategies' && (
           <div className="space-y-4">
             <h3 className="text-lg font-bold text-slate-900 mb-4">Strategy Performance Comparison</h3>
-            {data.strategies && data.strategies.length > 0 ? (
+            {/* R1-26: filter first, then decide whether there is anything to show */}
+            {activeStrategies.length > 0 ? (
               <div className="grid gap-3">
-                {data.strategies
-                  .filter(s => s.totalDecisions > 0)
+                {activeStrategies
                   .map((strat, i) => (
                     <div key={i} className="p-4 bg-slate-50 rounded-lg border border-slate-200">
                       <div className="flex items-center justify-between mb-3">
@@ -281,20 +292,20 @@ export default function LearningDashboard() {
                       <div className="grid grid-cols-3 gap-4 mb-3">
                         <div>
                           <div className="text-xs text-slate-500">Quality</div>
-                          <div className="text-lg font-bold text-teal">
-                            {(strat.averageQuality * 100).toFixed(0)}%
+                          <div className={scoreClass(strat.averageQuality, 'text-teal')}>
+                            {formatScore(strat.averageQuality)}
                           </div>
                         </div>
                         <div>
                           <div className="text-xs text-slate-500">Success</div>
-                          <div className="text-lg font-bold text-cyan-light">
-                            {(strat.successRate * 100).toFixed(0)}%
+                          <div className={scoreClass(strat.successRate, 'text-cyan-light')}>
+                            {formatScore(strat.successRate)}
                           </div>
                         </div>
                         <div>
                           <div className="text-xs text-slate-500">Satisfaction</div>
-                          <div className="text-lg font-bold text-yellow">
-                            {(strat.userSatisfaction * 100).toFixed(0)}%
+                          <div className={scoreClass(strat.userSatisfaction, 'text-yellow')}>
+                            {formatScore(strat.userSatisfaction)}
                           </div>
                         </div>
                       </div>
@@ -357,7 +368,7 @@ export default function LearningDashboard() {
               </div>
             ) : (
               <div className="text-center text-slate-400 py-8">
-                No strategy data yet. Enable adaptive mode to start tracking performance.
+                No strategy data yet. It appears after the combined workflow answers a question.
               </div>
             )}
           </div>
@@ -393,20 +404,20 @@ export default function LearningDashboard() {
                       <div className="grid grid-cols-3 gap-4 mb-3">
                         <div>
                           <div className="text-xs text-slate-500">Quality</div>
-                          <div className="text-lg font-bold text-teal">
-                            {(mode.averageQuality * 100).toFixed(0)}%
+                          <div className={scoreClass(mode.averageQuality, 'text-teal')}>
+                            {formatScore(mode.averageQuality)}
                           </div>
                         </div>
                         <div>
                           <div className="text-xs text-slate-500">Success</div>
-                          <div className="text-lg font-bold text-cyan-light">
-                            {(mode.successRate * 100).toFixed(0)}%
+                          <div className={scoreClass(mode.successRate, 'text-cyan-light')}>
+                            {formatScore(mode.successRate)}
                           </div>
                         </div>
                         <div>
                           <div className="text-xs text-slate-500">Satisfaction</div>
-                          <div className="text-lg font-bold text-yellow">
-                            {(mode.userSatisfaction * 100).toFixed(0)}%
+                          <div className={scoreClass(mode.userSatisfaction, 'text-yellow')}>
+                            {formatScore(mode.userSatisfaction)}
                           </div>
                         </div>
                       </div>

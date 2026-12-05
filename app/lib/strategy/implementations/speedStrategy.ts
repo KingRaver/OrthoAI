@@ -1,6 +1,6 @@
 // app/lib/strategy/implementations/speedStrategy.ts
 import { BaseStrategy } from '../baseStrategy';
-import { StrategyDecision, StrategyContext } from '../types';
+import { StrategyDecision, StrategyContext, NEUTRAL_SATISFACTION } from '../types';
 import { StrategyAnalytics } from '../analytics/tracker';
 
 export class SpeedStrategy extends BaseStrategy {
@@ -14,7 +14,7 @@ export class SpeedStrategy extends BaseStrategy {
 
     // Check if user feedback suggests speed isn't enough
     const perf = await this.analytics.getStrategyPerformance('speed');
-    const needsMorePower = perf.userSatisfaction < 0.6 && perf.totalDecisions > 5;
+    const needsMorePower = (perf.userSatisfaction ?? NEUTRAL_SATISFACTION) < 0.6 && perf.totalDecisions > 5;
 
     // Adapt: if users consistently unhappy, bump to 7B for critical tasks
     const adaptiveModel = needsMorePower && context.complexityScore > 60
@@ -31,7 +31,7 @@ export class SpeedStrategy extends BaseStrategy {
       streaming: true,
       enableTools: false, // Disable unless critical
       maxToolLoops: 1,
-      reasoning: `Speed-first strategy. Using ${adaptiveModel}${needsMorePower ? ' (adapted from feedback - users need more power)' : ''} with minimal tokens. Satisfaction: ${(perf.userSatisfaction * 100).toFixed(0)}%`,
+      reasoning: `Speed-first strategy. Using ${adaptiveModel}${needsMorePower ? ' (adapted from feedback - users need more power)' : ''} with minimal tokens. Satisfaction: ${((perf.userSatisfaction ?? NEUTRAL_SATISFACTION) * 100).toFixed(0)}%`,
       confidence: 0.9,
       complexityScore: context.complexityScore || 0
     };

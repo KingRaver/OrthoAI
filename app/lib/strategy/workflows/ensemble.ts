@@ -2,6 +2,7 @@
 import { EnsembleConfig } from '../types';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { getLlmChatUrlForModel } from '@/app/lib/llm/config';
+import { fetchWithModelTimeout, ModelCallTimeoutError } from '@/app/lib/llm/timeout';
 import { getSharedEmbeddings } from '@/app/lib/memory/rag/embeddings';
 
 type LlmChatRequest = {
@@ -118,7 +119,7 @@ export class EnsembleWorkflow {
     const chatUrl = getLlmChatUrlForModel(model);
     let fetchResponse: Response;
     try {
-      fetchResponse = await fetch(chatUrl, {
+      fetchResponse = await fetchWithModelTimeout(chatUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -127,6 +128,7 @@ export class EnsembleWorkflow {
         body: JSON.stringify(body)
       });
     } catch (fetchError) {
+      if (fetchError instanceof ModelCallTimeoutError) throw fetchError;
       const errMsg = fetchError instanceof Error ? fetchError.message : String(fetchError);
       throw new Error(`[${model}] Network error connecting to ${chatUrl}: ${errMsg}`);
     }

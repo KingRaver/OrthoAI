@@ -229,7 +229,7 @@ To change the score, edit `calculateComplexityScore` in [`context.ts`](context.t
 |----------|--------|
 | `FORCE_SIMPLE_WORKFLOW` | `true` always uses the single-model path |
 | `LLM_BASE_URL`, `LLM_BASE_URL_<MODEL>`, `MODEL_ENDPOINTS` | Model servers |
-| `LLM_REQUEST_TIMEOUT_MS` | Request timeout (10-20 minutes) |
+| `LLM_REQUEST_TIMEOUT_MS` | Time limit for each model call (10-30 minutes, default 30) |
 
 `STRATEGY_*`, `MAX_RAM_MB`, `MAX_GPU_LAYERS`, `THERMAL_THRESHOLD` and `BATTERY_AWARE` are not read. `DISABLE_RAM_CONSTRAINTS` changes a RAM estimate that this strategy does not use.
 

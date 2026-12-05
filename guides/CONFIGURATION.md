@@ -49,7 +49,7 @@ Read in [`app/lib/llm/config.ts`](../app/lib/llm/config.ts).
 | `MODEL_ENDPOINTS` | unset | JSON map of model name to base URL, for example `{"meditron-7b":"http://127.0.0.1:8082/v1"}`. Invalid JSON is ignored with a warning |
 | `LLM_API_KEY` | `llama.cpp` | API key for the OpenAI client (non-streaming single-model requests). The other model requests send no key |
 | `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Model for requests that name none, for summaries when `SUMMARY_MODEL` is unset, and in the health report. The workflow strategy chooses its own models |
-| `LLM_REQUEST_TIMEOUT_MS` | `900000` | Request timeout, limited to 600000–1200000 (10 to 20 minutes) |
+| `LLM_REQUEST_TIMEOUT_MS` | `1800000` | Time limit for each model call, limited to 600000–1800000 (10 to 30 minutes). A larger value is reported and cut to 30 minutes |
 | `EMBEDDING_BASE_URL` | `LLM_BASE_URL`, then the default above | Embedding server |
 | `EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model name |
 | `EMBEDDING_CACHE_SIZE` | `1000` | Number of embeddings cached in memory ([`embeddings.ts`](../app/lib/memory/rag/embeddings.ts)) |

@@ -112,7 +112,7 @@ Options, passed after `--`, for example `npm run benchmark:clinical:all -- --tim
 | `--enforce-gates` | off |
 | `--fail-on-regression` | off |
 
-A case that exceeds the timeout fails the whole run. The app itself allows model requests 10 to 20 minutes.
+A case that exceeds the timeout fails the whole run. The app itself allows each model call 30 minutes (D9).
 
 Pass thresholds ([`types.ts`](../app/lib/benchmarks/clinicalReasoning/types.ts)): overall average 3.0, each dimension 3.0, red flag detection 3.5, on a scale of 0 to 4.
 

@@ -101,6 +101,8 @@ interface Message {
   role: 'user' | 'assistant';
   content: string;
   feedback?: 'positive' | 'negative' | null;
+  isError?: boolean; // R1-15: an error bubble is shown but never sent to the model
+  feedbackError?: string; // R1-22: the last vote did not save
   decisionId?: string; // For tracking strategy decisions and manual mode feedback
   learningContext?: {
     theme?: string;
@@ -135,16 +137,39 @@ const isStreamMetadata = (value: unknown): value is StreamMetadata => {
   return (value as { type?: string }).type === 'metadata';
 };
 
+// R1-07: one chat per patient, plus one chat for no patient.
+const NO_PATIENT_KEY = '__no_patient__';
+
+type ChatLoadState = 'loading' | 'ready' | 'error';
+
+interface ChatState {
+  messages: Message[];
+  conversationId: string | null;
+  input: string;
+  isLoading: boolean;
+  loadState: ChatLoadState;
+  loadError?: string;
+  patientName?: string;
+}
+
+const newChatState = (loadState: ChatLoadState): ChatState => ({
+  messages: [],
+  conversationId: null,
+  input: '',
+  isLoading: false,
+  loadState,
+});
+
 export default function Chat() {
   const DEFAULT_MODEL = 'biomistral-7b-instruct';
   const WORKFLOW_LABEL = 'Meditron + BioMistral';
   const MESSAGE_WINDOW_STEP = 50;
 
-  // State Management - Chat owns conversation state
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  // State Management - one chat per patient (R1-07). Replies, errors and votes are
+  // written to the chat that asked, never to whichever chat is on screen (R1-09).
+  const [chats, setChats] = useState<Record<string, ChatState>>({
+    [NO_PATIENT_KEY]: newChatState('ready'),
+  });
 
   // Settings come from LeftToolbar
   const [currentSettings, setCurrentSettings] = useState<ToolbarSettings>({
@@ -161,7 +186,30 @@ export default function Chat() {
     microphoneSensitivity: 1,
   });
   
+  const activeKey = currentSettings.selectedCaseId ?? NO_PATIENT_KEY;
+  const chat = chats[activeKey] ?? newChatState(activeKey === NO_PATIENT_KEY ? 'ready' : 'loading');
+  const { messages, input, isLoading, conversationId } = chat;
+
+  const updateChat = useCallback((key: string, update: (current: ChatState) => ChatState) => {
+    setChats(prev => ({
+      ...prev,
+      [key]: update(prev[key] ?? newChatState(key === NO_PATIENT_KEY ? 'ready' : 'loading')),
+    }));
+  }, []);
+  const setMessagesFor = useCallback(
+    (key: string, update: (prev: Message[]) => Message[]) =>
+      updateChat(key, current => ({ ...current, messages: update(current.messages) })),
+    [updateChat]
+  );
+  const setConversationIdFor = useCallback(
+    (key: string, id: string) => updateChat(key, current => ({ ...current, conversationId: id })),
+    [updateChat]
+  );
+  const setInput = (value: string) => updateChat(activeKey, current => ({ ...current, input: value }));
+
   // Refs
+  const activeKeyRef = useRef(activeKey);
+  const requestedLoadsRef = useRef(new Set<string>());
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -205,6 +253,55 @@ export default function Chat() {
   useEffect(() => {
     scrollToBottom();
   }, [messages.length, isLoading, scrollToBottom]);
+
+  // R1-10 (D4): load a patient's saved chat the first time that patient is selected.
+  // The result is written to that patient's chat only, so a slow load for A cannot fill B.
+  const loadPatientChat = useCallback(async (key: string) => {
+    updateChat(key, current => ({ ...current, loadState: 'loading', loadError: undefined }));
+    try {
+      const response = await fetch(`/api/cases/${key}/chat`);
+      if (!response.ok) {
+        throw new Error(`Could not load this patient's chat (status ${response.status}).`);
+      }
+      const data = (await response.json()) as {
+        caseTitle?: string;
+        conversationId?: string | null;
+        messages?: Array<{ id: string; role: 'user' | 'assistant'; content: string }>;
+      };
+      updateChat(key, current => ({
+        ...current,
+        loadState: 'ready',
+        loadError: undefined,
+        patientName: data.caseTitle,
+        conversationId: current.conversationId ?? data.conversationId ?? null,
+        // Restored answers have no decisionId, so they have no vote buttons.
+        messages: current.messages.length > 0
+          ? current.messages
+          : (data.messages ?? []).map(message => ({
+              id: message.id,
+              role: message.role,
+              content: message.content,
+            })),
+      }));
+    } catch (error) {
+      updateChat(key, current => ({
+        ...current,
+        loadState: 'error',
+        loadError: error instanceof Error ? error.message : 'Could not load this patient\'s chat.',
+      }));
+    }
+  }, [updateChat]);
+
+  useEffect(() => {
+    activeKeyRef.current = activeKey;
+    // Stop speech and drop queued speech from the chat that was on screen.
+    voicePanelRef.current?.stop();
+    pendingSpeechRef.current = null;
+    if (activeKey !== NO_PATIENT_KEY && !requestedLoadsRef.current.has(activeKey)) {
+      requestedLoadsRef.current.add(activeKey);
+      void loadPatientChat(activeKey);
+    }
+  }, [activeKey, loadPatientChat]);
 
   // Keep the visible window no larger than the message list
   if (messages.length < visibleCount) {
@@ -258,16 +355,27 @@ export default function Chat() {
    * Send message to LLM (called by text input or voice transcript)
    */
   const handleSendMessage = async (textToSend?: string) => {
+    // Everything below is bound to the chat that was on screen when Send was pressed.
+    const key = activeKey;
+    const sendingCaseId = key === NO_PATIENT_KEY ? null : key;
     const messageText = textToSend || input;
-    if (!messageText.trim() || isLoading) return;
+    if (!messageText.trim() || isLoading || chat.loadState !== 'ready') return;
 
     const userId = Date.now().toString();
     const userMsg: Message = { id: userId, role: 'user', content: messageText };
+    // R1-15: error bubbles and extra fields never go to the model.
+    const requestMessages = [
+      ...messages.filter(message => !message.isError),
+      userMsg,
+    ].map(message => ({ role: message.role, content: message.content }));
 
     // Update messages and clear input
-    setMessages(prev => [...prev, userMsg]);
-    setInput('');
-    setIsLoading(true);
+    updateChat(key, current => ({
+      ...current,
+      messages: [...current.messages, userMsg],
+      input: '',
+      isLoading: true,
+    }));
 
     // Reset scroll flag so auto-scroll resumes for new messages
     userHasScrolledUp.current = false;
@@ -287,7 +395,7 @@ export default function Chat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: DEFAULT_MODEL,
-          messages: [...messages, userMsg],
+          messages: requestMessages,
           stream: shouldStream,
           enableTools: currentSettings.enableTools,
           researchMode: currentSettings.researchMode,
@@ -300,11 +408,20 @@ export default function Chat() {
           },
           manualModeOverride: currentSettings.manualMode || undefined,
           conversationId: conversationId || undefined,
-          caseId: currentSettings.selectedCaseId || undefined
+          caseId: sendingCaseId || undefined
         })
       });
 
-      if (!response.ok) throw new Error('API error');
+      if (!response.ok) {
+        // R1-08: an error reply carries the conversation ID, so a retry reuses it.
+        const errorBody = (await response.json().catch(() => null)) as
+          | { error?: string; conversationId?: string | null }
+          | null;
+        if (errorBody?.conversationId) {
+          setConversationIdFor(key, errorBody.conversationId);
+        }
+        throw new Error(errorBody?.error || 'API error');
+      }
 
       const aiId = (Date.now() + 1).toString();
       const requestStartTime = Date.now();
@@ -313,7 +430,7 @@ export default function Chat() {
         // Non-streaming response (tools enabled)
         const data = await response.json();
         if (data.conversationId) {
-          setConversationId(data.conversationId);
+          setConversationIdFor(key, data.conversationId);
         }
         const content = data.content || '';
         const responseTime = Date.now() - requestStartTime;
@@ -337,10 +454,10 @@ export default function Chat() {
           }
         };
 
-        setMessages(prev => [...prev, aiMsg]);
+        setMessagesFor(key, prev => [...prev, aiMsg]);
 
         // Speak response if voice enabled (strip markdown for natural speech)
-        if (currentSettings.voiceEnabled && content) {
+        if (currentSettings.voiceEnabled && content && activeKeyRef.current === key) {
           const cleanedContent = stripMarkdownForSpeech(content);
           if (voicePanelRef.current) {
             await voicePanelRef.current.speakResponse(cleanedContent, true);
@@ -355,7 +472,7 @@ export default function Chat() {
         let streamLearningContext: LearningContext | undefined = undefined;
 
         const aiMsg: Message = { id: aiId, role: 'assistant', content: '' };
-        setMessages(prev => [...prev, aiMsg]);
+        setMessagesFor(key, prev => [...prev, aiMsg]);
 
         if (response.body) {
           const reader = response.body.getReader();
@@ -389,7 +506,7 @@ export default function Chat() {
                         streamModeInteractionId = parsed.modeInteractionId;
                       }
                       if (parsed.conversationId) {
-                        setConversationId(parsed.conversationId);
+                        setConversationIdFor(key, parsed.conversationId);
                       }
                       streamLearningContext = {
                         theme: parsed.theme,
@@ -410,7 +527,7 @@ export default function Chat() {
                       .choices?.[0]?.delta?.content || '';
                     if (content) {
                       fullContent += content;
-                      setMessages(prev => prev.map(msg =>
+                      setMessagesFor(key, prev => prev.map(msg =>
                         msg.id === aiId
                           ? { ...msg, content: fullContent }
                           : msg
@@ -438,7 +555,7 @@ export default function Chat() {
                       streamModeInteractionId = parsed.modeInteractionId;
                     }
                     if (parsed.conversationId) {
-                      setConversationId(parsed.conversationId);
+                      setConversationIdFor(key, parsed.conversationId);
                     }
                     streamLearningContext = {
                       theme: parsed.theme,
@@ -457,7 +574,7 @@ export default function Chat() {
                       .choices?.[0]?.delta?.content || '';
                     if (content) {
                       fullContent += content;
-                      setMessages(prev => prev.map(msg =>
+                      setMessagesFor(key, prev => prev.map(msg =>
                         msg.id === aiId
                           ? { ...msg, content: fullContent }
                           : msg
@@ -475,7 +592,7 @@ export default function Chat() {
             const finalDecisionId = streamDecisionId || aiId;
             const finalModeInteractionId = streamModeInteractionId || aiId;
             const responseTime = Date.now() - requestStartTime;
-            setMessages(prev => prev.map(msg =>
+            setMessagesFor(key, prev => prev.map(msg =>
               msg.id === aiId
                 ? {
                     ...msg,
@@ -495,7 +612,7 @@ export default function Chat() {
           }
 
           // Speak full response if voice enabled (strip markdown for natural speech)
-          if (currentSettings.voiceEnabled && fullContent) {
+          if (currentSettings.voiceEnabled && fullContent && activeKeyRef.current === key) {
             const cleanedContent = stripMarkdownForSpeech(fullContent);
             if (voicePanelRef.current) {
               await voicePanelRef.current.speakResponse(cleanedContent, true);
@@ -511,11 +628,12 @@ export default function Chat() {
       const errorMsg: Message = {
         id: Date.now().toString(),
         role: 'assistant',
-        content: `Error: ${(error as Error).message}`
+        content: `Error: ${(error as Error).message}`,
+        isError: true,
       };
-      setMessages(prev => [...prev, errorMsg]);
+      setMessagesFor(key, prev => [...prev, errorMsg]);
     } finally {
-      setIsLoading(false);
+      updateChat(key, current => ({ ...current, isLoading: false }));
     }
   };
 
@@ -531,6 +649,8 @@ export default function Chat() {
 
   // Handle user feedback for continuous learning
   const handleFeedback = async (messageId: string, feedback: 'positive' | 'negative') => {
+    // Bound to the chat the vote was cast in (R1-09).
+    const key = activeKey;
     const message = messages.find(m => m.id === messageId);
     if (!message || !message.decisionId) return;
 
@@ -539,13 +659,20 @@ export default function Chat() {
     const userMessage = messageIndex > 0 ? messages[messageIndex - 1] : null;
 
     // Update UI immediately
-    setMessages(prev => prev.map(msg =>
-      msg.id === messageId ? { ...msg, feedback } : msg
+    setMessagesFor(key, prev => prev.map(msg =>
+      msg.id === messageId ? { ...msg, feedback, feedbackError: undefined } : msg
     ));
+
+    // R1-22: if nothing was saved, put the button back and show the failure.
+    const restoreButton = (reason: string) => {
+      setMessagesFor(key, prev => prev.map(msg =>
+        msg.id === messageId ? { ...msg, feedback: undefined, feedbackError: reason } : msg
+      ));
+    };
 
     // Send feedback to backend for learning
     try {
-      await fetch('/api/feedback', {
+      const response = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -555,14 +682,21 @@ export default function Chat() {
           feedback,
           content: message.content,
           timestamp: new Date().toISOString(),
+          conversationId: chats[key]?.conversationId ?? undefined,
           // Learning context for continuous improvement
           userMessage: userMessage?.content,
           ...message.learningContext
         })
       });
+      const body = (await response.json().catch(() => null)) as { success?: boolean; error?: string } | null;
+      if (!response.ok || body?.success === false) {
+        restoreButton(body?.error || 'Your vote was not saved. Please try again.');
+        return;
+      }
       console.log('[Feedback] Feedback submitted successfully with learning context');
     } catch (error) {
       console.error('[Feedback] Error submitting feedback:', error);
+      restoreButton('Your vote was not saved. Please try again.');
     }
   };
 
@@ -582,6 +716,13 @@ export default function Chat() {
             />
             <div className="flex-1 flex flex-col gap-6 min-h-0">
 
+              {/* Which chat this is (R1-07) */}
+              <div className="text-xs font-bold text-slate-600 tracking-wide" data-testid="chat-owner">
+                {activeKey === NO_PATIENT_KEY
+                  ? 'Chat: no patient selected'
+                  : `Chat for patient: ${chat.patientName ?? 'loading…'}`}
+              </div>
+
               {/* Messages Container */}
               <div className="flex-1 flex flex-col bg-linear-to-br from-orange-50/95 to-rose-50/85 backdrop-blur-lg rounded-3xl p-8 border border-orange-200/60 shadow-inner shadow-orange-100/40 overflow-hidden min-h-0">
                 <div
@@ -589,7 +730,21 @@ export default function Chat() {
                   onScroll={handleScroll}
                   className="flex-1 overflow-y-auto pr-3 scrollbar-thin scrollbar-thumb-orange-400/60 scrollbar-track-transparent space-y-5"
                 >
-                  {messages.length === 0 ? (
+                  {chat.loadState === 'loading' ? (
+                    <div className="flex flex-col items-center justify-center h-full text-slate-500 text-sm" role="status">
+                      Loading this patient&apos;s chat…
+                    </div>
+                  ) : chat.loadState === 'error' ? (
+                    <div className="flex flex-col items-center justify-center h-full gap-3 text-sm" role="alert">
+                      <p className="text-red-700 font-medium">{chat.loadError}</p>
+                      <button
+                        onClick={() => void loadPatientChat(activeKey)}
+                        className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-200 text-slate-800 hover:bg-slate-300"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : messages.length === 0 ? (
                     // Empty State
                     <div className="flex flex-col items-center justify-center h-full text-slate-400">
                       <div className="w-24 h-24 mb-6 rounded-2xl bg-linear-to-r from-cyan-light/30 to-teal/30 border-2 border-cyan-light/40 animate-pulse shadow-lg" />
@@ -629,9 +784,18 @@ export default function Chat() {
                           ) : (
                             // Assistant Message - Left aligned with slate background
                             <div className="max-w-2xl">
-                              <div className="p-6 rounded-2xl shadow-md border-2 border-slate-200 bg-slate-100/80 text-slate-900 hover:shadow-lg hover:shadow-teal/20 transition-all duration-200 hover:bg-slate-100 hover:border-slate-300">
+                              <div className={`p-6 rounded-2xl shadow-md border-2 text-slate-900 transition-all duration-200 ${
+                                msg.isError
+                                  ? 'border-red-300 bg-red-50'
+                                  : 'border-slate-200 bg-slate-100/80 hover:shadow-lg hover:shadow-teal/20 hover:bg-slate-100 hover:border-slate-300'
+                              }`}>
                                 <AssistantMessageContent content={msg.content} />
                               </div>
+                              {msg.feedbackError && (
+                                <p role="alert" className="mt-1 ml-2 text-xs font-medium text-red-700">
+                                  {msg.feedbackError}
+                                </p>
+                              )}
 
                               {/* Feedback Buttons - Continuous Learning UI - Now available for ALL modes! */}
                               {msg.decisionId && (
@@ -726,11 +890,11 @@ export default function Chat() {
                 placeholder="Ask about orthopedic cases, surgical planning, complications, imaging, rehab, or evidence... (Enter to send)"
                 className="flex-1 p-5 bg-transparent text-slate-900 placeholder-slate-400 border-0 resize-none focus:outline-none focus:ring-2 focus:ring-teal/60 rounded-xl min-h-11 max-h-32 font-medium text-sm transition-all duration-200"
                 rows={1}
-                disabled={isLoading}
+                disabled={isLoading || chat.loadState !== 'ready'}
               />
               <button
                 onClick={() => handleSendMessage()}
-                disabled={isLoading || !input.trim()}
+                disabled={isLoading || chat.loadState !== 'ready' || !input.trim()}
                 className="px-8 py-5 bg-linear-to-r from-yellow/90 to-peach/90 text-slate-900 font-bold rounded-xl shadow-lg hover:shadow-yellow/40 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap hover:scale-105 active:scale-95 text-sm tracking-wide border-2 border-slate-900/20"
               >
                 Send

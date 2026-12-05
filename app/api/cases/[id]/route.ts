@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager } from '@/app/lib/cases';
+import { deleteCaseWithChats, previewCaseDeletion } from '@/app/lib/cases/deletion';
 import { initializeStorage } from '@/app/lib/memory';
 
 interface RouteContext {
@@ -34,14 +35,36 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   return NextResponse.json({ case: patientCase });
 }
 
-export async function DELETE(_req: NextRequest, context: RouteContext) {
+/**
+ * DELETE /api/cases/[id]?confirm=true
+ * Deletes the patient with their chats, summaries, logged question text, search
+ * copies and imaging records (D5, Q20). Final: older backups are not reached (Q21).
+ * Without confirm=true nothing is deleted and the preview is returned.
+ */
+export async function DELETE(req: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   await initializeStorage();
-  const manager = getCaseManager();
-  const deleted = manager.deleteCase(id);
-  if (!deleted) {
+
+  if (req.nextUrl.searchParams.get('confirm') !== 'true') {
+    const preview = previewCaseDeletion(id);
+    if (!preview) {
+      return NextResponse.json({ error: 'case not found' }, { status: 404 });
+    }
+    return NextResponse.json(
+      { error: 'Confirmation required. Nothing was deleted.', requiresConfirmation: true, preview },
+      { status: 409 }
+    );
+  }
+
+  const result = await deleteCaseWithChats(id);
+  if (!result.deleted) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({
+    success: true,
+    conversationsDeleted: result.conversationsDeleted,
+    searchCopiesPending: result.searchCopiesPending,
+    warnings: result.warnings,
+  });
 }

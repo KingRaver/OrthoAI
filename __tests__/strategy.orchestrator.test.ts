@@ -63,6 +63,8 @@ describe('strategy orchestrator', () => {
           timeMs: 30,
         },
       ],
+      failedSteps: [],
+      answeringModel: 'biomistral-7b-instruct',
       totalTokens: 200,
       executionTime: 30,
     });
@@ -105,6 +107,8 @@ describe('strategy orchestrator', () => {
     vi.spyOn(ModelChainWorkflow, 'executeChain').mockResolvedValue({
       finalResponse: 'chain-only',
       chainResults: [],
+      failedSteps: [],
+      answeringModel: 'biomistral-7b-instruct',
       totalTokens: 150,
       executionTime: 12,
     });

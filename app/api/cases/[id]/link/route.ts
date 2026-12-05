@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCaseManager } from '@/app/lib/cases';
+import { getCaseManager, CaseLinkError } from '@/app/lib/cases';
 import { initializeStorage } from '@/app/lib/memory';
 
 interface Params {
@@ -15,7 +15,13 @@ export async function POST(req: NextRequest, context: Params) {
   }
 
   const manager = getCaseManager();
-  const link = manager.linkConversation(id, body.conversationId);
-
-  return NextResponse.json({ link }, { status: 201 });
+  try {
+    const link = manager.linkConversation(id, body.conversationId);
+    return NextResponse.json({ link }, { status: 201 });
+  } catch (error) {
+    if (error instanceof CaseLinkError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
+    }
+    throw error;
+  }
 }
