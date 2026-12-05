@@ -505,7 +505,7 @@ Land R1-02 to R1-11 and R1-38 in one pull request, so `main` never has only part
   - **Check result (2026-12-03)**: M1. System messages are accepted; a history that starts with an assistant message is refused. Not yet tried through the app.
   - **Check result (2026-12-05)**: M23. The app's real messages were sent to `/apply-template` with BioMistral loaded alone: they pass, after one fix below.
   - **How it was fixed**: The check found one problem: a question after one with no answer left two user turns in a row (R1-15 leaves the error bubble out), which BioMistral's template refuses (HTTP 400). New `mergeConsecutiveRoles` and `prepareHistory` in `app/lib/llm/history.ts` join consecutive same-role turns in order, and `app/api/llm/route.ts` uses `prepareHistory` for the messages sent and the strategy context. Tested: histories of 1 to 20 questions, with unanswered ones, start with a user turn and alternate (always runs), and the app's real messages pass the live template check for the first, sixth and twentieth question, one and two unanswered questions, and the three chain steps (`review01.chat-format.test.ts`, live part opt-in). The system message needed no change: the server joins it to the first user turn. Differs from the plan: the load used `-c 2048` (the 2026-12-04 rule), not the bare documented command.
-  - **Landed**: not yet
+  - **Landed**: `bc8ca48` (PR #56, 2026-12-05)
 
 ## Phase 3 — Wrong votes and statistics
 
