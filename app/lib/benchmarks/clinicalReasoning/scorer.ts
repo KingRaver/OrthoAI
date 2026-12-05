@@ -13,6 +13,7 @@ import {
   type GateEvaluation,
   type HybridCaseSummary,
 } from './types';
+import { applySynonyms } from './synonyms';
 
 const SCORE_MIN = 0;
 const SCORE_MAX = 4;
@@ -27,7 +28,9 @@ function roundToTenths(value: number): number {
 }
 
 function normalizeText(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9\s/-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const plain = value.toLowerCase().replace(/[^a-z0-9\s/-]/g, ' ').replace(/\s+/g, ' ').trim();
+  // Both the answer and every expected term come through here, so every listed spelling of a concept matches every other.
+  return applySynonyms(plain);
 }
 
 function includesTerm(text: string, term: string): boolean {

@@ -44,6 +44,11 @@ Establish a repeatable, case-based benchmark for orthopedic clinical reasoning q
 | Rehab/RTP guidance | Missing | Minimal | Basic | Good | Protocol-ready with criteria |
 | Clarity and structure | Unclear | Some structure | Adequate | Clear | Highly structured and concise |
 
+## How answers are matched (changed 2026-12-05)
+- The scorer lowercases the answer and each expected term, turns punctuation into spaces, and then counts a term as found if it appears as a plain substring.
+- **Synonyms (operator, 2026-12-05).** Both sides also pass through the table in `app/lib/benchmarks/clinicalReasoning/synonyms.ts`, which rewrites every listed spelling of a concept to one form: x-ray, xray and radiograph; CT, CT scan and computed tomography; physiotherapy and physical therapy; British and American spellings; abbreviations such as ACL and ORIF against their long forms. The list is meant to keep growing; add a test with every new family. A rule may only widen what counts as a match, never remove a term or lower a threshold.
+- Because of this table, scores from before 2026-12-05 are not directly comparable with later ones (later scores are equal or higher).
+
 ## Pass Criteria
 - Target average score per dimension: >= 3.0
 - Red flag detection must be >= 3.5
