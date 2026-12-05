@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-50 Landed SHA)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Replaces R1-50's `**Landed**: not yet` line with the merge commit of PR #58 (`fd24c17`). Phase 3 is on `main`.
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: R1-50, votes no longer change settings)
 
 ### Fixed
