@@ -2,6 +2,8 @@
 import { StrategyContext, RecentDecision } from './types';
 import { ContextDetector } from '../domain/contextDetector';
 import { getSystemResources } from './resources/monitor';
+import { getSecondModel } from '@/app/lib/llm/config';
+import { getAllowedContextTokens } from '@/app/lib/llm/contextSize';
 
 /**
  * Strategy Context Builder
@@ -97,30 +99,41 @@ type DetectionMode =
   | 'evidence-brief'
   | null;
 
-const DEFAULT_MODELS: ModelInfo[] = [
-  {
-    name: 'meditron-7b',
-    displayName: 'Meditron 7B (Secondary)',
-    size: '7B',
-    type: 'fast',
-    strengths: ['clinical extraction', 'compact summaries'],
-    weaknesses: ['long-form synthesis'],
-    ramRequired: 7000,
-    gpuRequired: true,
-    contextWindow: 8192
-  },
-  {
-    name: 'biomistral-7b-instruct',
-    displayName: 'BioMistral 7B',
-    size: '7B',
-    type: 'balanced',
-    strengths: ['clinical consults', 'surgical planning', 'evidence briefs'],
-    weaknesses: ['very long chain-of-thought tasks'],
-    ramRequired: 8000,
-    gpuRequired: true,
-    contextWindow: 8192
+/**
+ * Models the strategy may choose (R1-56, D24): BioMistral, plus the operator's optional second model.
+ * `contextWindow` is what the app allows for the model (R1-27), or 0 when the app has no figure for it;
+ * the server's own size is read at request time.
+ */
+function getAvailableModels(): ModelInfo[] {
+  const models: ModelInfo[] = [
+    {
+      name: 'biomistral-7b-instruct',
+      displayName: 'BioMistral 7B',
+      size: '7B',
+      type: 'balanced',
+      strengths: ['clinical consults', 'surgical planning', 'evidence briefs'],
+      weaknesses: ['very long chain-of-thought tasks'],
+      ramRequired: 8000,
+      gpuRequired: true,
+      contextWindow: getAllowedContextTokens('biomistral-7b-instruct') ?? 0
+    }
+  ];
+  const second = getSecondModel();
+  if (second) {
+    models.push({
+      name: second,
+      displayName: `${second} (second model)`,
+      size: 'unknown',
+      type: 'balanced',
+      strengths: [],
+      weaknesses: [],
+      ramRequired: 0,
+      gpuRequired: true,
+      contextWindow: getAllowedContextTokens(second) ?? 0
+    });
   }
-];
+  return models;
+}
 
 export async function buildStrategyContext(params: {
   userMessage: string;
@@ -158,7 +171,7 @@ export async function buildStrategyContext(params: {
     complexity: detection.complexity,
     complexityScore: complexityScore,
     confidence: detection.confidence,
-    availableModels: DEFAULT_MODELS,
+    availableModels: getAvailableModels(),
     systemResources,
     conversationMetadata: metadata,
     manualModeOverride: params.manualModeOverride,

@@ -40,13 +40,13 @@ export function getLlmChatUrl(): string {
  * Model-to-endpoint mapping for multi-server deployments
  *
  * Supported config methods (checked in order):
- * 1. LLM_BASE_URL_<MODEL> env vars (e.g., LLM_BASE_URL_BIOGPT=http://localhost:8082/v1)
+ * 1. LLM_BASE_URL_<MODEL> env vars (e.g., LLM_BASE_URL_MY_SECOND_MODEL=http://localhost:8082/v1)
  * 2. MODEL_ENDPOINTS JSON env var
  * 3. Falls back to LLM_BASE_URL
  */
 
 function getModelEndpointFromEnv(model: string): string | undefined {
-  // Convert model name to env var format: meditron-7b -> MEDITRON_7B, biomistral-7b-instruct -> BIOMISTRAL_7B_INSTRUCT
+  // Convert model name to env var format: biomistral-7b-instruct -> BIOMISTRAL_7B_INSTRUCT
   const envKey = `LLM_BASE_URL_${model.toUpperCase().replace(/-/g, '_')}`;
   return process.env[envKey];
 }
@@ -64,7 +64,7 @@ function getModelEndpointsFromJson(): Record<string, string> {
 }
 
 export function getLlmChatUrlForModel(model: string): string {
-  // First check for model-specific env var (LLM_BASE_URL_BIOGPT, etc.)
+  // First check for model-specific env var (LLM_BASE_URL_MY_SECOND_MODEL, etc.)
   const envEndpoint = getModelEndpointFromEnv(model);
   if (envEndpoint) {
     return `${normalizeBaseUrl(envEndpoint)}/chat/completions`;
@@ -86,6 +86,18 @@ export function getLlmApiKey(): string {
 
 export function getDefaultModel(): string {
   return process.env.LLM_DEFAULT_MODEL || 'biomistral-7b-instruct';
+}
+
+/**
+ * The workflow's optional second model (R1-56, D24, D20). Unset by default: the workflow then uses
+ * BioMistral alone. Set LLM_SECOND_MODEL to the alias of a second llama-server (for example one started
+ * with `--alias my-second-model`) and point `LLM_BASE_URL_<MODEL>` at it. The choice of model waits
+ * for the Phase 5 gate (T2).
+ */
+export function getSecondModel(): string | null {
+  const value = process.env.LLM_SECOND_MODEL?.trim();
+  if (!value || value === getDefaultModel()) return null;
+  return value;
 }
 
 export function getEmbeddingBaseUrl(): string {

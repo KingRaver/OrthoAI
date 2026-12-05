@@ -5,7 +5,7 @@ import { StrategyAnalytics } from '../analytics/tracker';
 
 /**
  * Complexity-Based Strategy (MVP)
- * Simple → Meditron 7B, Moderate → BioMistral 7B, Complex → BioMistral 7B
+ * Every complexity level uses BioMistral 7B, the only built-in model (R1-56)
  * NOW WITH FEEDBACK LEARNING: Adjusts complexity thresholds based on user satisfaction
  */
 

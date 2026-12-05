@@ -11,7 +11,7 @@ Chooses the models and parameters for each chat request. One strategy is registe
 The workflow strategy takes one of two paths:
 
 - **Single model**, for requests with a complexity score below 30: BioMistral answers alone.
-- **Combined workflow**, for everything else: BioMistral and Meditron each draft a reply (ensemble), one draft is selected, and BioMistral refines and then reviews it (chain).
+- **Combined workflow**, for everything else: BioMistral drafts a reply (and so does the optional second model from `LLM_SECOND_MODEL`, if set; ensemble), one draft is selected, and BioMistral refines and then reviews it (chain).
 
 ## Architecture
 
@@ -79,9 +79,9 @@ app/lib/strategy/
 | Model | Role |
 |-------|------|
 | `biomistral-7b-instruct` | Single-model replies, first ensemble draft, both chain steps |
-| `meditron-7b` | Second ensemble draft |
+| `LLM_SECOND_MODEL` (optional) | Second ensemble draft. Unset by default; Meditron was removed (D24, R1-56) |
 
-Both are listed in [`context.ts`](context.ts) with an 8192-token context window. Each model's server URL is chosen as described in [`guides/CONFIGURATION.md`](../../../guides/CONFIGURATION.md#model-servers). A model with no URL of its own is sent to `LLM_BASE_URL`, so without a Meditron server BioMistral answers both calls ([REVIEW_02 H5](../../../audits/REVIEW_02.md#r02-h5--the-ensembles-confidence-signals-overstate-certainty)).
+BioMistral is listed in [`context.ts`](context.ts) with its allowed context size (2,048, R1-27); see [Context size](../../../guides/CONFIGURATION.md#context-size). Each model's server URL is chosen as described in [`guides/CONFIGURATION.md`](../../../guides/CONFIGURATION.md#model-servers). A model with no URL of its own is sent to `LLM_BASE_URL`, so a second model with no server of its own is answered by the same server ([REVIEW_02 H5](../../../audits/REVIEW_02.md#r02-h5--the-ensembles-confidence-signals-overstate-certainty)).
 
 ### 2. Single-Model Path
 
@@ -245,7 +245,7 @@ Check each model server:
 
 ```bash
 curl http://127.0.0.1:8080/v1/models   # BioMistral
-curl http://127.0.0.1:8082/v1/models   # Meditron
+curl http://127.0.0.1:8082/v1/models   # the optional second model, if one is set
 ```
 
 ## Related Systems

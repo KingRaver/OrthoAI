@@ -24,12 +24,13 @@ export class ResourceConstraints {
    * Select model based on available RAM
    */
   static downgradeForRAM(availableRAM: number): string {
-    if (availableRAM < 6000) return 'meditron-7b'; // lightweight secondary
+    // R1-56 (D24): there is no lighter built-in model, so low RAM does not change the choice.
+    void availableRAM;
     return 'biomistral-7b-instruct';
   }
 
   static selectLowGPUModel(): string {
-    return 'meditron-7b'; // CPU-friendly secondary
+    return 'biomistral-7b-instruct'; // no lighter built-in model (R1-56)
   }
 
   /**

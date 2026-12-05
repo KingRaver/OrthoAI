@@ -2,8 +2,10 @@
 import { EnsembleConfig } from '../types';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { getLlmChatUrlForModel } from '@/app/lib/llm/config';
-import { fetchWithModelTimeout, ModelCallTimeoutError } from '@/app/lib/llm/timeout';
+import { fetchWithModelTimeout, ModelCallCancelledError, ModelCallTimeoutError } from '@/app/lib/llm/timeout';
+import { fitRequestToModel } from '@/app/lib/llm/contextSize';
 import { getSharedEmbeddings } from '@/app/lib/memory/rag/embeddings';
+import type { WorkflowRunOptions } from './events';
 
 type LlmChatRequest = {
   model: string;
@@ -29,12 +31,25 @@ export class EnsembleWorkflow {
     config: EnsembleConfig,
     messages: ChatCompletionMessageParam[],
     _question: string,
-    options: { maxTokens?: number } = {},
+    options: { maxTokens?: number } & WorkflowRunOptions = {},
   ): Promise<EnsembleResult> {
     const startTime = Date.now();
+    if (options.signal?.aborted) throw new ModelCallCancelledError();
     const results = await Promise.allSettled(
-      config.models.map(model => this.runModelResponse(model, messages, options.maxTokens))
+      config.models.map(async model => {
+        options.onEvent?.({ type: 'progress', phase: 'ensemble', model, status: 'started' });
+        try {
+          const response = await this.runModelResponse(model, messages, options.maxTokens, options.signal);
+          options.onEvent?.({ type: 'progress', phase: 'ensemble', model, status: 'done' });
+          return response;
+        } catch (error) {
+          options.onEvent?.({ type: 'progress', phase: 'ensemble', model, status: 'failed' });
+          throw error;
+        }
+      })
     );
+    // Cancel stops the whole workflow; the failures it caused are not reported as model failures.
+    if (options.signal?.aborted) throw new ModelCallCancelledError();
 
     const successfulResults = results
       .filter((r): r is PromiseFulfilledResult<ModelResponse> => r.status === 'fulfilled')
@@ -83,7 +98,8 @@ export class EnsembleWorkflow {
   private static async runModelResponse(
     model: string,
     messages: ChatCompletionMessageParam[],
-    maxTokens?: number
+    maxTokens?: number,
+    signal?: AbortSignal
   ): Promise<ModelResponse> {
     // Enhance messages: add instruction to system, request comprehensive output from user
     const enhancedMessages = messages.map((msg, idx) => {
@@ -107,12 +123,15 @@ export class EnsembleWorkflow {
     // Ensure minimum 4000 tokens to avoid truncation
     const effectiveMaxTokens = Math.max(4000, maxTokens || 8000);
 
+    // R1-27: prompt plus reply must fit this model's context size; the reply limit is lowered if needed.
+    const fit = await fitRequestToModel(model, enhancedMessages, effectiveMaxTokens);
+
     const body: LlmChatRequest = {
       model,
       messages: enhancedMessages,
       temperature: 0.3,
       stream: false,
-      max_tokens: effectiveMaxTokens,
+      max_tokens: fit.maxTokens,
     };
 
     // Undici is configured globally in instrumentation.ts with no timeouts
@@ -125,10 +144,11 @@ export class EnsembleWorkflow {
           'Content-Type': 'application/json',
           'Connection': 'keep-alive'
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal
       });
     } catch (fetchError) {
-      if (fetchError instanceof ModelCallTimeoutError) throw fetchError;
+      if (fetchError instanceof ModelCallTimeoutError || fetchError instanceof ModelCallCancelledError) throw fetchError;
       const errMsg = fetchError instanceof Error ? fetchError.message : String(fetchError);
       throw new Error(`[${model}] Network error connecting to ${chatUrl}: ${errMsg}`);
     }

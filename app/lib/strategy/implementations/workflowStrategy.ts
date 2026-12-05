@@ -5,6 +5,7 @@ import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { StrategyDecision, StrategyContext } from '../types';
 import type { ThemeDetectionResult } from '@/app/lib/learning/patternRecognition';
 import { getSubspecialtyManager } from '@/app/lib/clinical/subspecialty';
+import { getSecondModel } from '@/app/lib/llm/config';
 
 /**
  * Workflow Strategy (Multi-Model Orchestration)
@@ -85,13 +86,17 @@ export class WorkflowStrategy extends BaseStrategy {
     mode: string,
     themeDetection: ThemeDetectionResult | null
   ): StrategyDecision {
-    const ensembleModels = ['biomistral-7b-instruct', 'meditron-7b'];
+    // R1-56 (D24): BioMistral drafts alone unless the operator sets LLM_SECOND_MODEL.
+    const secondModel = getSecondModel();
+    const ensembleModels = secondModel
+      ? ['biomistral-7b-instruct', secondModel]
+      : ['biomistral-7b-instruct'];
     const subspecialty = this.resolveSubspecialty(mode, themeDetection?.primaryTheme);
     const weightConfig = getSubspecialtyManager().getWeights(subspecialty);
     const weights: Record<string, number> = {
-      'biomistral-7b-instruct': weightConfig.biomistral_weight,
-      'meditron-7b': weightConfig.meditron_weight
+      'biomistral-7b-instruct': weightConfig.biomistral_weight
     };
+    if (secondModel) weights[secondModel] = weightConfig.second_weight;
 
     const criticalThemes = ['guideline', 'surgery', 'comparative'];
     const isCritical = criticalThemes.some(t => themeDetection?.primaryTheme?.includes(t));

@@ -65,7 +65,7 @@ function normalizeRetryConfig(config?: Partial<RetryConfig>): RetryConfig {
 }
 
 export function getFallbackModels(primaryModel: string): string[] {
-  const configured = (process.env.LLM_FALLBACK_MODELS || 'biomistral-7b-instruct,meditron-7b')
+  const configured = (process.env.LLM_FALLBACK_MODELS || 'biomistral-7b-instruct')
     .split(',')
     .map(v => v.trim())
     .filter(Boolean);

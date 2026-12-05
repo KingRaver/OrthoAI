@@ -323,13 +323,9 @@ export class PatternRecognizer {
       return historicalData.successfulModel;
     }
 
-    const complexity = this.themePatterns[theme as keyof typeof this.themePatterns]?.defaultComplexity || 50;
-
-    if (complexity >= 65) {
-      return 'biomistral-7b-instruct';
-    } else {
-      return 'meditron-7b';
-    }
+    // R1-56 (D24): BioMistral is the only built-in model.
+    void theme;
+    return 'biomistral-7b-instruct';
   }
 
   private suggestTemperatureForTheme(theme: string): number {

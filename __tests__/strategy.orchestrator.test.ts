@@ -39,7 +39,7 @@ describe('strategy orchestrator', () => {
       confidence: 0.81,
       votes: [
         { model: 'biomistral-7b-instruct', response: 'r1', tokensUsed: 110 },
-        { model: 'meditron-7b', response: 'r2', tokensUsed: 90 },
+        { model: 'second-model', response: 'r2', tokensUsed: 90 },
       ],
       voteBreakdown: {
         selectedModel: 'biomistral-7b-instruct',
@@ -73,7 +73,7 @@ describe('strategy orchestrator', () => {
       ...baseDecision(),
       ensembleConfig: {
         enabled: true,
-        models: ['biomistral-7b-instruct', 'meditron-7b'],
+        models: ['biomistral-7b-instruct', 'second-model'],
         votingStrategy: 'weighted',
       },
       modelChain: {
@@ -133,9 +133,9 @@ describe('strategy orchestrator', () => {
     vi.spyOn(EnsembleWorkflow, 'executeEnsemble').mockResolvedValue({
       response: 'ensemble-only',
       confidence: 0.8,
-      votes: [{ model: 'meditron-7b', response: 'x', tokensUsed: 77 }],
+      votes: [{ model: 'second-model', response: 'x', tokensUsed: 77 }],
       voteBreakdown: {
-        selectedModel: 'meditron-7b',
+        selectedModel: 'second-model',
         strategy: 'majority',
         modelAgreement: 1,
         lowConsensus: false,
@@ -148,7 +148,7 @@ describe('strategy orchestrator', () => {
       ...baseDecision(),
       ensembleConfig: {
         enabled: true,
-        models: ['meditron-7b'],
+        models: ['second-model'],
         votingStrategy: 'majority',
       },
     };
@@ -180,7 +180,8 @@ describe('strategy orchestrator', () => {
     });
     expect(unchanged).toBe(decision);
 
-    expect(ResourceConstraints.downgradeForRAM(5000)).toBe('meditron-7b');
+    // R1-56: there is no lighter built-in model, so low RAM does not change the choice.
+    expect(ResourceConstraints.downgradeForRAM(5000)).toBe('biomistral-7b-instruct');
     expect(ResourceConstraints.downgradeForRAM(12000)).toBe('biomistral-7b-instruct');
 
     const wrapped = await withResourceConstraints(async () => decision, {

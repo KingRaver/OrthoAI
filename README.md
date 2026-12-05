@@ -112,14 +112,14 @@ Verify the server is running:
 curl http://127.0.0.1:8080/v1/models
 ```
 
-### 4. Start the Second Model Server (Meditron 7B)
+### 4. Optional: a Second Model Server
 
-The chat workflow calls two models, `biomistral-7b-instruct` and `meditron-7b`. The repository does not name a download for Meditron, so supply your own Meditron 7B GGUF file:
+The chat workflow runs on BioMistral alone. Meditron was removed from the app (D24) because it gave no answer on any benchmark case (M17). To add a second model to the draft round, start it on its own port with its own alias:
 
 ```bash
 llama-server \
-  -m /path/to/your-meditron-7b.gguf \
-  --alias meditron-7b \
+  -m /path/to/your-second-model.gguf \
+  --alias my-second-model \
   --port 8082
 ```
 
@@ -128,7 +128,7 @@ Verify:
 curl http://127.0.0.1:8082/v1/models
 ```
 
-Without this server and its URL (step 6), requests for `meditron-7b` go to `LLM_BASE_URL`. BioMistral then answers both calls while the chat screen still reads "Meditron + BioMistral".
+Then set `LLM_SECOND_MODEL=my-second-model` and `LLM_BASE_URL_MY_SECOND_MODEL=http://127.0.0.1:8082/v1` (step 6). Skip this step to run without one.
 
 ### 5. Start the Embedding Server (Nomic Embed)
 
@@ -149,7 +149,9 @@ Create `.env.local` in the project root:
 # LLM Configuration
 LLM_BASE_URL=http://127.0.0.1:8080/v1
 LLM_DEFAULT_MODEL=biomistral-7b-instruct
-LLM_BASE_URL_MEDITRON_7B=http://127.0.0.1:8082/v1
+# Optional second model (step 4). Leave both lines out to run on BioMistral alone.
+# LLM_SECOND_MODEL=my-second-model
+# LLM_BASE_URL_MY_SECOND_MODEL=http://127.0.0.1:8082/v1
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
 EMBEDDING_MODEL=nomic-embed-text
 
@@ -187,7 +189,8 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 |----------|---------|-------------|
 | `LLM_BASE_URL` | `http://localhost:8080/v1` | OpenAI-compatible LLM server URL |
 | `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Default model for inference |
-| `LLM_BASE_URL_MEDITRON_7B` | unset (uses `LLM_BASE_URL`) | Server for the second ensemble model |
+| `LLM_SECOND_MODEL` | unset | Alias of an optional second model for the draft round. Unset: BioMistral drafts alone |
+| `LLM_BASE_URL_<MODEL>` | unset (uses `LLM_BASE_URL`) | Server for one model, for example `LLM_BASE_URL_MY_SECOND_MODEL` |
 | `LLM_API_KEY` | `llama.cpp` | API key (if required) |
 | `LLM_REQUEST_TIMEOUT_MS` | `1800000` | Time limit for each model call, limited to 600000–1800000 (10 to 30 minutes). A larger value is reported and cut to 30 minutes |
 | `EMBEDDING_BASE_URL` | Same as `LLM_BASE_URL` | Embedding server URL |
@@ -201,8 +204,7 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 **Primary (clinical decision support)**:
 - BioMistral 7B (Q4_K_M or Q5_K_M quantization)
 
-**Second ensemble model**:
-- Meditron 7B
+**Second ensemble model**: none by default. Set `LLM_SECOND_MODEL` to add one (see step 4).
 
 **Embeddings**:
 - Nomic Embed Text v1.5

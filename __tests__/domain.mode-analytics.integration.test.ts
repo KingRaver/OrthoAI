@@ -111,7 +111,7 @@ describe('ModeAnalytics quality lifecycle', () => {
     const ids = [`mode_m1_${Date.now()}`, `mode_m2_${Date.now() + 1}`, `mode_m3_${Date.now() + 2}`];
 
     await analytics.logInteraction({ id: ids[0], mode, modelUsed: 'biomistral-7b-instruct', responseQuality: 0.8, responseTime: 200, tokensUsed: 400 });
-    await analytics.logInteraction({ id: ids[1], mode, modelUsed: 'meditron-7b', responseQuality: 0.7, responseTime: 180, tokensUsed: 350 });
+    await analytics.logInteraction({ id: ids[1], mode, modelUsed: 'second-model', responseQuality: 0.7, responseTime: 180, tokensUsed: 350 });
     await analytics.logInteraction({ id: ids[2], mode, modelUsed: 'biomistral-7b-instruct', responseQuality: 0.9, responseTime: 220, tokensUsed: 450 });
 
     // Apply feedback to two of three

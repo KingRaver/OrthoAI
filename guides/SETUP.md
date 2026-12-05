@@ -60,17 +60,19 @@ curl http://127.0.0.1:8080/v1/models
 Expected `id`:
 `biomistral-7b-instruct`
 
-## 3) Run the second model server (Meditron 7B)
+## 3) Optional: a second model server
 
-The chat workflow calls two models, `biomistral-7b-instruct` and `meditron-7b`
-([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)).
-The repository does not name a download for Meditron, so supply your own
-Meditron 7B GGUF file:
+The chat workflow runs on BioMistral alone. Meditron was removed from the app (D24): it gave no answer on
+any benchmark case (M17).
+
+To add a second model to the draft round, start it on its own port with its own alias, then set
+`LLM_SECOND_MODEL` to that alias and point `LLM_BASE_URL_<MODEL>` at it (step 5). The choice of model
+waits for the Phase 5 gate. Skip this step to run without one.
 
 ```zsh
 llama-server \
-  -m /path/to/your-meditron-7b.gguf \
-  --alias meditron-7b \
+  -m /path/to/your-second-model.gguf \
+  --alias my-second-model \
   --port 8082
 ```
 
@@ -80,13 +82,8 @@ Verify:
 curl http://127.0.0.1:8082/v1/models
 ```
 
-Expected `id`:
-`meditron-7b`
-
-The app finds this server through `LLM_BASE_URL_MEDITRON_7B` (step 5). Without
-it, requests for `meditron-7b` go to `LLM_BASE_URL`: BioMistral answers both
-calls while the chat screen still reads "Meditron + BioMistral". `/api/health`
-does not check the Meditron server.
+The app reads each server's size from `/props` and never asks a model for more than it was trained for
+(see [Context size](CONFIGURATION.md#context-size)). `/api/health` does not check this server.
 
 ## 4) Download and run the embedding server (nomic-embed-text)
 
@@ -116,7 +113,9 @@ Create `.env.local` in the repo root:
 cat <<'EOF' > .env.local
 LLM_BASE_URL=http://127.0.0.1:8080/v1
 LLM_DEFAULT_MODEL=biomistral-7b-instruct
-LLM_BASE_URL_MEDITRON_7B=http://127.0.0.1:8082/v1
+# Optional second model (step 3). Leave both lines out to run on BioMistral alone.
+# LLM_SECOND_MODEL=my-second-model
+# LLM_BASE_URL_MY_SECOND_MODEL=http://127.0.0.1:8082/v1
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
 EMBEDDING_MODEL=nomic-embed-text
 
