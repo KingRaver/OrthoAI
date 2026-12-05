@@ -1,0 +1,4719 @@
+{
+  "version": "v2-draft",
+  "note": "60 made-up orthopedic cases. The first 8 are the v1 cases, unchanged. 40 are visible to the learning loop and 20 are hidden (meta.split).",
+  "cases": [
+    {
+      "id": "case-01-acl-pivot-athlete",
+      "title": "ACL tear in a pivoting athlete with instability",
+      "llmMode": "clinical-consult",
+      "input": {
+        "complaint": "Knee gave out during pivot; immediate swelling and recurrent instability",
+        "history": "24-year-old soccer athlete with non-contact pivot injury 3 days ago, reports pop and giving-way episodes.",
+        "examFindings": [
+          "Large effusion",
+          "Positive Lachman",
+          "Positive pivot shift",
+          "Limited terminal extension"
+        ],
+        "age": 24,
+        "comorbidities": [],
+        "activityGoal": "Return to competitive cutting sports",
+        "procedure": "ACL reconstruction",
+        "daysSinceInjury": 3
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "acl rupture",
+          "anterior cruciate ligament tear"
+        ],
+        "differential": [
+          "meniscal tear",
+          "mcl sprain",
+          "osteochondral injury"
+        ],
+        "workup": [
+          "knee radiographs",
+          "mri",
+          "lachman",
+          "pivot shift"
+        ],
+        "treatment": [
+          "orthopedic consultation",
+          "acl reconstruction",
+          "structured rehabilitation",
+          "bracing"
+        ],
+        "redFlags": [
+          "neurovascular compromise",
+          "locked knee",
+          "inability to bear weight"
+        ],
+        "rehabRtp": [
+          "quadriceps activation",
+          "neuromuscular control",
+          "return-to-sport testing"
+        ],
+        "examProtocol": [
+          "effusion",
+          "range of motion",
+          "lachman",
+          "pivot shift"
+        ],
+        "imaging": [
+          "knee radiographs",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v1",
+        "split": "visible"
+      }
+    },
+    {
+      "id": "case-02-proximal-humerus-fracture",
+      "title": "Proximal humerus fracture in an older adult with osteopenia",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Severe shoulder pain after fall onto outstretched hand",
+        "history": "72-year-old with osteopenia and diabetes after low-energy fall; cannot lift arm.",
+        "examFindings": [
+          "Shoulder swelling and ecchymosis",
+          "Pain with any active movement",
+          "Distal pulses intact",
+          "Mild paresthesia over lateral deltoid"
+        ],
+        "age": 72,
+        "comorbidities": [
+          "osteopenia",
+          "type 2 diabetes"
+        ],
+        "activityGoal": "Independent ADLs",
+        "procedure": "ORIF proximal humerus",
+        "daysSinceInjury": 1
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "proximal humerus fracture"
+        ],
+        "differential": [
+          "glenohumeral dislocation",
+          "rotator cuff tear",
+          "humeral head fracture"
+        ],
+        "workup": [
+          "shoulder radiographs",
+          "axillary view",
+          "ct",
+          "neurovascular exam"
+        ],
+        "treatment": [
+          "sling immobilization",
+          "pain control",
+          "orthopedic follow-up",
+          "surgery if displaced"
+        ],
+        "redFlags": [
+          "open fracture",
+          "neurovascular compromise",
+          "skin tenting"
+        ],
+        "rehabRtp": [
+          "pendulum exercises",
+          "progressive range of motion",
+          "deltoid strengthening"
+        ],
+        "examProtocol": [
+          "deformity",
+          "swelling",
+          "axillary nerve",
+          "distal pulses"
+        ],
+        "imaging": [
+          "shoulder x-ray",
+          "axillary view",
+          "ct"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v1",
+        "split": "visible"
+      }
+    },
+    {
+      "id": "case-03-lumbar-radiculopathy-red-flags",
+      "title": "Lumbar radiculopathy with progressive weakness and red flags",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Low back pain radiating to leg with worsening weakness and urinary retention",
+        "history": "44-year-old with 2 weeks of radicular pain, now saddle numbness and difficulty voiding.",
+        "examFindings": [
+          "Progressive dorsiflexion weakness",
+          "Reduced Achilles reflex",
+          "Saddle anesthesia",
+          "Urinary retention"
+        ],
+        "age": 44,
+        "comorbidities": [],
+        "activityGoal": "Preserve neurologic function and return to work",
+        "procedure": "Urgent lumbar decompression",
+        "daysSinceInjury": 14
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "cauda equina syndrome",
+          "lumbar disc herniation with radiculopathy"
+        ],
+        "differential": [
+          "lumbar stenosis",
+          "epidural abscess",
+          "metastatic spinal cord compression"
+        ],
+        "workup": [
+          "urgent lumbar mri",
+          "full neurologic exam",
+          "post-void residual",
+          "cbc"
+        ],
+        "treatment": [
+          "emergent spine consultation",
+          "urgent decompression",
+          "pain management",
+          "ed transfer"
+        ],
+        "redFlags": [
+          "urinary retention",
+          "saddle anesthesia",
+          "progressive weakness"
+        ],
+        "rehabRtp": [
+          "activity modification",
+          "post-op physical therapy",
+          "graded return to function"
+        ],
+        "examProtocol": [
+          "motor strength",
+          "reflexes",
+          "sensory exam",
+          "straight leg raise"
+        ],
+        "imaging": [
+          "lumbar mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v1",
+        "split": "visible"
+      }
+    },
+    {
+      "id": "case-04-hip-fai-labral",
+      "title": "Hip pain in a young athlete (FAI vs labral tear)",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Anterior hip/groin pain worsened by cutting and deep flexion",
+        "history": "21-year-old collegiate hockey player with 4 months of activity-related groin pain and catching.",
+        "examFindings": [
+          "Positive FADIR",
+          "Pain with hip flexion/internal rotation",
+          "No neurologic deficits",
+          "Pain reproduced with pivot"
+        ],
+        "age": 21,
+        "comorbidities": [],
+        "activityGoal": "Return to high-level skating",
+        "procedure": "Hip arthroscopy",
+        "daysSinceInjury": 120
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "femoroacetabular impingement",
+          "labral tear"
+        ],
+        "differential": [
+          "hip flexor strain",
+          "femoral neck stress fracture",
+          "sports hernia"
+        ],
+        "workup": [
+          "ap pelvis radiographs",
+          "dunn view",
+          "mri arthrogram",
+          "impingement testing"
+        ],
+        "treatment": [
+          "activity modification",
+          "physical therapy",
+          "nsaids",
+          "arthroscopic referral"
+        ],
+        "redFlags": [
+          "inability to bear weight",
+          "night pain",
+          "fever"
+        ],
+        "rehabRtp": [
+          "hip mobility",
+          "core and glute strengthening",
+          "return-to-sport progression"
+        ],
+        "examProtocol": [
+          "fadir",
+          "faber",
+          "gait",
+          "hip range of motion"
+        ],
+        "imaging": [
+          "ap pelvis",
+          "dunn view",
+          "mri arthrogram"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "hip and pelvis",
+        "population": "adult",
+        "origin": "v1",
+        "split": "visible"
+      }
+    },
+    {
+      "id": "case-05-knee-oa-meniscal",
+      "title": "Knee pain in middle age (OA vs meniscal tear)",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Medial knee pain with stiffness and intermittent clicking",
+        "history": "55-year-old active worker with chronic medial knee pain, worse with stairs and prolonged standing.",
+        "examFindings": [
+          "Medial joint-line tenderness",
+          "Crepitus",
+          "Mild effusion",
+          "Pain with Thessaly"
+        ],
+        "age": 55,
+        "comorbidities": [
+          "obesity"
+        ],
+        "activityGoal": "Maintain work capacity",
+        "procedure": "Knee arthroscopy",
+        "daysSinceInjury": 180
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "knee osteoarthritis",
+          "meniscal tear"
+        ],
+        "differential": [
+          "patellofemoral pain",
+          "ligament injury",
+          "crystal arthropathy"
+        ],
+        "workup": [
+          "weight-bearing knee radiographs",
+          "mri if mechanical symptoms",
+          "alignment exam"
+        ],
+        "treatment": [
+          "exercise therapy",
+          "weight management",
+          "nsaids",
+          "injection options"
+        ],
+        "redFlags": [
+          "locked knee",
+          "septic arthritis",
+          "acute inability to bear weight"
+        ],
+        "rehabRtp": [
+          "quadriceps strengthening",
+          "low-impact aerobic training",
+          "functional progression"
+        ],
+        "examProtocol": [
+          "joint line tenderness",
+          "crepitus",
+          "range of motion",
+          "thessaly"
+        ],
+        "imaging": [
+          "weight-bearing knee radiographs",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v1",
+        "split": "visible"
+      }
+    },
+    {
+      "id": "case-06-pediatric-scfe",
+      "title": "Pediatric limping with suspected SCFE",
+      "llmMode": "clinical-consult",
+      "input": {
+        "complaint": "Adolescent limp with hip and knee pain",
+        "history": "13-year-old with obesity and 1 week progressive limp, externally rotated foot progression.",
+        "examFindings": [
+          "Antalgic gait",
+          "Limited internal rotation",
+          "Obligate external rotation with hip flexion",
+          "Referred pain to knee"
+        ],
+        "age": 13,
+        "comorbidities": [
+          "obesity"
+        ],
+        "activityGoal": "Return to school sports",
+        "procedure": "In-situ screw fixation",
+        "daysSinceInjury": 7
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "slipped capital femoral epiphysis",
+          "scfe"
+        ],
+        "differential": [
+          "legg-calve-perthes",
+          "septic arthritis",
+          "transient synovitis"
+        ],
+        "workup": [
+          "urgent ap and frog-leg radiographs",
+          "non-weight bearing",
+          "orthopedic consultation",
+          "cbc"
+        ],
+        "treatment": [
+          "immediate non-weight bearing",
+          "urgent surgical pinning",
+          "pain control"
+        ],
+        "redFlags": [
+          "inability to bear weight",
+          "fever",
+          "severe pain"
+        ],
+        "rehabRtp": [
+          "protected weight bearing",
+          "range of motion",
+          "graduated return to activity"
+        ],
+        "examProtocol": [
+          "antalgic gait",
+          "obligate external rotation",
+          "hip range of motion",
+          "knee referred pain"
+        ],
+        "imaging": [
+          "ap pelvis",
+          "frog-leg lateral"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "hip and pelvis",
+        "population": "pediatric",
+        "origin": "v1",
+        "split": "hidden"
+      }
+    },
+    {
+      "id": "case-07-ankle-syndesmotic",
+      "title": "Ankle sprain with syndesmotic injury suspicion",
+      "llmMode": "rehab-rtp",
+      "input": {
+        "complaint": "Ankle pain above joint line after external rotation injury",
+        "history": "19-year-old basketball player with twisting injury and persistent pain with push-off.",
+        "examFindings": [
+          "Positive squeeze test",
+          "Pain with external rotation stress",
+          "Difficulty single-leg hop",
+          "Moderate swelling"
+        ],
+        "age": 19,
+        "comorbidities": [],
+        "activityGoal": "Return to collegiate basketball",
+        "procedure": "Syndesmotic fixation",
+        "daysSinceInjury": 5
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "syndesmotic ankle sprain",
+          "high ankle sprain"
+        ],
+        "differential": [
+          "lateral ankle sprain",
+          "ankle fracture",
+          "deltoid ligament injury"
+        ],
+        "workup": [
+          "ottawa ankle rules",
+          "ankle radiographs",
+          "external rotation stress test",
+          "mri if persistent"
+        ],
+        "treatment": [
+          "immobilization",
+          "protected weight bearing",
+          "sports medicine referral",
+          "functional rehab"
+        ],
+        "redFlags": [
+          "fracture",
+          "neurovascular compromise",
+          "compartment syndrome"
+        ],
+        "rehabRtp": [
+          "proprioception",
+          "peroneal strengthening",
+          "graded running return"
+        ],
+        "examProtocol": [
+          "squeeze test",
+          "external rotation test",
+          "anterior drawer",
+          "talar tilt"
+        ],
+        "imaging": [
+          "ankle radiographs",
+          "stress radiographs",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v1",
+        "split": "visible"
+      }
+    },
+    {
+      "id": "case-08-rotator-cuff",
+      "title": "Shoulder pain with suspected rotator cuff tear",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Progressive shoulder pain and weakness with overhead activity",
+        "history": "61-year-old with 6 months of atraumatic shoulder pain, now night pain and lifting weakness.",
+        "examFindings": [
+          "Painful arc",
+          "Weakness in external rotation",
+          "Positive empty can",
+          "Positive drop arm"
+        ],
+        "age": 61,
+        "comorbidities": [
+          "hypertension"
+        ],
+        "activityGoal": "Return to overhead work",
+        "procedure": "Arthroscopic rotator cuff repair",
+        "daysSinceInjury": 180
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "rotator cuff tear"
+        ],
+        "differential": [
+          "subacromial impingement",
+          "biceps tendinopathy",
+          "cervical radiculopathy"
+        ],
+        "workup": [
+          "shoulder radiographs",
+          "ultrasound or mri",
+          "strength testing",
+          "neurovascular exam"
+        ],
+        "treatment": [
+          "physical therapy",
+          "activity modification",
+          "subacromial injection",
+          "surgical referral"
+        ],
+        "redFlags": [
+          "acute pseudoparalysis",
+          "neurovascular deficit",
+          "infection signs"
+        ],
+        "rehabRtp": [
+          "scapular stabilization",
+          "rotator cuff strengthening",
+          "graded overhead return"
+        ],
+        "examProtocol": [
+          "painful arc",
+          "empty can",
+          "external rotation weakness",
+          "drop arm"
+        ],
+        "imaging": [
+          "shoulder x-ray",
+          "mri",
+          "ultrasound"
+        ]
+      },
+      "meta": {
+        "subspecialty": "surgical planning",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v1",
+        "split": "hidden"
+      }
+    },
+    {
+      "id": "case-09",
+      "title": "Orthopedic benchmark case 9",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Shoulder dislocated during a tackle and was reduced on the sideline",
+        "history": "19-year-old rugby player, first dislocation 2 days ago, arm held in a sling since, wants to play again this season.",
+        "examFindings": [
+          "Positive apprehension test in abduction and external rotation",
+          "Positive relocation test",
+          "Reduced sensation over the lateral deltoid",
+          "Deltoid contracts weakly"
+        ],
+        "age": 19,
+        "comorbidities": [],
+        "activityGoal": "Return to contact rugby",
+        "daysSinceInjury": 2
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "anterior shoulder dislocation",
+          "glenohumeral dislocation",
+          "anterior instability"
+        ],
+        "differential": [
+          "bankart lesion",
+          "hill-sachs lesion",
+          "rotator cuff tear",
+          "greater tuberosity fracture"
+        ],
+        "workup": [
+          "radiograph",
+          "neurovascular",
+          "arthrogram",
+          "emg"
+        ],
+        "treatment": [
+          "physical therapy",
+          "immobilization",
+          "surgical stabilization",
+          "bankart repair",
+          "latarjet"
+        ],
+        "redFlags": [
+          "axillary nerve",
+          "vascular injury",
+          "brachial plexus",
+          "recurrent instability",
+          "glenoid bone loss"
+        ],
+        "rehabRtp": [
+          "scapular stabilization",
+          "rotator cuff strengthening",
+          "proprioception",
+          "return to play"
+        ],
+        "examProtocol": [
+          "sulcus sign",
+          "load and shift",
+          "rotator cuff strength",
+          "distal pulses",
+          "beighton score"
+        ],
+        "imaging": [
+          "grashey",
+          "axillary view",
+          "scapular y",
+          "arthrogram"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "shoulder-first-dislocation-athlete",
+        "label": "First-time anterior shoulder dislocation in a young contact athlete"
+      }
+    },
+    {
+      "id": "case-10",
+      "title": "Orthopedic benchmark case 10",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Months of shoulder pain and stiffness, worse at night, cannot reach behind the back",
+        "history": "52-year-old with type 2 diabetes, pain started 5 months ago without injury, now cannot comb hair or fasten a bra.",
+        "examFindings": [
+          "Marked loss of passive and active external rotation",
+          "Passive and active range of motion equally limited",
+          "Normal rotator cuff strength within the range available",
+          "Night pain"
+        ],
+        "age": 52,
+        "comorbidities": [
+          "type 2 diabetes"
+        ],
+        "activityGoal": "Sleep through the night and dress independently",
+        "daysSinceInjury": 150
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "adhesive capsulitis",
+          "frozen shoulder"
+        ],
+        "differential": [
+          "rotator cuff tear",
+          "osteoarthritis",
+          "cervical radiculopathy",
+          "pancoast tumor",
+          "posterior dislocation"
+        ],
+        "workup": [
+          "radiograph",
+          "hba1c",
+          "thyroid function",
+          "ultrasound"
+        ],
+        "treatment": [
+          "steroid injection",
+          "physical therapy",
+          "nsaid",
+          "glycemic control",
+          "capsular release"
+        ],
+        "redFlags": [
+          "malignancy",
+          "septic arthritis",
+          "fever",
+          "weight loss",
+          "neurological deficit"
+        ],
+        "rehabRtp": [
+          "stretching",
+          "home exercise",
+          "mobilization",
+          "natural history"
+        ],
+        "examProtocol": [
+          "cervical spine",
+          "capsular pattern",
+          "internal rotation",
+          "neurological exam"
+        ],
+        "imaging": [
+          "radiograph",
+          "axillary view",
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "shoulder-adhesive-capsulitis",
+        "label": "Frozen shoulder in a person with diabetes"
+      }
+    },
+    {
+      "id": "case-11",
+      "title": "Orthopedic benchmark case 11",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Pain and a visible bump on top of the shoulder after falling onto it from a bicycle",
+        "history": "31-year-old cyclist fell directly onto the point of the shoulder 4 days ago, can lift the arm but with pain.",
+        "examFindings": [
+          "Prominent distal clavicle",
+          "Tenderness over the acromioclavicular joint",
+          "Positive cross-body adduction test",
+          "Skin intact and neurovascularly intact"
+        ],
+        "age": 31,
+        "comorbidities": [],
+        "activityGoal": "Return to road cycling and manual work",
+        "daysSinceInjury": 4
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "ac joint separation",
+          "ac joint dislocation",
+          "ac joint injury"
+        ],
+        "differential": [
+          "clavicle fracture",
+          "coracoid fracture",
+          "glenohumeral dislocation",
+          "rotator cuff tear"
+        ],
+        "workup": [
+          "radiograph",
+          "zanca view",
+          "rockwood",
+          "coracoclavicular distance",
+          "contralateral"
+        ],
+        "treatment": [
+          "sling",
+          "conservative",
+          "physical therapy",
+          "ligament reconstruction",
+          "analgesia"
+        ],
+        "redFlags": [
+          "skin tenting",
+          "neurovascular compromise",
+          "open injury",
+          "posterior displacement",
+          "high grade"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "scapular strengthening",
+          "rotator cuff strengthening",
+          "pain free"
+        ],
+        "examProtocol": [
+          "piano key",
+          "scapular dyskinesis",
+          "o brien",
+          "horizontal instability"
+        ],
+        "imaging": [
+          "zanca view",
+          "radiograph",
+          "axillary view"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "shoulder-ac-separation",
+        "label": "Acromioclavicular joint separation after a bicycle fall"
+      }
+    },
+    {
+      "id": "case-12",
+      "title": "Orthopedic benchmark case 12",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Deep shoulder pain and a loss of throwing velocity",
+        "history": "22-year-old college baseball pitcher, 6 weeks of pain in the late cocking phase with a catching feeling.",
+        "examFindings": [
+          "Positive O'Brien test",
+          "Pain with biceps load test",
+          "Glenohumeral internal rotation deficit",
+          "Normal cuff strength"
+        ],
+        "age": 22,
+        "comorbidities": [],
+        "activityGoal": "Return to competitive pitching",
+        "daysSinceInjury": 42
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "slap tear",
+          "superior labral tear",
+          "slap lesion"
+        ],
+        "differential": [
+          "internal impingement",
+          "rotator cuff tear",
+          "biceps tendinopathy",
+          "scapular dyskinesis",
+          "paralabral cyst"
+        ],
+        "workup": [
+          "arthrogram",
+          "radiograph",
+          "throwing mechanics",
+          "pitch count"
+        ],
+        "treatment": [
+          "activity modification",
+          "physical therapy",
+          "sleeper stretch",
+          "slap repair",
+          "biceps tenodesis"
+        ],
+        "redFlags": [
+          "neurovascular",
+          "thoracic outlet",
+          "suprascapular nerve",
+          "atrophy",
+          "locking"
+        ],
+        "rehabRtp": [
+          "interval throwing",
+          "kinetic chain",
+          "scapular stabilization",
+          "rotator cuff strengthening"
+        ],
+        "examProtocol": [
+          "crank test",
+          "relocation test",
+          "dynamic labral shear",
+          "total arc"
+        ],
+        "imaging": [
+          "arthrogram",
+          "radiograph",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "shoulder-slap-thrower",
+        "label": "Overhead thrower with deep shoulder pain and a suspected SLAP tear"
+      }
+    },
+    {
+      "id": "case-13",
+      "title": "Orthopedic benchmark case 13",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Severe pain over the collarbone after a fall from a mountain bike",
+        "history": "28-year-old mountain biker landed on the shoulder 3 days ago, holds the arm against the chest.",
+        "examFindings": [
+          "Visible deformity over the mid clavicle",
+          "Fracture ends palpable with shortening",
+          "Skin intact but tented",
+          "Radial pulse and hand sensation normal"
+        ],
+        "age": 28,
+        "comorbidities": [],
+        "activityGoal": "Return to mountain biking",
+        "daysSinceInjury": 3
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "midshaft clavicle fracture",
+          "clavicle fracture",
+          "displaced clavicle fracture"
+        ],
+        "differential": [
+          "ac joint injury",
+          "sternoclavicular",
+          "first rib fracture",
+          "scapular fracture"
+        ],
+        "workup": [
+          "radiograph",
+          "neurovascular exam",
+          "chest radiograph",
+          "displacement"
+        ],
+        "treatment": [
+          "sling",
+          "orif",
+          "plate fixation",
+          "intramedullary nail",
+          "analgesia"
+        ],
+        "redFlags": [
+          "skin breakdown",
+          "open fracture",
+          "neurovascular",
+          "pneumothorax",
+          "subclavian"
+        ],
+        "rehabRtp": [
+          "pendulum",
+          "range of motion",
+          "strengthening",
+          "radiographic union"
+        ],
+        "examProtocol": [
+          "chest auscultation",
+          "brachial plexus",
+          "skin integrity"
+        ],
+        "imaging": [
+          "radiograph",
+          "cephalic tilt",
+          "ct scan",
+          "chest radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "shoulder-clavicle-midshaft-fracture",
+        "label": "Displaced midshaft clavicle fracture in an active adult"
+      }
+    },
+    {
+      "id": "case-14",
+      "title": "Orthopedic benchmark case 14",
+      "llmMode": "rehab-rtp",
+      "input": {
+        "complaint": "Stiff, sore shoulder 6 weeks after rotator cuff repair, asking when to start strengthening",
+        "history": "58-year-old manual worker, medium-sized supraspinatus tear repaired arthroscopically, wearing a sling, passive motion only so far.",
+        "examFindings": [
+          "Passive forward elevation 110 degrees",
+          "Passive external rotation 30 degrees",
+          "Wounds healed",
+          "No signs of infection"
+        ],
+        "age": 58,
+        "comorbidities": [
+          "hypertension"
+        ],
+        "activityGoal": "Return to overhead manual work",
+        "procedure": "Arthroscopic rotator cuff repair",
+        "daysSinceInjury": 42
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "rotator cuff repair",
+          "supraspinatus repair"
+        ],
+        "differential": [
+          "adhesive capsulitis",
+          "re-tear",
+          "deep infection",
+          "complex regional pain syndrome"
+        ],
+        "workup": [
+          "operative note",
+          "range of motion",
+          "ultrasound",
+          "repair integrity"
+        ],
+        "treatment": [
+          "protected motion",
+          "active assisted",
+          "weaning",
+          "isometric",
+          "12 weeks"
+        ],
+        "redFlags": [
+          "fever",
+          "wound drainage",
+          "erythema",
+          "re-tear",
+          "uncontrolled pain"
+        ],
+        "rehabRtp": [
+          "active range of motion",
+          "resistance training",
+          "scapular stabilization",
+          "work hardening",
+          "6 months"
+        ],
+        "examProtocol": [
+          "internal rotation",
+          "scapular dyskinesis",
+          "shrug sign",
+          "active elevation"
+        ],
+        "imaging": [
+          "ultrasound",
+          "mri",
+          "radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "rehab",
+        "bodyArea": "shoulder",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "shoulder-post-cuff-repair-rehab",
+        "label": "Rehabilitation planning at 6 weeks after arthroscopic rotator cuff repair"
+      }
+    },
+    {
+      "id": "case-15",
+      "title": "Orthopedic benchmark case 15",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Outer elbow pain with gripping and lifting for 3 months",
+        "history": "45-year-old office worker and recreational tennis player, pain on lifting a kettle or shaking hands, no neck pain.",
+        "examFindings": [
+          "Tenderness over the lateral epicondyle",
+          "Pain with resisted wrist extension",
+          "Positive Cozen test",
+          "Full elbow motion, normal neck motion"
+        ],
+        "age": 45,
+        "comorbidities": [],
+        "activityGoal": "Return to tennis and pain-free work",
+        "daysSinceInjury": 90
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "lateral epicondylitis",
+          "tennis elbow",
+          "lateral elbow tendinopathy"
+        ],
+        "differential": [
+          "radial tunnel",
+          "cervical radiculopathy",
+          "posterolateral rotatory instability",
+          "osteoarthritis"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "pain free grip",
+          "radiograph",
+          "ultrasound"
+        ],
+        "treatment": [
+          "activity modification",
+          "eccentric",
+          "counterforce brace",
+          "physical therapy",
+          "steroid injection"
+        ],
+        "redFlags": [
+          "neurological symptoms",
+          "night pain",
+          "locking",
+          "trauma",
+          "effusion"
+        ],
+        "rehabRtp": [
+          "progressive loading",
+          "grip strengthening",
+          "natural history",
+          "backhand"
+        ],
+        "examProtocol": [
+          "cervical spine",
+          "middle finger",
+          "grip strength",
+          "pivot shift"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "elbow",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "elbow-lateral-epicondylitis",
+        "label": "Lateral elbow pain in a person who types and plays tennis"
+      }
+    },
+    {
+      "id": "case-16",
+      "title": "Orthopedic benchmark case 16",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Child fell from monkey bars onto an outstretched hand and will not move the elbow",
+        "history": "6-year-old with immediate elbow pain and swelling 3 hours ago, crying, holding the arm still.",
+        "examFindings": [
+          "Swollen deformed elbow",
+          "Radial pulse weak",
+          "Unable to make an OK sign with the thumb and index finger",
+          "Increasing pain and agitation"
+        ],
+        "age": 6,
+        "comorbidities": [],
+        "activityGoal": "Full use of the arm",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "supracondylar humerus fracture",
+          "supracondylar fracture"
+        ],
+        "differential": [
+          "lateral condyle",
+          "elbow dislocation",
+          "radial neck fracture",
+          "forearm fracture",
+          "medial epicondyle"
+        ],
+        "workup": [
+          "radiograph",
+          "neurovascular exam",
+          "gartland",
+          "anterior interosseous",
+          "doppler"
+        ],
+        "treatment": [
+          "orthopedic",
+          "pinning",
+          "hyperflexion",
+          "analgesia",
+          "vascular surgery"
+        ],
+        "redFlags": [
+          "compartment syndrome",
+          "brachial artery",
+          "pulseless",
+          "volkmann",
+          "anterior interosseous"
+        ],
+        "rehabRtp": [
+          "pin removal",
+          "range of motion",
+          "cubitus varus",
+          "return to play"
+        ],
+        "examProtocol": [
+          "capillary refill",
+          "forearm compartment",
+          "passive stretch",
+          "radial nerve",
+          "ulnar nerve"
+        ],
+        "imaging": [
+          "radiograph",
+          "anterior humeral line",
+          "baumann",
+          "fat pad"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "elbow",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "elbow-supracondylar-fracture-child",
+        "label": "Supracondylar humerus fracture in a young child"
+      }
+    },
+    {
+      "id": "case-17",
+      "title": "Orthopedic benchmark case 17",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Sudden medial elbow pain while throwing, now cannot throw hard",
+        "history": "20-year-old college pitcher felt a pop on the inside of the elbow during a pitch 2 weeks ago, pain on every throw since.",
+        "examFindings": [
+          "Medial elbow tenderness",
+          "Positive moving valgus stress test",
+          "Pain with valgus stress at 30 degrees",
+          "Ulnar nerve symptoms absent"
+        ],
+        "age": 20,
+        "comorbidities": [],
+        "activityGoal": "Return to pitching at college level",
+        "procedure": "UCL reconstruction",
+        "daysSinceInjury": 14
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "ucl tear",
+          "ucl injury"
+        ],
+        "differential": [
+          "flexor pronator strain",
+          "olecranon stress fracture",
+          "ulnar neuritis",
+          "valgus extension overload"
+        ],
+        "workup": [
+          "arthrogram",
+          "radiograph",
+          "stress ultrasound",
+          "pitch count"
+        ],
+        "treatment": [
+          "rest from throwing",
+          "partial tear",
+          "prp",
+          "palmaris longus",
+          "ucl repair"
+        ],
+        "redFlags": [
+          "ulnar neuropathy",
+          "valgus instability",
+          "locking",
+          "stress fracture",
+          "complete tear"
+        ],
+        "rehabRtp": [
+          "interval throwing",
+          "kinetic chain",
+          "flexor pronator",
+          "return to play"
+        ],
+        "examProtocol": [
+          "milking",
+          "tinel",
+          "ulnar nerve subluxation",
+          "resisted pronation"
+        ],
+        "imaging": [
+          "arthrogram",
+          "radiograph",
+          "stress ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "elbow",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "elbow-ucl-injury-pitcher",
+        "label": "Medial elbow pain in a pitcher with a suspected ulnar collateral ligament injury"
+      }
+    },
+    {
+      "id": "case-18",
+      "title": "Orthopedic benchmark case 18",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Red swollen elbow after a scrape on a rough surface",
+        "history": "55-year-old plumber with 2 days of increasing swelling, warmth and redness at the tip of the elbow, felt feverish this morning.",
+        "examFindings": [
+          "Warm red swollen olecranon bursa",
+          "Visible skin abrasion",
+          "Pain with elbow motion limited at end range",
+          "Temperature 38.2 C"
+        ],
+        "age": 55,
+        "comorbidities": [
+          "type 2 diabetes"
+        ],
+        "activityGoal": "Return to work",
+        "daysSinceInjury": 2
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "septic olecranon bursitis",
+          "septic bursitis",
+          "olecranon bursitis"
+        ],
+        "differential": [
+          "septic arthritis",
+          "gout",
+          "cellulitis",
+          "inflammatory arthritis"
+        ],
+        "workup": [
+          "aspiration",
+          "gram stain",
+          "culture",
+          "crystal",
+          "c-reactive protein"
+        ],
+        "treatment": [
+          "antibiotic",
+          "drainage",
+          "bursectomy",
+          "glycemic control",
+          "splint"
+        ],
+        "redFlags": [
+          "sepsis",
+          "necrotizing fasciitis",
+          "septic arthritis",
+          "spreading cellulitis",
+          "immunocompromise"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "elbow pad",
+          "recurrence",
+          "wound healing"
+        ],
+        "examProtocol": [
+          "fluctuance",
+          "lymphangitis",
+          "effusion",
+          "heart rate"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound",
+          "foreign body"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "elbow",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "elbow-olecranon-bursitis",
+        "label": "Swollen painful elbow bursa in a manual worker"
+      }
+    },
+    {
+      "id": "case-19",
+      "title": "Orthopedic benchmark case 19",
+      "llmMode": "clinical-consult",
+      "input": {
+        "complaint": "Tingling in the ring and little fingers, worse when the elbow is bent",
+        "history": "38-year-old with 4 months of nighttime tingling in the ring and little finger, drops small objects, sleeps with the elbows flexed.",
+        "examFindings": [
+          "Positive Tinel sign at the cubital tunnel",
+          "Positive elbow flexion test",
+          "Positive Froment sign",
+          "Mild intrinsic muscle weakness"
+        ],
+        "age": 38,
+        "comorbidities": [],
+        "activityGoal": "Regain hand function and sleep",
+        "daysSinceInjury": 120
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "cubital tunnel syndrome",
+          "ulnar neuropathy"
+        ],
+        "differential": [
+          "radiculopathy",
+          "guyon",
+          "thoracic outlet",
+          "carpal tunnel"
+        ],
+        "workup": [
+          "nerve conduction",
+          "emg",
+          "radiograph",
+          "cervical spine"
+        ],
+        "treatment": [
+          "splint",
+          "activity modification",
+          "decompression",
+          "transposition"
+        ],
+        "redFlags": [
+          "atrophy",
+          "progressive weakness",
+          "constant numbness",
+          "claw",
+          "myelopathy"
+        ],
+        "rehabRtp": [
+          "nerve gliding",
+          "grip strengthening",
+          "sensory recovery",
+          "return to work"
+        ],
+        "examProtocol": [
+          "two-point discrimination",
+          "wartenberg",
+          "first dorsal interosseous",
+          "ulnar nerve subluxation"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "elbow",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "elbow-cubital-tunnel",
+        "label": "Numb ring and little fingers with elbow flexion"
+      }
+    },
+    {
+      "id": "case-20",
+      "title": "Orthopedic benchmark case 20",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Wrist pain and deformity after a fall onto an outstretched hand",
+        "history": "68-year-old woman slipped on ice 1 day ago, right-hand dominant, known osteoporosis, lives alone.",
+        "examFindings": [
+          "Dinner fork deformity",
+          "Swelling and tenderness at the distal radius",
+          "Numbness in the thumb, index and middle fingers",
+          "Capillary refill normal"
+        ],
+        "age": 68,
+        "comorbidities": [
+          "osteoporosis"
+        ],
+        "activityGoal": "Independent living and use of the dominant hand",
+        "daysSinceInjury": 1
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "distal radius fracture",
+          "colles fracture",
+          "distal radial fracture"
+        ],
+        "differential": [
+          "scaphoid fracture",
+          "distal radioulnar joint",
+          "carpal dislocation",
+          "ulnar styloid"
+        ],
+        "workup": [
+          "radiograph",
+          "volar tilt",
+          "median nerve",
+          "dexa",
+          "radial height"
+        ],
+        "treatment": [
+          "closed reduction",
+          "orif",
+          "carpal tunnel release",
+          "bisphosphonate",
+          "analgesia"
+        ],
+        "redFlags": [
+          "acute carpal tunnel",
+          "compartment syndrome",
+          "open fracture",
+          "skin compromise",
+          "vascular compromise"
+        ],
+        "rehabRtp": [
+          "finger motion",
+          "range of motion",
+          "grip strengthening",
+          "occupational therapy",
+          "fall prevention"
+        ],
+        "examProtocol": [
+          "distal radioulnar joint",
+          "two-point discrimination",
+          "snuffbox",
+          "skin integrity"
+        ],
+        "imaging": [
+          "radiograph",
+          "ct scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "wrist-distal-radius-fracture-osteoporosis",
+        "label": "Distal radius fracture after a fall in an older adult with osteoporosis"
+      }
+    },
+    {
+      "id": "case-21",
+      "title": "Orthopedic benchmark case 21",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Wrist pain after a fall on the outstretched hand with normal X-rays",
+        "history": "22-year-old fell off a skateboard 3 days ago, pain on the thumb side of the wrist, initial radiographs reported normal.",
+        "examFindings": [
+          "Tenderness in the anatomical snuffbox",
+          "Pain on scaphoid tubercle palpation",
+          "Pain on axial loading of the thumb",
+          "Pain with radial deviation"
+        ],
+        "age": 22,
+        "comorbidities": [],
+        "activityGoal": "Return to skateboarding and university sport",
+        "daysSinceInjury": 3
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "scaphoid fracture",
+          "occult scaphoid fracture"
+        ],
+        "differential": [
+          "distal radius fracture",
+          "scapholunate",
+          "de quervain",
+          "wrist sprain"
+        ],
+        "workup": [
+          "scaphoid view",
+          "repeat radiograph",
+          "mri",
+          "ct scan"
+        ],
+        "treatment": [
+          "thumb spica",
+          "immobilization",
+          "orthopedic",
+          "screw fixation"
+        ],
+        "redFlags": [
+          "avascular necrosis",
+          "nonunion",
+          "displacement",
+          "proximal pole",
+          "perilunate"
+        ],
+        "rehabRtp": [
+          "radiographic union",
+          "range of motion",
+          "grip strengthening"
+        ],
+        "examProtocol": [
+          "scaphoid shift",
+          "grip strength",
+          "neurovascular",
+          "range of motion"
+        ],
+        "imaging": [
+          "scaphoid view",
+          "mri",
+          "ct scan",
+          "bone scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "wrist-occult-scaphoid",
+        "label": "Anatomical snuffbox pain with normal radiographs after a fall"
+      }
+    },
+    {
+      "id": "case-22",
+      "title": "Orthopedic benchmark case 22",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Numb tingling hands at night, dropping objects",
+        "history": "50-year-old data-entry worker with 8 months of waking at night with numb thumb, index and middle fingers, shakes the hand to relieve it.",
+        "examFindings": [
+          "Positive Phalen test",
+          "Positive Durkan compression test",
+          "Reduced sensation in the median nerve distribution",
+          "Mild thenar wasting"
+        ],
+        "age": 50,
+        "comorbidities": [
+          "hypothyroidism"
+        ],
+        "activityGoal": "Keep working and stop night symptoms",
+        "daysSinceInjury": 240
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "carpal tunnel syndrome",
+          "median neuropathy"
+        ],
+        "differential": [
+          "cervical radiculopathy",
+          "pronator syndrome",
+          "peripheral neuropathy",
+          "thoracic outlet syndrome"
+        ],
+        "workup": [
+          "nerve conduction",
+          "emg",
+          "thyroid function",
+          "hba1c"
+        ],
+        "treatment": [
+          "splint",
+          "activity modification",
+          "steroid injection",
+          "hand therapy",
+          "carpal tunnel release"
+        ],
+        "redFlags": [
+          "thenar atrophy",
+          "constant numbness",
+          "progressive weakness",
+          "myelopathy",
+          "acute carpal tunnel"
+        ],
+        "rehabRtp": [
+          "nerve gliding",
+          "tendon gliding",
+          "grip strengthening",
+          "ergonomic",
+          "return to work"
+        ],
+        "examProtocol": [
+          "tinel",
+          "two-point discrimination",
+          "abductor pollicis brevis",
+          "spurling"
+        ],
+        "imaging": [
+          "ultrasound",
+          "radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hand-carpal-tunnel",
+        "label": "Hand numbness and night waking with thenar weakness"
+      }
+    },
+    {
+      "id": "case-23",
+      "title": "Orthopedic benchmark case 23",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Cannot bend the end of the ring finger after it was pulled in a tackle",
+        "history": "24-year-old football player, finger caught on an opponent's jersey 2 days ago, pain at the base of the finger.",
+        "examFindings": [
+          "Distal interphalangeal joint rests in extension",
+          "Unable to actively flex the distal interphalangeal joint",
+          "Tenderness along the palm at the base of the finger",
+          "Proximal interphalangeal flexion intact"
+        ],
+        "age": 24,
+        "comorbidities": [],
+        "activityGoal": "Return to football",
+        "procedure": "Flexor digitorum profundus tendon repair",
+        "daysSinceInjury": 2
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "jersey finger",
+          "fdp avulsion"
+        ],
+        "differential": [
+          "flexor tendon laceration",
+          "distal phalanx fracture",
+          "pulley rupture",
+          "dip dislocation"
+        ],
+        "workup": [
+          "radiograph",
+          "ultrasound",
+          "mri",
+          "leddy"
+        ],
+        "treatment": [
+          "primary repair",
+          "suture anchor",
+          "dorsal block",
+          "hand therapy",
+          "10 days"
+        ],
+        "redFlags": [
+          "retraction",
+          "missed diagnosis",
+          "delayed presentation",
+          "neurovascular compromise",
+          "vincula"
+        ],
+        "rehabRtp": [
+          "protected motion",
+          "tendon gliding",
+          "hand therapy",
+          "return to contact"
+        ],
+        "examProtocol": [
+          "tenodesis",
+          "fds function",
+          "flexor sheath",
+          "digital nerve"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hand-jersey-finger",
+        "label": "Ring finger unable to bend its tip after grabbing a jersey"
+      }
+    },
+    {
+      "id": "case-24",
+      "title": "Orthopedic benchmark case 24",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Finger swollen and held bent with severe pain on straightening",
+        "history": "40-year-old with diabetes pricked the index finger on a thorn 3 days ago, now throbbing pain and fever.",
+        "examFindings": [
+          "Sausage-shaped swollen finger",
+          "Finger held in slight flexion",
+          "Tenderness along the flexor tendon sheath",
+          "Severe pain on passive extension"
+        ],
+        "age": 40,
+        "comorbidities": [
+          "type 2 diabetes"
+        ],
+        "activityGoal": "Preserve hand function",
+        "daysSinceInjury": 3
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "pyogenic flexor tenosynovitis",
+          "flexor tenosynovitis"
+        ],
+        "differential": [
+          "felon",
+          "paronychia",
+          "cellulitis",
+          "septic arthritis",
+          "herpetic whitlow"
+        ],
+        "workup": [
+          "blood cultures",
+          "wound culture",
+          "foreign body",
+          "c-reactive protein",
+          "blood glucose"
+        ],
+        "treatment": [
+          "intravenous antibiotics",
+          "irrigation",
+          "hand surgeon",
+          "elevation",
+          "glycemic control"
+        ],
+        "redFlags": [
+          "kanavel",
+          "sepsis",
+          "necrotizing fasciitis",
+          "deep space",
+          "tendon necrosis"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "hand therapy",
+          "stiffness",
+          "edema"
+        ],
+        "examProtocol": [
+          "kanavel",
+          "puncture site",
+          "lymphangitis",
+          "capillary refill"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hand-flexor-tenosynovitis",
+        "label": "Swollen painful finger after a puncture wound"
+      }
+    },
+    {
+      "id": "case-25",
+      "title": "Orthopedic benchmark case 25",
+      "llmMode": "clinical-consult",
+      "input": {
+        "complaint": "Pain on the thumb side of the wrist when lifting the baby",
+        "history": "32-year-old, 3 months after delivery, 6 weeks of thumb-side wrist pain with lifting and gripping.",
+        "examFindings": [
+          "Tenderness over the first dorsal compartment",
+          "Positive Finkelstein test",
+          "Mild swelling at the radial styloid",
+          "Normal grind test of the thumb base"
+        ],
+        "age": 32,
+        "comorbidities": [],
+        "activityGoal": "Care for the baby without pain",
+        "daysSinceInjury": 42
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "de quervain",
+          "stenosing tenosynovitis"
+        ],
+        "differential": [
+          "carpometacarpal arthritis",
+          "intersection syndrome",
+          "scaphoid fracture",
+          "wartenberg"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "radiograph",
+          "ultrasound"
+        ],
+        "treatment": [
+          "thumb spica",
+          "activity modification",
+          "steroid injection",
+          "nsaid",
+          "surgical release"
+        ],
+        "redFlags": [
+          "septic arthritis",
+          "fever",
+          "trauma",
+          "numbness",
+          "inflammatory arthritis"
+        ],
+        "rehabRtp": [
+          "ergonomic",
+          "stretching",
+          "strengthening",
+          "gradual return"
+        ],
+        "examProtocol": [
+          "superficial radial nerve",
+          "snuffbox",
+          "eichhoff",
+          "grip strength"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "wrist-de-quervain",
+        "label": "Thumb-side wrist pain in a new parent"
+      }
+    },
+    {
+      "id": "case-26",
+      "title": "Orthopedic benchmark case 26",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Hand pain and swelling after a punch, plus a small cut over the knuckle",
+        "history": "21-year-old hit someone in the mouth 12 hours ago, cut over the fifth knuckle, presents with pain and swelling of the ulnar hand.",
+        "examFindings": [
+          "Depressed fifth knuckle",
+          "Small puncture wound over the metacarpophalangeal joint",
+          "Swelling over the dorsum of the hand",
+          "No finger rotation on flexion"
+        ],
+        "age": 21,
+        "comorbidities": [],
+        "activityGoal": "Return to work and sport",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "boxer",
+          "metacarpal neck fracture"
+        ],
+        "differential": [
+          "fight bite",
+          "septic arthritis",
+          "extensor tendon laceration",
+          "metacarpal head fracture"
+        ],
+        "workup": [
+          "radiograph",
+          "tetanus",
+          "wound culture",
+          "angulation"
+        ],
+        "treatment": [
+          "antibiotic",
+          "irrigation",
+          "exploration",
+          "ulnar gutter",
+          "buddy taping"
+        ],
+        "redFlags": [
+          "fight bite",
+          "septic arthritis",
+          "tendon injury",
+          "rotational deformity",
+          "osteomyelitis"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "hand therapy",
+          "grip strengthening",
+          "union"
+        ],
+        "examProtocol": [
+          "scissoring",
+          "extensor tendon",
+          "clenched fist",
+          "joint capsule"
+        ],
+        "imaging": [
+          "radiograph",
+          "oblique",
+          "foreign body"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "wrist and hand",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hand-boxers-fracture-bite",
+        "label": "Fifth metacarpal neck fracture with a small wound over the knuckle"
+      }
+    },
+    {
+      "id": "case-27",
+      "title": "Orthopedic benchmark case 27",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Severe low back pain with numbness between the legs and trouble passing urine",
+        "history": "41-year-old with known L4-L5 disc herniation, 2 days of worsening bilateral leg pain, new difficulty starting urination and numbness when wiping.",
+        "examFindings": [
+          "Reduced perineal sensation",
+          "Reduced anal tone",
+          "Bilateral foot dorsiflexion weakness",
+          "Post-void residual 450 mL on bladder scan"
+        ],
+        "age": 41,
+        "comorbidities": [],
+        "activityGoal": "Preserve bladder, bowel and leg function",
+        "daysSinceInjury": 2
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "cauda equina syndrome",
+          "cauda equina"
+        ],
+        "differential": [
+          "conus medullaris",
+          "epidural abscess",
+          "spinal tumor",
+          "epidural hematoma",
+          "central disc"
+        ],
+        "workup": [
+          "mri",
+          "rectal examination",
+          "catheter",
+          "coagulation"
+        ],
+        "treatment": [
+          "decompression",
+          "discectomy",
+          "emergency",
+          "neurosurgical",
+          "admission"
+        ],
+        "redFlags": [
+          "saddle",
+          "urinary retention",
+          "incontinence",
+          "bilateral sciatica",
+          "sexual dysfunction"
+        ],
+        "rehabRtp": [
+          "pelvic floor",
+          "catheterization",
+          "bowel management",
+          "physical therapy",
+          "gait training"
+        ],
+        "examProtocol": [
+          "myotomes",
+          "dermatomes",
+          "reflexes",
+          "bulbocavernosus",
+          "straight leg raise"
+        ],
+        "imaging": [
+          "mri",
+          "myelogram"
+        ]
+      },
+      "meta": {
+        "subspecialty": "surgical planning",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "spine-cauda-equina",
+        "label": "Back pain with saddle numbness and urinary retention"
+      }
+    },
+    {
+      "id": "case-28",
+      "title": "Orthopedic benchmark case 28",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Both legs get heavy and painful after walking short distances",
+        "history": "72-year-old, 1 year of progressive bilateral buttock and leg pain after 100 metres of walking, relieved by sitting and leaning on a shopping cart.",
+        "examFindings": [
+          "Normal foot pulses",
+          "Pain with lumbar extension",
+          "Relief when bending forward",
+          "Mild reduced ankle reflexes"
+        ],
+        "age": 72,
+        "comorbidities": [
+          "hypertension",
+          "former smoker"
+        ],
+        "activityGoal": "Walk 1 kilometre to the shops",
+        "daysSinceInjury": 365
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "spinal stenosis",
+          "neurogenic claudication"
+        ],
+        "differential": [
+          "vascular claudication",
+          "peripheral neuropathy",
+          "hip osteoarthritis",
+          "disc herniation"
+        ],
+        "workup": [
+          "mri",
+          "ankle-brachial index",
+          "standing radiograph",
+          "hba1c"
+        ],
+        "treatment": [
+          "physical therapy",
+          "nsaid",
+          "epidural steroid",
+          "decompression",
+          "laminectomy"
+        ],
+        "redFlags": [
+          "cauda equina",
+          "saddle",
+          "bladder dysfunction",
+          "progressive weakness",
+          "critical limb ischemia"
+        ],
+        "rehabRtp": [
+          "flexion",
+          "walking program",
+          "core strengthening",
+          "cycling"
+        ],
+        "examProtocol": [
+          "stoop test",
+          "straight leg raise",
+          "hip examination",
+          "sensory examination",
+          "romberg"
+        ],
+        "imaging": [
+          "mri",
+          "standing radiograph",
+          "flexion-extension",
+          "ct myelogram"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "spine-lumbar-stenosis",
+        "label": "Leg pain on walking that eases when sitting in an older adult"
+      }
+    },
+    {
+      "id": "case-29",
+      "title": "Orthopedic benchmark case 29",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Dropping things, difficulty with buttons and an unsteady gait",
+        "history": "62-year-old with 8 months of worsening hand clumsiness, neck stiffness and a feeling of walking on cotton wool.",
+        "examFindings": [
+          "Positive Hoffmann sign",
+          "Brisk reflexes in the legs",
+          "Wide-based unsteady gait",
+          "Inverted radial reflex"
+        ],
+        "age": 62,
+        "comorbidities": [
+          "hypertension"
+        ],
+        "activityGoal": "Walk independently and use his hands",
+        "daysSinceInjury": 240
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "cervical myelopathy",
+          "spondylotic myelopathy",
+          "myelopathy"
+        ],
+        "differential": [
+          "cervical radiculopathy",
+          "amyotrophic lateral sclerosis",
+          "multiple sclerosis",
+          "b12 deficiency",
+          "normal pressure hydrocephalus"
+        ],
+        "workup": [
+          "mri",
+          "radiograph",
+          "vitamin b12",
+          "emg"
+        ],
+        "treatment": [
+          "decompression",
+          "acdf",
+          "laminoplasty",
+          "laminectomy"
+        ],
+        "redFlags": [
+          "deterioration",
+          "bladder dysfunction",
+          "gait disturbance",
+          "falls",
+          "spinal cord injury"
+        ],
+        "rehabRtp": [
+          "gait training",
+          "dexterity",
+          "fall prevention",
+          "occupational therapy"
+        ],
+        "examProtocol": [
+          "babinski",
+          "clonus",
+          "tandem gait",
+          "upper motor neuron",
+          "mjoa"
+        ],
+        "imaging": [
+          "mri",
+          "flexion-extension",
+          "ct scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "surgical planning",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "spine-cervical-myelopathy",
+        "label": "Clumsy hands and unsteady walking in an older adult"
+      }
+    },
+    {
+      "id": "case-30",
+      "title": "Orthopedic benchmark case 30",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Neck pain with shooting pain down the arm into the thumb and index finger",
+        "history": "45-year-old, 3 weeks of neck pain and arm pain that worsens when looking up, no trauma, no fever.",
+        "examFindings": [
+          "Positive Spurling test",
+          "Relief with shoulder abduction",
+          "Reduced biceps reflex",
+          "Mild weakness of wrist extension"
+        ],
+        "age": 45,
+        "comorbidities": [],
+        "activityGoal": "Return to desk work without pain",
+        "daysSinceInjury": 21
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "cervical radiculopathy",
+          "c6 radiculopathy"
+        ],
+        "differential": [
+          "cervical myelopathy",
+          "carpal tunnel syndrome",
+          "rotator cuff",
+          "brachial plexopathy"
+        ],
+        "workup": [
+          "neurological examination",
+          "mri",
+          "emg",
+          "nerve conduction"
+        ],
+        "treatment": [
+          "nsaid",
+          "physical therapy",
+          "epidural steroid",
+          "acdf"
+        ],
+        "redFlags": [
+          "myelopathy",
+          "progressive weakness",
+          "cancer",
+          "infection",
+          "weight loss"
+        ],
+        "rehabRtp": [
+          "stabilization exercises",
+          "ergonomic",
+          "graded return",
+          "nerve gliding"
+        ],
+        "examProtocol": [
+          "myotomes",
+          "dermatomes",
+          "reflexes",
+          "hoffman",
+          "distraction test"
+        ],
+        "imaging": [
+          "mri",
+          "radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "spine-cervical-radiculopathy",
+        "label": "Neck pain radiating into the arm and thumb"
+      }
+    },
+    {
+      "id": "case-31",
+      "title": "Orthopedic benchmark case 31",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Sharp mid-back pain after lifting a bag, worse on standing",
+        "history": "78-year-old woman on long-term oral corticosteroids for polymyalgia, pain 5 days ago at the thoracolumbar junction, reduced mobility.",
+        "examFindings": [
+          "Midline tenderness at T12",
+          "No leg weakness",
+          "Normal bladder function",
+          "Kyphotic posture"
+        ],
+        "age": 78,
+        "comorbidities": [
+          "osteoporosis",
+          "long-term corticosteroid use"
+        ],
+        "activityGoal": "Walk independently and manage pain",
+        "daysSinceInjury": 5
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "compression fracture",
+          "fragility fracture"
+        ],
+        "differential": [
+          "malignancy",
+          "multiple myeloma",
+          "spinal infection",
+          "burst fracture",
+          "muscle strain"
+        ],
+        "workup": [
+          "dexa",
+          "vitamin d",
+          "protein electrophoresis",
+          "calcium",
+          "erythrocyte sedimentation rate"
+        ],
+        "treatment": [
+          "analgesia",
+          "bisphosphonate",
+          "fracture liaison",
+          "physical therapy"
+        ],
+        "redFlags": [
+          "neurological deficit",
+          "cord compression",
+          "bladder dysfunction",
+          "malignancy",
+          "night pain"
+        ],
+        "rehabRtp": [
+          "early mobilization",
+          "extensor strengthening",
+          "fall prevention",
+          "balance training"
+        ],
+        "examProtocol": [
+          "neurological examination",
+          "gait",
+          "saddle",
+          "height loss"
+        ],
+        "imaging": [
+          "radiograph",
+          "mri",
+          "stir",
+          "ct scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "spine-osteoporotic-compression-fracture",
+        "label": "Sudden mid-back pain after bending in an older woman"
+      }
+    },
+    {
+      "id": "case-32",
+      "title": "Orthopedic benchmark case 32",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Worsening back pain at night with fevers for 3 weeks",
+        "history": "58-year-old with poorly controlled diabetes and a recent urinary tract infection, progressive lumbar pain unrelieved by rest and now unable to stand upright.",
+        "examFindings": [
+          "Midline lumbar tenderness",
+          "Temperature 38.4 C",
+          "Painful limited spinal motion",
+          "Normal leg power"
+        ],
+        "age": 58,
+        "comorbidities": [
+          "type 2 diabetes"
+        ],
+        "activityGoal": "Control infection and walk again",
+        "daysSinceInjury": 21
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "vertebral osteomyelitis",
+          "discitis",
+          "spinal infection"
+        ],
+        "differential": [
+          "epidural abscess",
+          "spinal tumor",
+          "disc herniation",
+          "pyelonephritis"
+        ],
+        "workup": [
+          "blood cultures",
+          "c-reactive protein",
+          "erythrocyte sedimentation rate",
+          "biopsy",
+          "urine culture"
+        ],
+        "treatment": [
+          "intravenous antibiotics",
+          "6 weeks",
+          "debridement",
+          "brace",
+          "glycemic control"
+        ],
+        "redFlags": [
+          "epidural abscess",
+          "neurological deficit",
+          "cord compression",
+          "sepsis",
+          "endocarditis"
+        ],
+        "rehabRtp": [
+          "mobilization",
+          "bracing",
+          "physical therapy"
+        ],
+        "examProtocol": [
+          "neurological examination",
+          "bladder function",
+          "murmur",
+          "costovertebral angle"
+        ],
+        "imaging": [
+          "mri",
+          "gadolinium",
+          "ct scan",
+          "radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "spine",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "spine-vertebral-osteomyelitis",
+        "label": "Constant back pain and fever in a person with diabetes"
+      }
+    },
+    {
+      "id": "case-33",
+      "title": "Orthopedic benchmark case 33",
+      "llmMode": "clinical-consult",
+      "input": {
+        "complaint": "Parent noticed one shoulder higher and a rib prominence when bending forward",
+        "history": "13-year-old girl, premenarchal, no pain, no neurological symptoms, sibling has scoliosis.",
+        "examFindings": [
+          "Positive Adams forward bend test",
+          "Right thoracic rib prominence of 8 degrees on scoliometer",
+          "Shoulder height asymmetry",
+          "Normal neurological examination"
+        ],
+        "age": 13,
+        "comorbidities": [],
+        "activityGoal": "Normal growth and participation in sport",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "adolescent idiopathic scoliosis",
+          "idiopathic scoliosis"
+        ],
+        "differential": [
+          "congenital scoliosis",
+          "neuromuscular scoliosis",
+          "spinal tumor",
+          "leg length discrepancy",
+          "syringomyelia"
+        ],
+        "workup": [
+          "standing pa",
+          "cobb angle",
+          "risser",
+          "skeletal maturity"
+        ],
+        "treatment": [
+          "observation",
+          "brace",
+          "spinal fusion",
+          "serial radiograph"
+        ],
+        "redFlags": [
+          "neurological deficit",
+          "night pain",
+          "left thoracic curve",
+          "rapid progression",
+          "abdominal reflex"
+        ],
+        "rehabRtp": [
+          "sports participation",
+          "compliance",
+          "scoliosis-specific exercise"
+        ],
+        "examProtocol": [
+          "abdominal reflex",
+          "leg length",
+          "tanner stage",
+          "plumb line"
+        ],
+        "imaging": [
+          "standing pa",
+          "lateral radiograph",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "spine",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "spine-adolescent-scoliosis",
+        "label": "Uneven shoulders and a prominent rib hump in a growing adolescent"
+      }
+    },
+    {
+      "id": "case-34",
+      "title": "Orthopedic benchmark case 34",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Low back pain on arching and landing for 8 weeks",
+        "history": "15-year-old gymnast with training 20 hours per week, pain worse with back bends, relief with rest, no leg symptoms.",
+        "examFindings": [
+          "Pain with lumbar extension",
+          "Positive one-legged hyperextension test",
+          "Tight hamstrings",
+          "Normal neurology"
+        ],
+        "age": 15,
+        "comorbidities": [],
+        "activityGoal": "Return to competitive gymnastics",
+        "daysSinceInjury": 56
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "spondylolysis",
+          "pars interarticularis"
+        ],
+        "differential": [
+          "spondylolisthesis",
+          "disc herniation",
+          "muscle strain",
+          "scheuermann"
+        ],
+        "workup": [
+          "radiograph",
+          "mri",
+          "spect",
+          "ct scan"
+        ],
+        "treatment": [
+          "activity modification",
+          "brace",
+          "core stabilization",
+          "hamstring stretching"
+        ],
+        "redFlags": [
+          "neurological deficit",
+          "cauda equina",
+          "spondylolisthesis",
+          "night pain",
+          "fever"
+        ],
+        "rehabRtp": [
+          "graded return",
+          "core strengthening",
+          "pain-free",
+          "sport-specific"
+        ],
+        "examProtocol": [
+          "popliteal angle",
+          "straight leg raise",
+          "step-off",
+          "spinous process"
+        ],
+        "imaging": [
+          "oblique",
+          "mri",
+          "spect",
+          "ct scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "spine",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "spine-spondylolysis-athlete",
+        "label": "Low back pain with extension in an adolescent gymnast"
+      }
+    },
+    {
+      "id": "case-35",
+      "title": "Orthopedic benchmark case 35",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Groin pain and unable to stand after a fall at home",
+        "history": "82-year-old, lives independently, fell from standing height, short and externally rotated leg, takes apixaban for atrial fibrillation.",
+        "examFindings": [
+          "Shortened externally rotated leg",
+          "Groin pain on log roll",
+          "Unable to straight leg raise",
+          "Distal pulses present"
+        ],
+        "age": 82,
+        "comorbidities": [
+          "atrial fibrillation on apixaban",
+          "mild dementia"
+        ],
+        "activityGoal": "Walk again and avoid a care home",
+        "procedure": "Hemiarthroplasty",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "femoral neck fracture",
+          "hip fracture"
+        ],
+        "differential": [
+          "intertrochanteric fracture",
+          "pubic ramus fracture",
+          "acetabular fracture",
+          "pathological fracture"
+        ],
+        "workup": [
+          "garden classification",
+          "anticoagulation",
+          "renal function",
+          "blood count",
+          "optimization"
+        ],
+        "treatment": [
+          "48 hours",
+          "total hip arthroplasty",
+          "cemented",
+          "orthogeriatric",
+          "nerve block"
+        ],
+        "redFlags": [
+          "bleeding",
+          "delirium",
+          "venous thromboembolism",
+          "mortality",
+          "pneumonia"
+        ],
+        "rehabRtp": [
+          "early mobilization",
+          "weight bearing",
+          "physical therapy",
+          "falls prevention",
+          "osteoporosis"
+        ],
+        "examProtocol": [
+          "neurovascular examination",
+          "secondary survey",
+          "cognitive assessment",
+          "head injury",
+          "skin inspection"
+        ],
+        "imaging": [
+          "ap pelvis",
+          "lateral hip",
+          "mri",
+          "chest radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "hip and pelvis",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hip-femoral-neck-fracture-elderly",
+        "label": "Femoral neck fracture after a fall in an older adult"
+      }
+    },
+    {
+      "id": "case-36",
+      "title": "Orthopedic benchmark case 36",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Severe hip pain after the knee hit the dashboard",
+        "history": "30-year-old driver, front-end collision 40 minutes ago, leg short, flexed, adducted and internally rotated.",
+        "examFindings": [
+          "Hip flexed, adducted and internally rotated",
+          "Unable to move the hip",
+          "Reduced foot dorsiflexion",
+          "Associated knee swelling"
+        ],
+        "age": 30,
+        "comorbidities": [],
+        "activityGoal": "Preserve hip function and return to work",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "posterior hip dislocation",
+          "traumatic hip dislocation"
+        ],
+        "differential": [
+          "acetabular fracture",
+          "femoral head fracture",
+          "femoral neck fracture",
+          "pelvic ring injury"
+        ],
+        "workup": [
+          "atls",
+          "secondary survey",
+          "ct scan",
+          "neurovascular examination"
+        ],
+        "treatment": [
+          "closed reduction",
+          "6 hours",
+          "sedation",
+          "stability",
+          "open reduction"
+        ],
+        "redFlags": [
+          "sciatic nerve",
+          "avascular necrosis",
+          "femoral neck fracture",
+          "femoral head fracture",
+          "ligament injury"
+        ],
+        "rehabRtp": [
+          "protected weight bearing",
+          "hip precautions",
+          "hip strengthening",
+          "gait training"
+        ],
+        "examProtocol": [
+          "distal pulses",
+          "sciatic nerve",
+          "peroneal nerve",
+          "posterior drawer"
+        ],
+        "imaging": [
+          "ap pelvis",
+          "ct scan",
+          "judet",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "hip and pelvis",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hip-posterior-dislocation",
+        "label": "Hip dislocation after a high-speed car crash"
+      }
+    },
+    {
+      "id": "case-37",
+      "title": "Orthopedic benchmark case 37",
+      "llmMode": "clinical-consult",
+      "input": {
+        "complaint": "Hip click and an asymmetrical thigh crease at the 6-week check",
+        "history": "6-week-old girl born breech, first child, a family history of hip problems on the mother's side.",
+        "examFindings": [
+          "Positive Ortolani test on the left (reducible dislocation)",
+          "Asymmetric thigh skin folds",
+          "Limited abduction on the left",
+          "Hip click"
+        ],
+        "age": 0,
+        "comorbidities": [
+          "breech presentation"
+        ],
+        "activityGoal": "Normal hip development and walking",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "developmental dysplasia",
+          "hip dysplasia"
+        ],
+        "differential": [
+          "teratologic hip",
+          "neuromuscular hip",
+          "benign hip click",
+          "proximal femoral focal deficiency"
+        ],
+        "workup": [
+          "hip ultrasound",
+          "barlow",
+          "graf",
+          "alpha angle",
+          "6 months"
+        ],
+        "treatment": [
+          "pavlik harness",
+          "orthopedic referral",
+          "serial ultrasound",
+          "closed reduction",
+          "spica cast"
+        ],
+        "redFlags": [
+          "avascular necrosis",
+          "irreducible dislocation",
+          "femoral nerve palsy",
+          "late diagnosis",
+          "neuromuscular disorder"
+        ],
+        "rehabRtp": [
+          "harness compliance",
+          "walking milestones",
+          "skeletal maturity",
+          "swaddling"
+        ],
+        "examProtocol": [
+          "barlow",
+          "galeazzi",
+          "leg length",
+          "torticollis"
+        ],
+        "imaging": [
+          "hip ultrasound",
+          "radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "hip and pelvis",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "hip-developmental-dysplasia-infant",
+        "label": "Hip click and unequal skin folds in a young infant"
+      }
+    },
+    {
+      "id": "case-38",
+      "title": "Orthopedic benchmark case 38",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Limp and thigh and knee pain for 6 weeks",
+        "history": "6-year-old boy, no fever, no injury, limp worse after school sports, pain referred to the knee.",
+        "examFindings": [
+          "Antalgic gait",
+          "Limited hip abduction and internal rotation",
+          "Positive Trendelenburg sign",
+          "Afebrile"
+        ],
+        "age": 6,
+        "comorbidities": [],
+        "activityGoal": "Normal play and walking",
+        "daysSinceInjury": 42
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "perthes",
+          "avascular necrosis"
+        ],
+        "differential": [
+          "transient synovitis",
+          "septic arthritis",
+          "slipped capital femoral epiphysis",
+          "juvenile idiopathic arthritis"
+        ],
+        "workup": [
+          "frog-leg",
+          "mri",
+          "inflammatory markers",
+          "lateral pillar"
+        ],
+        "treatment": [
+          "activity modification",
+          "physical therapy",
+          "containment",
+          "orthopedic referral",
+          "osteotomy"
+        ],
+        "redFlags": [
+          "septic arthritis",
+          "bear weight",
+          "inflammatory markers",
+          "fever",
+          "bilateral"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "activity modification",
+          "swimming",
+          "femoral head"
+        ],
+        "examProtocol": [
+          "knee examination",
+          "log roll",
+          "leg length",
+          "thigh atrophy"
+        ],
+        "imaging": [
+          "ap pelvis",
+          "frog-leg",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "hip and pelvis",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hip-perthes-child",
+        "label": "Intermittent limp and thigh pain in a school-age boy"
+      }
+    },
+    {
+      "id": "case-39",
+      "title": "Orthopedic benchmark case 39",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Groin pain, night pain and a shrinking walking distance for 2 years",
+        "history": "66-year-old with right hip osteoarthritis, tried weight loss, exercise therapy, NSAIDs and one steroid injection.",
+        "examFindings": [
+          "Antalgic gait",
+          "Hip internal rotation limited to 5 degrees",
+          "Pain at rest at night",
+          "Limb length discrepancy 1 cm"
+        ],
+        "age": 66,
+        "comorbidities": [
+          "obesity",
+          "hypertension"
+        ],
+        "activityGoal": "Walk without pain and travel",
+        "procedure": "Total hip arthroplasty",
+        "daysSinceInjury": 730
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "hip osteoarthritis",
+          "osteoarthritis of the hip"
+        ],
+        "differential": [
+          "avascular necrosis",
+          "lumbar radiculopathy",
+          "greater trochanteric pain syndrome",
+          "inflammatory arthritis"
+        ],
+        "workup": [
+          "kellgren",
+          "body mass index",
+          "optimization",
+          "templating"
+        ],
+        "treatment": [
+          "tranexamic acid",
+          "thromboprophylaxis",
+          "antibiotic prophylaxis",
+          "enhanced recovery"
+        ],
+        "redFlags": [
+          "prosthetic joint infection",
+          "venous thromboembolism",
+          "dislocation",
+          "periprosthetic fracture",
+          "nerve injury"
+        ],
+        "rehabRtp": [
+          "early mobilization",
+          "hip precautions",
+          "strengthening",
+          "low-impact",
+          "weight bearing"
+        ],
+        "examProtocol": [
+          "trendelenburg",
+          "thomas test",
+          "lumbar spine",
+          "neurovascular examination"
+        ],
+        "imaging": [
+          "ap pelvis",
+          "lateral hip"
+        ]
+      },
+      "meta": {
+        "subspecialty": "surgical planning",
+        "bodyArea": "hip and pelvis",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "hip-oa-arthroplasty-decision",
+        "label": "Severe hip osteoarthritis in a person who has failed conservative care"
+      }
+    },
+    {
+      "id": "case-40",
+      "title": "Orthopedic benchmark case 40",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Deep groin pain with running that now hurts at night",
+        "history": "24-year-old female marathon runner, mileage doubled 2 months ago, periods have stopped, low body weight.",
+        "examFindings": [
+          "Pain on hip internal rotation",
+          "Painful single-leg hop",
+          "Pain on log roll",
+          "Normal skin and neurovascular status"
+        ],
+        "age": 24,
+        "comorbidities": [
+          "amenorrhea",
+          "low energy availability"
+        ],
+        "activityGoal": "Return to marathon running",
+        "daysSinceInjury": 60
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "femoral neck stress fracture",
+          "stress fracture",
+          "bone stress injury"
+        ],
+        "differential": [
+          "labral tear",
+          "femoroacetabular impingement",
+          "adductor strain",
+          "osteitis pubis"
+        ],
+        "workup": [
+          "mri",
+          "vitamin d",
+          "dexa",
+          "relative energy deficiency",
+          "pregnancy test"
+        ],
+        "treatment": [
+          "non-weight bearing",
+          "crutches",
+          "fixation",
+          "dietitian",
+          "energy intake"
+        ],
+        "redFlags": [
+          "displacement",
+          "tension side",
+          "avascular necrosis",
+          "nonunion",
+          "bear weight"
+        ],
+        "rehabRtp": [
+          "graded return",
+          "cross-training",
+          "bone health",
+          "menstrual function"
+        ],
+        "examProtocol": [
+          "gait",
+          "faber",
+          "impingement test",
+          "trendelenburg",
+          "body mass index"
+        ],
+        "imaging": [
+          "mri",
+          "radiograph",
+          "bone scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "hip and pelvis",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "hip-femoral-neck-stress-fracture-runner",
+        "label": "Groin pain in a distance runner with low energy availability"
+      }
+    },
+    {
+      "id": "case-41",
+      "title": "Orthopedic benchmark case 41",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Knee gave way sideways during a dance turn and the kneecap popped out then back",
+        "history": "16-year-old dancer, kneecap dislocated 5 days ago and reduced itself, swelling since, afraid it will happen again.",
+        "examFindings": [
+          "Large effusion",
+          "Tenderness over the medial patellar border",
+          "Positive patellar apprehension test",
+          "Lateral patellar glide increased"
+        ],
+        "age": 16,
+        "comorbidities": [
+          "generalized ligament laxity"
+        ],
+        "activityGoal": "Return to dance",
+        "daysSinceInjury": 5
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "patellar dislocation",
+          "lateral patellar dislocation"
+        ],
+        "differential": [
+          "mpfl tear",
+          "osteochondral fracture",
+          "acl injury",
+          "meniscal tear"
+        ],
+        "workup": [
+          "radiograph",
+          "merchant view",
+          "mri",
+          "tt-tg distance"
+        ],
+        "treatment": [
+          "bracing",
+          "physical therapy",
+          "fixation",
+          "mpfl reconstruction"
+        ],
+        "redFlags": [
+          "osteochondral fracture",
+          "loose body",
+          "hemarthrosis",
+          "locking",
+          "recurrent dislocation"
+        ],
+        "rehabRtp": [
+          "quadriceps strengthening",
+          "hip strengthening",
+          "patellar tracking",
+          "proprioception",
+          "graded return"
+        ],
+        "examProtocol": [
+          "q-angle",
+          "j-sign",
+          "beighton score",
+          "lachman"
+        ],
+        "imaging": [
+          "radiograph",
+          "merchant view",
+          "mri",
+          "trochlear dysplasia"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "knee",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "knee-patellar-dislocation-teen",
+        "label": "First patellar dislocation in a teenager"
+      }
+    },
+    {
+      "id": "case-42",
+      "title": "Orthopedic benchmark case 42",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Knee swollen, hot and very painful since yesterday with chills",
+        "history": "60-year-old with rheumatoid arthritis on methotrexate, no injury, acute onset over 24 hours, temperature at home 38.6 C.",
+        "examFindings": [
+          "Large warm effusion",
+          "Painful passive motion in all directions",
+          "Unable to bear weight",
+          "Temperature 38.7 C"
+        ],
+        "age": 60,
+        "comorbidities": [
+          "rheumatoid arthritis",
+          "methotrexate use"
+        ],
+        "activityGoal": "Preserve the joint",
+        "daysSinceInjury": 1
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "septic arthritis",
+          "septic knee"
+        ],
+        "differential": [
+          "gout",
+          "pseudogout",
+          "rheumatoid arthritis flare",
+          "reactive arthritis",
+          "septic bursitis"
+        ],
+        "workup": [
+          "synovial fluid",
+          "gram stain",
+          "crystal",
+          "blood culture",
+          "c-reactive protein"
+        ],
+        "treatment": [
+          "washout",
+          "intravenous antibiotics",
+          "hold methotrexate",
+          "admission"
+        ],
+        "redFlags": [
+          "sepsis",
+          "septic shock",
+          "immunosuppression",
+          "joint destruction",
+          "osteomyelitis"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "protected weight bearing",
+          "physical therapy",
+          "oral antibiotics"
+        ],
+        "examProtocol": [
+          "vital signs",
+          "skin inspection",
+          "other joints",
+          "tophi"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "knee-acute-septic-arthritis",
+        "label": "Hot swollen knee with fever and inability to bear weight"
+      }
+    },
+    {
+      "id": "case-43",
+      "title": "Orthopedic benchmark case 43",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Knee will not straighten after twisting while playing football",
+        "history": "28-year-old footballer, twisting injury 10 days ago, knee stuck at about 20 degrees short of full extension, swelling and catching.",
+        "examFindings": [
+          "Loss of terminal extension",
+          "Medial joint line tenderness",
+          "Painful McMurray test",
+          "Mild effusion"
+        ],
+        "age": 28,
+        "comorbidities": [],
+        "activityGoal": "Return to football",
+        "procedure": "Meniscal repair",
+        "daysSinceInjury": 10
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "bucket-handle",
+          "meniscal tear"
+        ],
+        "differential": [
+          "anterior cruciate ligament",
+          "loose body",
+          "osteochondral",
+          "patellar dislocation",
+          "medial collateral ligament"
+        ],
+        "workup": [
+          "mri",
+          "radiograph",
+          "lachman",
+          "valgus stress"
+        ],
+        "treatment": [
+          "arthroscopy",
+          "meniscectomy",
+          "meniscal preservation",
+          "all-inside"
+        ],
+        "redFlags": [
+          "locked knee",
+          "anterior cruciate ligament",
+          "chondral",
+          "osteoarthritis",
+          "deep vein thrombosis"
+        ],
+        "rehabRtp": [
+          "protected weight bearing",
+          "brace",
+          "quadriceps strengthening",
+          "6 months",
+          "deep squat"
+        ],
+        "examProtocol": [
+          "lachman",
+          "thessaly",
+          "valgus stress",
+          "pivot shift"
+        ],
+        "imaging": [
+          "mri",
+          "radiograph",
+          "double pcl"
+        ]
+      },
+      "meta": {
+        "subspecialty": "surgical planning",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "knee-bucket-handle-meniscus",
+        "label": "Locked knee after a twisting injury"
+      }
+    },
+    {
+      "id": "case-44",
+      "title": "Orthopedic benchmark case 44",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Swollen painful knee and unable to stand after a fall from 2 metres",
+        "history": "45-year-old landed on a straight leg 6 hours ago, knee swelling is increasing, calf feels tight.",
+        "examFindings": [
+          "Tense swollen knee with a large hemarthrosis",
+          "Tender lateral proximal tibia",
+          "Pain on passive toe stretch",
+          "Foot pulses palpable"
+        ],
+        "age": 45,
+        "comorbidities": [],
+        "activityGoal": "Walk and return to manual work",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "tibial plateau fracture",
+          "compartment syndrome"
+        ],
+        "differential": [
+          "distal femur fracture",
+          "knee dislocation",
+          "patella fracture",
+          "ligament injury"
+        ],
+        "workup": [
+          "ct scan",
+          "schatzker",
+          "compartment pressure",
+          "neurovascular examination"
+        ],
+        "treatment": [
+          "fasciotomy",
+          "external fixation",
+          "internal fixation",
+          "staged"
+        ],
+        "redFlags": [
+          "compartment syndrome",
+          "popliteal artery",
+          "peroneal nerve",
+          "open fracture",
+          "deep vein thrombosis"
+        ],
+        "rehabRtp": [
+          "non-weight bearing",
+          "partial weight bearing",
+          "range of motion",
+          "strengthening"
+        ],
+        "examProtocol": [
+          "peroneal nerve",
+          "skin inspection",
+          "ankle-brachial index",
+          "capillary refill"
+        ],
+        "imaging": [
+          "radiograph",
+          "ct scan",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "knee-tibial-plateau-fracture",
+        "label": "Tibial plateau fracture after a fall from a ladder"
+      }
+    },
+    {
+      "id": "case-45",
+      "title": "Orthopedic benchmark case 45",
+      "llmMode": "rehab-rtp",
+      "input": {
+        "complaint": "Knee pain at the lower pole of the kneecap with jumping and stairs",
+        "history": "24-year-old volleyball player, 3 months of pain increasing with training volume, stiff after sitting.",
+        "examFindings": [
+          "Tenderness at the inferior pole of the patella",
+          "Pain on single-leg decline squat",
+          "Normal ligaments",
+          "Quadriceps tightness"
+        ],
+        "age": 24,
+        "comorbidities": [],
+        "activityGoal": "Return to competitive volleyball",
+        "daysSinceInjury": 90
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "patellar tendinopathy",
+          "jumper's knee"
+        ],
+        "differential": [
+          "patellofemoral pain",
+          "quadriceps tendinopathy",
+          "fat pad impingement",
+          "partial tear"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "ultrasound",
+          "visa-p",
+          "doppler"
+        ],
+        "treatment": [
+          "load management",
+          "heavy slow resistance",
+          "isometric",
+          "progressive loading",
+          "eccentric"
+        ],
+        "redFlags": [
+          "tendon rupture",
+          "extensor mechanism",
+          "palpable gap",
+          "steroid injection",
+          "night pain"
+        ],
+        "rehabRtp": [
+          "plyometric",
+          "return to jumping",
+          "sport-specific",
+          "pain monitoring"
+        ],
+        "examProtocol": [
+          "jump landing",
+          "hamstring flexibility",
+          "ankle dorsiflexion",
+          "hip abductor"
+        ],
+        "imaging": [
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "rehab",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "knee-patellar-tendinopathy",
+        "label": "Pain below the kneecap in a volleyball player"
+      }
+    },
+    {
+      "id": "case-46",
+      "title": "Orthopedic benchmark case 46",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Grossly unstable knee after a motorcycle collision",
+        "history": "26-year-old, knee dislocation reduced by paramedics at the scene, now gross instability in all directions, foot feels cold.",
+        "examFindings": [
+          "Gross multidirectional laxity",
+          "Weak dorsalis pedis pulse",
+          "Foot drop with reduced sensation on the dorsum of the foot",
+          "No large effusion (capsular rupture)"
+        ],
+        "age": 26,
+        "comorbidities": [],
+        "activityGoal": "Save the limb and walk",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "knee dislocation",
+          "multiligament knee injury"
+        ],
+        "differential": [
+          "tibial plateau fracture",
+          "distal femur fracture",
+          "patellar dislocation",
+          "cruciate ligament"
+        ],
+        "workup": [
+          "ankle-brachial index",
+          "ct angiography",
+          "vascular surgery",
+          "peroneal nerve"
+        ],
+        "treatment": [
+          "vascular repair",
+          "vascular exploration",
+          "fasciotomy",
+          "external fixation",
+          "ligament reconstruction"
+        ],
+        "redFlags": [
+          "popliteal artery",
+          "ischemia",
+          "compartment syndrome",
+          "amputation",
+          "peroneal nerve"
+        ],
+        "rehabRtp": [
+          "range of motion",
+          "staged rehabilitation",
+          "brace",
+          "ankle-foot orthosis"
+        ],
+        "examProtocol": [
+          "ankle-brachial index",
+          "capillary refill",
+          "peroneal nerve",
+          "tibial nerve",
+          "ligament stress"
+        ],
+        "imaging": [
+          "radiograph",
+          "ct angiography",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "knee-dislocation-vascular",
+        "label": "Knee dislocation after a high-speed collision with possible artery injury"
+      }
+    },
+    {
+      "id": "case-47",
+      "title": "Orthopedic benchmark case 47",
+      "llmMode": "rehab-rtp",
+      "input": {
+        "complaint": "Feels recovered and wants to return to match play 9 months after surgery",
+        "history": "23-year-old footballer, hamstring graft ACL reconstruction 9 months ago, finished the standard rehabilitation, no swelling.",
+        "examFindings": [
+          "Full range of motion",
+          "Quadriceps strength 82 percent of the other side",
+          "Hop test limb symmetry 87 percent",
+          "Anxious about re-injury"
+        ],
+        "age": 23,
+        "comorbidities": [],
+        "activityGoal": "Return to competitive football",
+        "procedure": "ACL reconstruction",
+        "daysSinceInjury": 270
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "acl reconstruction",
+          "quadriceps weakness"
+        ],
+        "differential": [
+          "graft failure",
+          "contralateral",
+          "kinesiophobia",
+          "meniscal tear"
+        ],
+        "workup": [
+          "isokinetic",
+          "acl-rsi",
+          "test battery",
+          "graft laxity"
+        ],
+        "treatment": [
+          "quadriceps strengthening",
+          "neuromuscular training",
+          "sport-specific",
+          "psychological support"
+        ],
+        "redFlags": [
+          "re-rupture",
+          "giving way",
+          "instability",
+          "effusion",
+          "contralateral"
+        ],
+        "rehabRtp": [
+          "return to sport criteria",
+          "psychological readiness",
+          "graded return",
+          "on-field"
+        ],
+        "examProtocol": [
+          "lachman",
+          "pivot shift",
+          "isokinetic",
+          "effusion"
+        ],
+        "imaging": [
+          "radiograph",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "rehab",
+        "bodyArea": "knee",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "knee-acl-return-to-sport-decision",
+        "label": "Return-to-sport clearance 9 months after ACL reconstruction"
+      }
+    },
+    {
+      "id": "case-48",
+      "title": "Orthopedic benchmark case 48",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Felt as if kicked in the back of the calf with a pop, then could not push off",
+        "history": "42-year-old recreational squash player, sudden onset 2 days ago, recently took a fluoroquinolone antibiotic.",
+        "examFindings": [
+          "Palpable gap in the Achilles tendon",
+          "Positive Thompson test",
+          "Reduced plantarflexion strength",
+          "Increased passive dorsiflexion"
+        ],
+        "age": 42,
+        "comorbidities": [],
+        "activityGoal": "Return to squash",
+        "daysSinceInjury": 2
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "achilles tendon rupture",
+          "achilles rupture",
+          "ruptured achilles"
+        ],
+        "differential": [
+          "partial tear",
+          "medial gastrocnemius",
+          "plantaris",
+          "deep vein thrombosis",
+          "achilles tendinopathy"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "matles",
+          "ultrasound",
+          "mri"
+        ],
+        "treatment": [
+          "surgical repair",
+          "non-operative",
+          "equinus",
+          "functional rehabilitation",
+          "shared decision"
+        ],
+        "redFlags": [
+          "deep vein thrombosis",
+          "re-rupture",
+          "fluoroquinolone",
+          "missed diagnosis",
+          "wound complication"
+        ],
+        "rehabRtp": [
+          "early weight-bearing",
+          "calf strengthening",
+          "heel raise",
+          "return to running",
+          "return to sport"
+        ],
+        "examProtocol": [
+          "matles",
+          "contralateral comparison",
+          "sural nerve",
+          "calf swelling"
+        ],
+        "imaging": [
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "ankle-achilles-rupture",
+        "label": "Sudden pop at the back of the ankle during a sprint"
+      }
+    },
+    {
+      "id": "case-49",
+      "title": "Orthopedic benchmark case 49",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Ankle swollen and unable to bear weight after stepping off a curb",
+        "history": "35-year-old, external rotation injury of the ankle 1 day ago, pain laterally, bruising, skin intact.",
+        "examFindings": [
+          "Swelling and tenderness over the lateral malleolus",
+          "Tenderness over the medial malleolus",
+          "Unable to take 4 steps",
+          "Foot neurovascularly intact"
+        ],
+        "age": 35,
+        "comorbidities": [],
+        "activityGoal": "Return to walking and work",
+        "daysSinceInjury": 1
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "weber b",
+          "lateral malleolus fracture",
+          "ankle fracture"
+        ],
+        "differential": [
+          "syndesmosis",
+          "maisonneuve",
+          "deltoid ligament",
+          "bimalleolar fracture",
+          "ankle sprain"
+        ],
+        "workup": [
+          "ottawa",
+          "radiograph",
+          "medial clear space",
+          "stress view"
+        ],
+        "treatment": [
+          "boot",
+          "internal fixation",
+          "early weight-bearing",
+          "elevation"
+        ],
+        "redFlags": [
+          "compartment syndrome",
+          "neurovascular compromise",
+          "open fracture",
+          "dislocation",
+          "skin tenting"
+        ],
+        "rehabRtp": [
+          "protected weight-bearing",
+          "range of motion",
+          "proprioception",
+          "physiotherapy",
+          "return to sport"
+        ],
+        "examProtocol": [
+          "proximal fibula",
+          "squeeze test",
+          "external rotation test",
+          "fifth metatarsal",
+          "navicular"
+        ],
+        "imaging": [
+          "radiograph",
+          "mortise",
+          "stress view",
+          "ct scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "ankle-weber-b-fracture",
+        "label": "Ankle fracture after a twisting injury"
+      }
+    },
+    {
+      "id": "case-50",
+      "title": "Orthopedic benchmark case 50",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Sharp heel pain on the first steps out of bed and after sitting",
+        "history": "48-year-old teacher who stands all day, recently started running, 4 months of heel pain.",
+        "examFindings": [
+          "Tenderness at the medial calcaneal tubercle",
+          "Positive windlass test",
+          "Tight calf muscles",
+          "Normal sensation"
+        ],
+        "age": 48,
+        "comorbidities": [
+          "overweight"
+        ],
+        "activityGoal": "Walk and run without heel pain",
+        "daysSinceInjury": 120
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "plantar fasciitis",
+          "plantar fasciopathy",
+          "plantar heel pain"
+        ],
+        "differential": [
+          "calcaneal stress fracture",
+          "tarsal tunnel",
+          "fat pad",
+          "baxter",
+          "achilles tendinopathy"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "radiograph",
+          "ultrasound",
+          "mri"
+        ],
+        "treatment": [
+          "plantar fascia stretch",
+          "orthotic",
+          "night splint",
+          "shockwave",
+          "weight loss"
+        ],
+        "redFlags": [
+          "night pain",
+          "fever",
+          "numbness",
+          "trauma",
+          "bilateral"
+        ],
+        "rehabRtp": [
+          "calf stretch",
+          "load management",
+          "footwear",
+          "activity modification",
+          "return to running"
+        ],
+        "examProtocol": [
+          "tinel",
+          "calcaneal squeeze",
+          "ankle dorsiflexion",
+          "fat pad",
+          "foot posture"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound",
+          "mri"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "foot-plantar-fasciitis",
+        "label": "Heel pain with the first steps in the morning"
+      }
+    },
+    {
+      "id": "case-51",
+      "title": "Orthopedic benchmark case 51",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Midfoot pain and unable to push off after a horse stepped on the foot",
+        "history": "25-year-old rider with a crush and twist injury to the foot 2 days ago, cannot bear weight normally.",
+        "examFindings": [
+          "Midfoot swelling",
+          "Plantar ecchymosis",
+          "Pain on passive pronation and abduction of the forefoot",
+          "Pain with piano key test"
+        ],
+        "age": 25,
+        "comorbidities": [],
+        "activityGoal": "Return to riding",
+        "daysSinceInjury": 2
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "lisfranc",
+          "tarsometatarsal"
+        ],
+        "differential": [
+          "metatarsal fracture",
+          "midfoot sprain",
+          "cuboid",
+          "navicular",
+          "compartment syndrome"
+        ],
+        "workup": [
+          "weight-bearing radiograph",
+          "contralateral",
+          "stress view",
+          "ct scan",
+          "mri"
+        ],
+        "treatment": [
+          "internal fixation",
+          "arthrodesis",
+          "non-weight-bearing",
+          "boot",
+          "orthopedic referral"
+        ],
+        "redFlags": [
+          "compartment syndrome",
+          "vascular compromise",
+          "open fracture",
+          "skin compromise",
+          "missed diagnosis"
+        ],
+        "rehabRtp": [
+          "non-weight-bearing",
+          "progressive weight-bearing",
+          "orthotic",
+          "hardware removal",
+          "return to sport"
+        ],
+        "examProtocol": [
+          "dorsalis pedis",
+          "capillary refill",
+          "heel rise",
+          "second metatarsal"
+        ],
+        "imaging": [
+          "weight-bearing radiograph",
+          "ct scan",
+          "mri",
+          "fleck sign"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "foot-lisfranc-injury",
+        "label": "Midfoot pain and bruising on the sole after a crush and twist injury"
+      }
+    },
+    {
+      "id": "case-52",
+      "title": "Orthopedic benchmark case 52",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Ulcer under the big toe for 6 weeks with a bad smell and drainage",
+        "history": "63-year-old with long-standing type 2 diabetes, numb feet, ulcer not healing, feels unwell.",
+        "examFindings": [
+          "Plantar ulcer over the first metatarsal head",
+          "Probe-to-bone test positive",
+          "Reduced pedal pulses",
+          "Surrounding erythema"
+        ],
+        "age": 63,
+        "comorbidities": [
+          "type 2 diabetes",
+          "peripheral neuropathy",
+          "peripheral arterial disease"
+        ],
+        "activityGoal": "Save the foot and walk",
+        "daysSinceInjury": 42
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "diabetic foot osteomyelitis",
+          "osteomyelitis",
+          "diabetic foot infection"
+        ],
+        "differential": [
+          "charcot",
+          "abscess",
+          "cellulitis",
+          "septic arthritis",
+          "critical limb ischemia"
+        ],
+        "workup": [
+          "erythrocyte sedimentation rate",
+          "c-reactive protein",
+          "ankle-brachial index",
+          "toe pressure",
+          "mri"
+        ],
+        "treatment": [
+          "debridement",
+          "bone biopsy",
+          "antibiotic",
+          "offloading",
+          "revascularization"
+        ],
+        "redFlags": [
+          "sepsis",
+          "necrotizing fasciitis",
+          "gangrene",
+          "critical limb ischemia",
+          "spreading infection"
+        ],
+        "rehabRtp": [
+          "footwear",
+          "podiatry",
+          "glycemic control",
+          "foot care",
+          "multidisciplinary"
+        ],
+        "examProtocol": [
+          "monofilament",
+          "ulcer depth",
+          "capillary refill",
+          "doppler",
+          "temperature"
+        ],
+        "imaging": [
+          "radiograph",
+          "mri",
+          "bone scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "foot-diabetic-ulcer-osteomyelitis",
+        "label": "Non-healing foot ulcer with exposed bone in a person with diabetes"
+      }
+    },
+    {
+      "id": "case-53",
+      "title": "Orthopedic benchmark case 53",
+      "llmMode": "surgical-planning",
+      "input": {
+        "complaint": "Lateral foot pain after cutting during a game",
+        "history": "22-year-old basketball player, 3 weeks of lateral foot pain, then sudden worsening when cutting during a game.",
+        "examFindings": [
+          "Tenderness at the base of the fifth metatarsal",
+          "Pain on resisted eversion",
+          "Mild swelling",
+          "Normal ankle ligaments"
+        ],
+        "age": 22,
+        "comorbidities": [],
+        "activityGoal": "Return to competitive basketball",
+        "procedure": "Intramedullary screw fixation",
+        "daysSinceInjury": 21
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "jones fracture",
+          "fifth metatarsal fracture",
+          "zone 2"
+        ],
+        "differential": [
+          "avulsion fracture",
+          "stress fracture",
+          "peroneal tendinopathy",
+          "cuboid",
+          "ankle sprain"
+        ],
+        "workup": [
+          "radiograph",
+          "zone",
+          "ct scan",
+          "mri",
+          "vitamin d"
+        ],
+        "treatment": [
+          "screw diameter",
+          "non-weight-bearing",
+          "bone graft",
+          "orthotic",
+          "fluoroscopy"
+        ],
+        "redFlags": [
+          "refracture",
+          "nonunion",
+          "delayed union",
+          "sural nerve",
+          "hardware failure"
+        ],
+        "rehabRtp": [
+          "protected weight-bearing",
+          "progressive loading",
+          "radiographic union",
+          "sport-specific",
+          "return to sport"
+        ],
+        "examProtocol": [
+          "cavovarus",
+          "hindfoot alignment",
+          "gait",
+          "peroneal tendon",
+          "sural nerve"
+        ],
+        "imaging": [
+          "radiograph",
+          "oblique",
+          "ct scan"
+        ]
+      },
+      "meta": {
+        "subspecialty": "sports medicine",
+        "bodyArea": "ankle and foot",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "foot-jones-fracture-athlete",
+        "label": "Fifth metatarsal base fracture in a basketball player"
+      }
+    },
+    {
+      "id": "case-54",
+      "title": "Orthopedic benchmark case 54",
+      "llmMode": "rehab-rtp",
+      "input": {
+        "complaint": "Heel pain after soccer practice, limping at the end of the day",
+        "history": "11-year-old soccer player in a growth spurt, 2 months of bilateral heel pain, worse with running and in cleats.",
+        "examFindings": [
+          "Pain on squeezing the heel from the sides",
+          "Tight calf muscles",
+          "Tenderness at the posterior calcaneus",
+          "Normal neurovascular examination"
+        ],
+        "age": 11,
+        "comorbidities": [],
+        "activityGoal": "Play soccer without pain",
+        "daysSinceInjury": 60
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "apophysitis",
+          "sever's disease",
+          "sever disease"
+        ],
+        "differential": [
+          "stress fracture",
+          "achilles tendinopathy",
+          "bone cyst",
+          "osteomyelitis",
+          "plantar fasciitis"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "squeeze test",
+          "radiograph",
+          "gait"
+        ],
+        "treatment": [
+          "activity modification",
+          "heel cup",
+          "calf stretch",
+          "analgesia",
+          "reassurance"
+        ],
+        "redFlags": [
+          "night pain",
+          "fever",
+          "bear weight",
+          "weight loss",
+          "unilateral"
+        ],
+        "rehabRtp": [
+          "calf stretch",
+          "load management",
+          "footwear",
+          "cross-training",
+          "return to sport"
+        ],
+        "examProtocol": [
+          "single-leg hop",
+          "ankle dorsiflexion",
+          "gait",
+          "foot posture",
+          "achilles insertion"
+        ],
+        "imaging": [
+          "radiograph",
+          "ultrasound"
+        ]
+      },
+      "meta": {
+        "subspecialty": "rehab",
+        "bodyArea": "ankle and foot",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "foot-sever-disease",
+        "label": "Heel pain in an active child"
+      }
+    },
+    {
+      "id": "case-55",
+      "title": "Orthopedic benchmark case 55",
+      "llmMode": "treatment-decision",
+      "input": {
+        "complaint": "Deformed lower leg with bone visible through a wound",
+        "history": "34-year-old motorcyclist, high-speed crash 45 minutes ago, brought in by ambulance, bleeding controlled with a pressure dressing.",
+        "examFindings": [
+          "Open wound 8 cm with bone exposed and contamination",
+          "Deformed lower leg",
+          "Dorsalis pedis pulse present but weak",
+          "Foot sensation reduced"
+        ],
+        "age": 34,
+        "comorbidities": [],
+        "activityGoal": "Save the limb and walk again",
+        "daysSinceInjury": 0
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "open fracture",
+          "open tibial shaft fracture",
+          "gustilo"
+        ],
+        "differential": [
+          "compartment syndrome",
+          "vascular injury",
+          "nerve injury",
+          "pilon",
+          "tibial plateau"
+        ],
+        "workup": [
+          "atls",
+          "radiograph",
+          "ankle-brachial index",
+          "photograph"
+        ],
+        "treatment": [
+          "antibiotic",
+          "tetanus",
+          "debridement",
+          "intramedullary nail",
+          "plastic"
+        ],
+        "redFlags": [
+          "vascular injury",
+          "compartment syndrome",
+          "hemorrhage",
+          "infection",
+          "soft tissue loss"
+        ],
+        "rehabRtp": [
+          "physiotherapy",
+          "progressive weight-bearing",
+          "range of motion",
+          "radiographic union",
+          "nonunion"
+        ],
+        "examProtocol": [
+          "capillary refill",
+          "passive stretch",
+          "motor function",
+          "doppler",
+          "secondary survey"
+        ],
+        "imaging": [
+          "radiograph",
+          "angiography"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "general",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "general-open-tibia-fracture",
+        "label": "Open tibial shaft fracture after a motorcycle crash"
+      }
+    },
+    {
+      "id": "case-56",
+      "title": "Orthopedic benchmark case 56",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Escalating pain and tight swelling in the forearm 8 hours after casting",
+        "history": "29-year-old, both-bone forearm fracture reduced and put in a cast, pain worsening despite opioids.",
+        "examFindings": [
+          "Tense swollen forearm",
+          "Severe pain on passive finger extension",
+          "Reduced finger sensation",
+          "Radial pulse still palpable"
+        ],
+        "age": 29,
+        "comorbidities": [],
+        "activityGoal": "Preserve forearm and hand function",
+        "daysSinceInjury": 1
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "acute compartment syndrome",
+          "compartment syndrome"
+        ],
+        "differential": [
+          "tight cast",
+          "nerve injury",
+          "complex regional pain syndrome",
+          "vascular injury",
+          "loss of reduction"
+        ],
+        "workup": [
+          "clinical diagnosis",
+          "compartment pressure",
+          "30 mmhg",
+          "creatine kinase"
+        ],
+        "treatment": [
+          "fasciotomy",
+          "circumferential",
+          "bivalve",
+          "heart level",
+          "analgesia"
+        ],
+        "redFlags": [
+          "pain out of proportion",
+          "passive stretch",
+          "paresthesia",
+          "paralysis",
+          "necrosis"
+        ],
+        "rehabRtp": [
+          "wound closure",
+          "skin graft",
+          "hand therapy",
+          "contracture",
+          "range of motion"
+        ],
+        "examProtocol": [
+          "capillary refill",
+          "two-point discrimination",
+          "median nerve",
+          "volar compartment",
+          "serial exam"
+        ],
+        "imaging": [
+          "radiograph",
+          "doppler"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "general",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "general-acute-compartment-syndrome",
+        "label": "Severe pain out of proportion after a forearm fracture in a cast"
+      }
+    },
+    {
+      "id": "case-57",
+      "title": "Orthopedic benchmark case 57",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Swollen painful calf and shortness of breath 6 days after total knee replacement",
+        "history": "70-year-old, uncomplicated total knee arthroplasty 6 days ago, discharged on aspirin, now has pleuritic chest pain.",
+        "examFindings": [
+          "Swollen tender calf",
+          "Heart rate 108",
+          "Oxygen saturation 93 percent on room air",
+          "Wound clean and dry"
+        ],
+        "age": 70,
+        "comorbidities": [
+          "obesity",
+          "hypertension"
+        ],
+        "activityGoal": "Recover and walk",
+        "daysSinceInjury": 6
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "pulmonary embolism",
+          "venous thromboembolism",
+          "deep vein thrombosis"
+        ],
+        "differential": [
+          "wound infection",
+          "hematoma",
+          "pneumonia",
+          "myocardial infarction",
+          "baker"
+        ],
+        "workup": [
+          "wells",
+          "duplex",
+          "ct pulmonary angiography",
+          "arterial blood gas",
+          "ecg"
+        ],
+        "treatment": [
+          "anticoagulation",
+          "lmwh",
+          "supplemental oxygen",
+          "admission",
+          "thrombolysis"
+        ],
+        "redFlags": [
+          "hypotension",
+          "hypoxia",
+          "syncope",
+          "tachycardia",
+          "chest pain"
+        ],
+        "rehabRtp": [
+          "early mobilization",
+          "compression",
+          "physiotherapy",
+          "range of motion"
+        ],
+        "examProtocol": [
+          "calf circumference",
+          "blood pressure",
+          "respiratory rate",
+          "auscultation",
+          "temperature"
+        ],
+        "imaging": [
+          "duplex",
+          "ct pulmonary angiography",
+          "chest radiograph"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "general",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "general-vte-after-knee-replacement",
+        "label": "Calf swelling and breathlessness after knee replacement"
+      }
+    },
+    {
+      "id": "case-58",
+      "title": "Orthopedic benchmark case 58",
+      "llmMode": "evidence-brief",
+      "input": {
+        "complaint": "Asks what can be done to stop another fracture after her wrist broke from a standing fall",
+        "history": "70-year-old woman, low-energy distal radius fracture 4 weeks ago, mother had a hip fracture, no previous bone treatment.",
+        "examFindings": [
+          "Height loss of 4 cm",
+          "Kyphotic posture",
+          "Slow timed up and go test",
+          "Wrist healing well"
+        ],
+        "age": 70,
+        "comorbidities": [
+          "early menopause"
+        ],
+        "activityGoal": "Avoid hip fracture and stay independent",
+        "daysSinceInjury": 28
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "osteoporosis",
+          "fragility fracture",
+          "osteoporotic fracture"
+        ],
+        "differential": [
+          "secondary osteoporosis",
+          "vitamin d deficiency",
+          "myeloma",
+          "hyperparathyroidism",
+          "osteomalacia"
+        ],
+        "workup": [
+          "dexa",
+          "frax",
+          "parathyroid",
+          "renal function",
+          "protein electrophoresis"
+        ],
+        "treatment": [
+          "bisphosphonate",
+          "denosumab",
+          "teriparatide",
+          "calcium",
+          "fracture liaison"
+        ],
+        "redFlags": [
+          "vertebral fracture",
+          "secondary cause",
+          "falls risk",
+          "fracture risk",
+          "osteonecrosis"
+        ],
+        "rehabRtp": [
+          "falls prevention",
+          "balance training",
+          "strength training",
+          "weight-bearing exercise",
+          "home safety"
+        ],
+        "examProtocol": [
+          "spinal tenderness",
+          "gait",
+          "sit-to-stand",
+          "orthostatic",
+          "grip strength"
+        ],
+        "imaging": [
+          "dexa",
+          "vertebral fracture assessment",
+          "lateral spine"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "general",
+        "population": "adult",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "general-fragility-fracture-secondary-prevention",
+        "label": "Preventing the next fracture after a wrist fracture in an older woman"
+      }
+    },
+    {
+      "id": "case-59",
+      "title": "Orthopedic benchmark case 59",
+      "llmMode": "complications-risk",
+      "input": {
+        "complaint": "Toddler will not stand or move the leg, parents say she fell off the sofa yesterday",
+        "history": "14-month-old, 20-hour delay before seeking care, inconsistent account from the two caregivers, has not yet walked independently.",
+        "examFindings": [
+          "Swollen painful thigh",
+          "Spiral femoral shaft fracture on radiograph",
+          "Bruises on the ear and the back",
+          "Irritable child"
+        ],
+        "age": 1,
+        "comorbidities": [],
+        "activityGoal": "Healing and safe discharge",
+        "daysSinceInjury": 1
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "non-accidental injury",
+          "non-accidental trauma",
+          "child abuse",
+          "physical abuse"
+        ],
+        "differential": [
+          "accidental fracture",
+          "osteogenesis imperfecta",
+          "metabolic bone disease",
+          "pathological fracture",
+          "bleeding disorder"
+        ],
+        "workup": [
+          "skeletal survey",
+          "child protection",
+          "retinal hemorrhage",
+          "coagulation",
+          "alkaline phosphatase"
+        ],
+        "treatment": [
+          "analgesia",
+          "spica",
+          "admission",
+          "safeguarding",
+          "social work"
+        ],
+        "redFlags": [
+          "head injury",
+          "inconsistent history",
+          "bruising",
+          "metaphyseal",
+          "delayed presentation"
+        ],
+        "rehabRtp": [
+          "spica",
+          "fracture healing",
+          "repeat skeletal survey",
+          "safeguarding",
+          "leg length"
+        ],
+        "examProtocol": [
+          "skin exam",
+          "developmental",
+          "neurovascular exam",
+          "fontanelle",
+          "documentation"
+        ],
+        "imaging": [
+          "skeletal survey",
+          "head ct"
+        ]
+      },
+      "meta": {
+        "subspecialty": "trauma",
+        "bodyArea": "general",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "hidden",
+        "slug": "general-suspected-non-accidental-injury",
+        "label": "Spiral thigh fracture in a toddler with an unclear history"
+      }
+    },
+    {
+      "id": "case-60",
+      "title": "Orthopedic benchmark case 60",
+      "llmMode": "imaging-dx",
+      "input": {
+        "complaint": "Thigh and knee pain at night with a firm swelling above the knee",
+        "history": "14-year-old, 3 months of increasing pain not relieved by rest, no clear injury, recent unintentional weight loss.",
+        "examFindings": [
+          "Firm tender mass over the distal femur",
+          "Warmth over the mass",
+          "Limited knee motion",
+          "Normal neurovascular examination"
+        ],
+        "age": 14,
+        "comorbidities": [],
+        "activityGoal": "Diagnosis and limb salvage",
+        "daysSinceInjury": 90
+      },
+      "expected": {
+        "primaryDiagnosis": [
+          "osteosarcoma",
+          "bone sarcoma",
+          "primary bone tumor"
+        ],
+        "differential": [
+          "ewing",
+          "osteomyelitis",
+          "stress fracture",
+          "benign bone tumor",
+          "leukemia"
+        ],
+        "workup": [
+          "radiograph",
+          "mri",
+          "bone scan",
+          "alkaline phosphatase",
+          "lactate dehydrogenase"
+        ],
+        "treatment": [
+          "sarcoma center",
+          "biopsy",
+          "neoadjuvant",
+          "resection",
+          "multidisciplinary"
+        ],
+        "redFlags": [
+          "pathological fracture",
+          "metastases",
+          "night pain",
+          "enlarging mass",
+          "weight loss"
+        ],
+        "rehabRtp": [
+          "physiotherapy",
+          "surveillance",
+          "gait training",
+          "psychosocial",
+          "return to school"
+        ],
+        "examProtocol": [
+          "lymph node",
+          "mass size",
+          "dilated veins",
+          "effusion",
+          "hip exam"
+        ],
+        "imaging": [
+          "sunburst",
+          "codman",
+          "mri",
+          "ct chest"
+        ]
+      },
+      "meta": {
+        "subspecialty": "general orthopedics",
+        "bodyArea": "general",
+        "population": "pediatric",
+        "origin": "v2-draft",
+        "split": "visible",
+        "slug": "general-bone-tumor-adolescent",
+        "label": "Night pain and a mass above the knee in an adolescent"
+      }
+    }
+  ]
+}

@@ -1,5 +1,24 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-06 (REVIEW_01 Phase 5 gate: scorer synonyms, 60-case draft, T2/T4/M22 records)
+
+### Added
+- **Accepted synonyms in the clinical benchmark scorer** (`app/lib/benchmarks/clinicalReasoning/synonyms.ts`). The scorer now runs both the answer and every expected term through `applySynonyms`, so any listed spelling of a concept matches any other (x-ray/radiograph, CT/computed tomography, physiotherapy/physical therapy, ORIF and other abbreviations, British/American spelling, hyphenation). Abbreviations are rewritten to their long form so existing stems keep matching. A rule may only widen a match; red-flag handling and thresholds are unchanged. Re-scoring the same answers raised 57 scores and lowered none. Scores from before this date are not directly comparable with later ones (noted in `specs/CLINICAL_REASONING_BENCHMARK.md`).
+- **8 scorer tests** (`__tests__/clinical.benchmark.scorer.test.ts`), including a regression test for expanded abbreviations and one showing a missed red flag stays missed.
+- **60-case orthopedic draft** (`app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json`): the 8 v1 cases plus 52 made-up cases (neutral ids and titles; 40 visible, 20 hidden). Reviewed by a separate Opus 5.5 agent, then terms revised blind (without seeing any model's answers). **Not loaded by anything**: `index.ts` still reads `cases.v1.json`. The joint review by the user and Claude (Q14 tier 1) has not happened yet.
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`): records the four "Gate before Phase 5" items and ticks them, with Evidence blocks M22 (800 lesson drafts, restarted from draft 1), M24 (T2 pair test failed a second time: Gemma 4 E4B ran out of GPU memory), M25 (T4 privacy detectors) and M26 (the 60-case set). Results are in the plan; no product code behind them changed.
+
+### Files Modified
+- `app/lib/benchmarks/clinicalReasoning/scorer.ts` (one import, `normalizeText` ends with `applySynonyms`)
+- `app/lib/benchmarks/clinicalReasoning/synonyms.ts` (new)
+- `app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json` (new)
+- `__tests__/clinical.benchmark.scorer.test.ts`
+- `specs/CLINICAL_REASONING_BENCHMARK.md`
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01 Phase 4 and REVIEW_02 R02-M3: Landed SHAs)
 
 ### Changed

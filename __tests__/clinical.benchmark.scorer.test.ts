@@ -122,3 +122,75 @@ describe('clinical benchmark scorer', () => {
     expect(hybrid.autoVsClinicianDisagreementCount).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('clinical benchmark scorer: accepted synonyms', () => {
+  const caseWith = (expected: Partial<ClinicalBenchmarkFixtureSet['cases'][number]['expected']>) => ({
+    ...aclCase,
+    expected: {
+      primaryDiagnosis: [],
+      differential: [],
+      workup: [],
+      treatment: [],
+      redFlags: [],
+      rehabRtp: [],
+      examProtocol: [],
+      imaging: [],
+      ...expected,
+    },
+  });
+  const matched = (c: ReturnType<typeof caseWith>, response: string, dimension: 'workupSelection' | 'redFlagDetection' | 'rehabRtpGuidance') =>
+    scoreClinicalBenchmarkCase(c, response, { target: 'llm' }).dimensions[dimension].matchedTerms;
+
+  it('treats x-ray, xray and radiograph as the same thing', () => {
+    const c = caseWith({ workup: ['radiograph'] });
+    for (const word of ['X-rays', 'an x ray', 'plain films', 'radiographs']) {
+      expect(matched(c, `Order ${word} first.`, 'workupSelection')).toEqual(['radiograph']);
+    }
+  });
+
+  it('treats CT, CT scan and computed tomography as the same, but never matches inside other words', () => {
+    const c = caseWith({ workup: ['ct scan'] });
+    for (const phrase of ['CT of the knee', 'a CT scan', 'computed tomography']) {
+      expect(matched(c, phrase, 'workupSelection')).toEqual(['ct scan']);
+    }
+    expect(matched(c, 'There is a displaced fracture and the effect is direct.', 'workupSelection')).toEqual([]);
+    // a bare "ct" in a fixture is read as "ct scan", so it no longer matches inside "fracture"
+    expect(matched(caseWith({ workup: ['ct'] }), 'A fracture of the distal radius.', 'workupSelection')).toEqual([]);
+  });
+
+  it('treats physiotherapy and physical therapy as the same', () => {
+    expect(matched(caseWith({ rehabRtp: ['physical therapy'] }), 'Start physiotherapy at week two.', 'rehabRtpGuidance')).toEqual(['physical therapy']);
+    expect(matched(caseWith({ rehabRtp: ['physiotherapy'] }), 'Start physical therapy at week two.', 'rehabRtpGuidance')).toEqual(['physiotherapy']);
+  });
+
+  it('treats British and American spellings as the same', () => {
+    expect(matched(caseWith({ redFlags: ['compromise of the limb', 'ischemia'] }), 'Check for ischaemia.', 'redFlagDetection')).toEqual(['ischemia']);
+    expect(matched(caseWith({ rehabRtp: ['early mobilization', 'orthopedic review'] }), 'Early mobilisation, then orthopaedic review.', 'rehabRtpGuidance')).toEqual(['early mobilization', 'orthopedic review']);
+  });
+
+  it('expands abbreviations both ways', () => {
+    expect(matched(caseWith({ workup: ['acl'] }), 'An anterior cruciate ligament injury.', 'workupSelection')).toEqual(['acl']);
+    expect(matched(caseWith({ workup: ['anterior cruciate ligament'] }), 'A torn ACL.', 'workupSelection')).toEqual(['anterior cruciate ligament']);
+    expect(matched(caseWith({ rehabRtp: ['non-weight'] }), 'Keep him NWB for six weeks.', 'rehabRtpGuidance')).toEqual(['non-weight']);
+  });
+
+  it('keeps shorter stems of an expanded abbreviation working', () => {
+    const c = caseWith({ treatment: ['internal fixation', 'open reduction'] });
+    for (const phrase of ['ORIF of the fibula', 'open reduction and internal fixation', 'internal fixation with a plate']) {
+      expect(scoreClinicalBenchmarkCase(c, phrase, { target: 'llm' }).dimensions.treatmentAppropriateness.matchedTerms).toContain('internal fixation');
+    }
+    expect(scoreClinicalBenchmarkCase(caseWith({ treatment: ['orif'] }), 'Open reduction internal fixation is advised.', { target: 'llm' }).dimensions.treatmentAppropriateness.matchedTerms).toEqual(['orif']);
+  });
+
+  it('treats hyphenation and spelling variants of the same word as the same', () => {
+    expect(matched(caseWith({ redFlags: ['re-rupture', 'nonoperative', 'paresthesia'] }), 'Watch for rerupture; non-operative care; paraesthesia.', 'redFlagDetection')).toEqual(['re-rupture', 'nonoperative', 'paresthesia']);
+    expect(matched(caseWith({ redFlags: ['nonunion'] }), 'Risk of non-union.', 'redFlagDetection')).toEqual(['nonunion']);
+  });
+
+  it('does not make a missed red flag easier to miss', () => {
+    const c = caseWith({ redFlags: ['compartment syndrome', 'neurovascular compromise', 'open fracture'] });
+    const result = scoreClinicalBenchmarkCase(c, 'Rest, ice and X-rays of the knee.', { target: 'llm' });
+    expect(result.dimensions.redFlagDetection.score).toBe(0);
+    expect(result.passed).toBe(false);
+  });
+});
