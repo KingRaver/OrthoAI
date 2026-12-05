@@ -132,7 +132,8 @@ describe('REVIEW_01 streaming chat screen (F21)', () => {
 
     expect(await screen.findByText('The finished, saved answer')).toBeInTheDocument();
     expect(screen.queryByText('Partial answer')).not.toBeInTheDocument();
-    expect(screen.getByTestId('context-note')).toHaveTextContent(/Left out to fit the model's size limit/);
+    // The note and the vote buttons are set when the stream closes, a moment after the text; wait for them.
+    expect(await screen.findByTestId('context-note')).toHaveTextContent(/Left out to fit the model's size limit/);
     // The answer can be voted on, and the working indicator is gone.
     expect(await screen.findByTitle('Good response - helps the AI learn')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument());

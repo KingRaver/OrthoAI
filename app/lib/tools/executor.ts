@@ -4,6 +4,7 @@ import type {
   ChatCompletionToolMessageParam
 } from 'openai/resources/chat';
 import type { ChatCompletionMessageFunctionToolCall } from 'openai/resources/chat/completions';
+import { getTools } from './enabled';
 
 type FunctionArguments = Record<string, unknown>;
 type ToolResult = string | Record<string, unknown> | Array<unknown> | number | boolean | null;
@@ -16,10 +17,20 @@ const toolHandlerMap: Record<string, string> = {
   'code_exec': 'code-exec'
 };
 
+/**
+ * R02-M3: a tool runs only if it is one the model was offered. The model's output is untrusted: it can
+ * name any tool, so the list that `getTools()` returns (settings, ENABLE_GENERIC_TOOLS, ENABLE_CODE_EXEC)
+ * decides what runs, not just what the model is told. Pass `allowedTools` to narrow it further.
+ */
 export async function executeTools(
   toolCalls: ChatCompletionMessageFunctionToolCall[],
-  messages: ChatCompletionMessageParam[]
+  messages: ChatCompletionMessageParam[],
+  options: { allowedTools?: readonly string[] } = {}
 ): Promise<ChatCompletionMessageParam[]> {
+  const offered = new Set(getTools().map(tool => ('function' in tool ? tool.function.name : '')));
+  const allowed = options.allowedTools
+    ? new Set(options.allowedTools.filter(name => offered.has(name)))
+    : offered;
 
   for (const toolCall of toolCalls) {
     if (toolCall.type !== 'function') {
@@ -31,6 +42,10 @@ export async function executeTools(
     const toolName = toolFn.name;
 
     try {
+      if (!allowed.has(toolName)) {
+        throw new Error(`Tool ${toolName} is not enabled`);
+      }
+
       // Map tool name to handler file name
       const handlerFileName = toolHandlerMap[toolName];
       if (!handlerFileName) {

@@ -172,7 +172,7 @@ Setting any of these can send data off the machine or run code on it.
 
 | Variable | Default | Effect |
 |----------|---------|--------|
-| `ENABLE_GENERIC_TOOLS` | off | Offer the weather and calculator tools to the model ([`tools/index.ts`](../app/lib/tools/index.ts)). The workflow strategy decides whether a request uses tools, and a combined workflow reply returns before the tool loop |
+| `ENABLE_GENERIC_TOOLS` | off | Offer the weather and calculator tools to the model ([`tools/enabled.ts`](../app/lib/tools/enabled.ts)). A request uses tools only when the chat's Tools toggle is on and the workflow strategy allows them (R02-M3); a combined workflow reply returns before the tool loop. The executor runs only tools this list offers, so a tool the model names but was not offered is refused |
 | `ENABLE_CODE_EXEC` | off | Allow the code execution tool; it is offered only when generic tools are also on. It uses `node:vm`, which is not a security boundary ([REVIEW_02 H8](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)) |
 | `OPENWEATHER_API_KEY` | unset | Key for the weather tool, which sends the city name to OpenWeather ([`weather.ts`](../app/lib/tools/handlers/weather.ts)) |
 | `PUBMED_API_KEY` | unset | Optional key for PubMed and Cochrane searches ([`clinicalKnowledgeBase.ts`](../app/lib/knowledge/clinicalKnowledgeBase.ts)). Research mode searches PubMed with or without a key |

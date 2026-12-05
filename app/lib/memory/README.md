@@ -360,7 +360,7 @@ User: "How should I stage rehab after a rotator cuff repair?"
   │   Finds: an earlier related message
   │
   ├─► Enhanced system prompt is created
-  │   [Memory Context] block appended to the system prompt
+  │   [Memory Context] block goes in a delimited context message before the question (R02-M3), not in the system prompt
   │
   ├─► llama.cpp generates the response
   │   Uses the system prompt with memory context
@@ -546,7 +546,7 @@ The memory system is already wired into [`app/api/llm/route.ts`](../../api/llm/r
 
 1. Applies any retrieval preferences sent with the request
 2. Initializes memory, and creates a conversation if the request has no ID
-3. When `useMemory` is on, appends retrieved context to the system prompt
+3. When `useMemory` is on, puts retrieved context in a delimited context message in front of the newest question (not in the system prompt, R02-M3)
 4. Saves the user message and the reply, **whether or not `useMemory` is on**
 
 ## PostgreSQL Migration
