@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: Landed SHAs)
+
+### Changed
+- **REVIEW_01 plan** (`plans/REVIEW_01_REMEDIATION.md`)
+  - Replaces the 27 `**Landed**: not yet` lines with the merge commit of PR #54 (`1757fc9`): R1-01 to R1-16, R1-18 to R1-26, R1-30 and R1-38. R1-09 is on `main` but stays unticked (streamed text and a spoken reply are untested).
+
+### Files Modified
+- `plans/REVIEW_01_REMEDIATION.md`
+- `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-05 (REVIEW_01: tests first, patient separation, honest answers and statistics)
 
 ### Added
