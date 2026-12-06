@@ -1,5 +1,20 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-06 (build-time review loop and case checks)
+
+### Added
+- **Build-time review loop** (`scripts/review-loop/`, guide: `guides/REVIEW_LOOP.md`). A development tool, not the app's learning loop. Two independent Claude reviewers check test material and propose changes as JSON; the scripts (not the prompts) enforce the rules: both reviewers agree or the other accepts in a cross-check; a change that only adds a red flag needs one reviewer, removing or replacing one needs both; a change is applied only if its old text is there and the job's fixed checks report no new error. Every change is logged with file hashes, and each round saves a copy. Reviewers are calibrated first on planted errors (per error type, with pass marks written before the run); `apply` refuses without a calibration made with the same reviewer brief. The session runner is built; the unattended runner is an interface only. First job: `refine-cases`. Commands: `npm run review-loop -- <command>`.
+- **Fixed checks for case files** (`app/lib/benchmarks/clinicalReasoning/caseLint.ts`, `npm run benchmark:cases:lint`): schema and metadata, 5 red flags per new case, short bare terms that match inside other words, terms that repeat the question, the diagnosis shown to the model in the title or procedure, age and population mismatches, personal-detail patterns, and a scorer sanity check. On the committed `cases.v2.draft.json` it reports 5 known errors (case-14, 18, 37, 42, 47) and exits 1; it is not part of CI.
+- **28 tests** (`__tests__/review-loop.engine.test.ts`) using fake reviewer replies and no models: decision rules, the one-objection safety rule, patch refusals, the write allowlist, resuming, the audit stop rule, calibration with planted errors from distinct source cases, and case-lint findings.
+
+### Changed
+- `scorer.ts`: `normalizeText` is now exported (no behavior change).
+- **REVIEW_01 plan**: Evidence M27 records the first run: calibration (a first run was void because the builder reused 3 source cases; fixed and re-run), results per error type (all four safety types 3/3, wrong mode 1/3), 18 reviewer-agreed changes on a working copy, the engine problems found and fixed, and what is not done. The 18 case changes are **not** in this change; the operator judges them next session.
+
+### Files Modified
+- `scripts/review-loop/` (new), `app/lib/benchmarks/clinicalReasoning/caseLint.ts` (new), `__tests__/review-loop.engine.test.ts` (new), `guides/REVIEW_LOOP.md` (new)
+- `app/lib/benchmarks/clinicalReasoning/scorer.ts`, `package.json`, `plans/REVIEW_01_REMEDIATION.md`, `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-06 (REVIEW_01 Phase 5 gate: scorer synonyms, 60-case draft, T2/T4/M22 records)
 
 ### Added
