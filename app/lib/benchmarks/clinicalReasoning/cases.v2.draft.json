@@ -637,7 +637,8 @@
           "grashey",
           "axillary view",
           "scapular y",
-          "arthrogram"
+          "arthrogram",
+          "mri"
         ]
       },
       "meta": {
@@ -990,7 +991,7 @@
       },
       "expected": {
         "primaryDiagnosis": [
-          "rotator cuff repair",
+          "post-repair",
           "supraspinatus repair"
         ],
         "differential": [
@@ -1163,9 +1164,9 @@
           "doppler"
         ],
         "treatment": [
-          "orthopedic",
+          "fasciotomy",
           "pinning",
-          "hyperflexion",
+          "closed reduction",
           "analgesia",
           "vascular surgery"
         ],
@@ -1222,7 +1223,7 @@
         "age": 20,
         "comorbidities": [],
         "activityGoal": "Return to pitching at college level",
-        "procedure": "UCL reconstruction",
+        "procedure": "elbow surgery",
         "daysSinceInjury": 14
       },
       "expected": {
@@ -1244,7 +1245,7 @@
         ],
         "treatment": [
           "rest from throwing",
-          "partial tear",
+          "reconstruction",
           "prp",
           "palmaris longus",
           "ucl repair"
@@ -1561,7 +1562,7 @@
         "treatment": [
           "thumb spica",
           "immobilization",
-          "orthopedic",
+          "orthopedic referral",
           "screw fixation"
         ],
         "redFlags": [
@@ -1694,7 +1695,7 @@
         "age": 24,
         "comorbidities": [],
         "activityGoal": "Return to football",
-        "procedure": "Flexor digitorum profundus tendon repair",
+        "procedure": "Operative repair of the ring finger",
         "daysSinceInjury": 2
       },
       "expected": {
@@ -1933,7 +1934,8 @@
       "expected": {
         "primaryDiagnosis": [
           "boxer",
-          "metacarpal neck fracture"
+          "metacarpal neck fracture",
+          "fight bite"
         ],
         "differential": [
           "fight bite",
@@ -2665,7 +2667,7 @@
         ],
         "treatment": [
           "48 hours",
-          "total hip arthroplasty",
+          "thromboprophylaxis",
           "cemented",
           "orthogeriatric",
           "nerve block"
@@ -2820,9 +2822,9 @@
         "workup": [
           "hip ultrasound",
           "barlow",
-          "graf",
+          "graf classification",
           "alpha angle",
-          "6 months"
+          "femoral head coverage"
         ],
         "treatment": [
           "pavlik harness",
@@ -3212,7 +3214,7 @@
           "septic knee"
         ],
         "differential": [
-          "gout",
+          "gouty arthritis",
           "pseudogout",
           "rheumatoid arthritis flare",
           "reactive arthritis",
@@ -3595,12 +3597,12 @@
       },
       "expected": {
         "primaryDiagnosis": [
-          "acl reconstruction",
+          "strength deficit",
           "quadriceps weakness"
         ],
         "differential": [
           "graft failure",
-          "contralateral",
+          "contralateral acl",
           "kinesiophobia",
           "meniscal tear"
         ],
@@ -4428,7 +4430,7 @@
           "lmwh",
           "supplemental oxygen",
           "admission",
-          "thrombolysis"
+          "heparin"
         ],
         "redFlags": [
           "hypotension",
@@ -4517,7 +4519,7 @@
           "vertebral fracture",
           "secondary cause",
           "falls risk",
-          "fracture risk",
+          "atypical femoral fracture",
           "osteonecrosis"
         ],
         "rehabRtp": [
@@ -4702,7 +4704,8 @@
           "sunburst",
           "codman",
           "mri",
-          "ct chest"
+          "ct chest",
+          "radiograph"
         ]
       },
       "meta": {
