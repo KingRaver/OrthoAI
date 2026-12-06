@@ -27,7 +27,7 @@ function roundToTenths(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-function normalizeText(value: string): string {
+export function normalizeText(value: string): string {
   const plain = value.toLowerCase().replace(/[^a-z0-9\s/-]/g, ' ').replace(/\s+/g, ' ').trim();
   // Both the answer and every expected term come through here, so every listed spelling of a concept matches every other.
   return applySynonyms(plain);

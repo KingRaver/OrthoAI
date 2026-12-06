@@ -19,6 +19,8 @@
     "benchmark:clinical:decision-support": "node scripts/benchmark-clinical-decision-support.mjs",
     "benchmark:clinical:llm": "node scripts/benchmark-clinical-llm.mjs",
     "benchmark:clinical:all": "node scripts/benchmark-clinical-reasoning.mjs",
+    "benchmark:cases:lint": "node scripts/review-loop/cli.mjs lint",
+    "review-loop": "node scripts/review-loop/cli.mjs",
     "benchmark:clinical:gate": "node scripts/benchmark-clinical-reasoning.mjs --enforce-gates --fail-on-regression",
     "analyze": "next build && npx @next/bundle-analyzer dist",
     "preview": "next build && next start",
