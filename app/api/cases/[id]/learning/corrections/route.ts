@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getCaseManager } from '@/app/lib/cases';
@@ -8,11 +9,13 @@ type RouteContext = {
 };
 
 export async function GET(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
 
   const caseManager = getCaseManager();
-  if (!caseManager.getCase(id)) {
+  if (!caseManager.getCase(auth.user.id, id)) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
@@ -24,11 +27,13 @@ export async function GET(req: NextRequest, context: RouteContext) {
 }
 
 export async function POST(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
 
   const caseManager = getCaseManager();
-  if (!caseManager.getCase(id)) {
+  if (!caseManager.getCase(auth.user.id, id)) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 

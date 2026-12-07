@@ -1,5 +1,33 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 8: login, roles, ownership, encrypted data)
+
+Design approved by the operator the same day ([specs/LOGIN_AND_ROLES.md](specs/LOGIN_AND_ROLES.md), section 11 lists where the build differs). Runbook: [guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md).
+
+### Added
+- **Login and roles (R1-52).** Local accounts made only by the operator with `npm run auth:users` (no sign-up route). Roles `clinician`, `reviewer`, `operator`. scrypt passwords (12+ characters), HttpOnly SameSite=Strict session cookie (12 hours idle, 7 days at most, only a hash stored), a doubling wait after 5 wrong passwords, sign-in history without passwords. `proxy.ts` turns away a request with no cookie; every one of the 50 API routes calls `requireUser` with its own role list first. A test reads every `route.ts` and fails if a new route forgets the guard. `/login` page, a name and Sign out in the nav and on the Lessons screen.
+- **Ownership (R1-53).** Patients, chats, imaging studies and uploaded documents belong to one user (migration `021_ownership.sql`). Another user's patient, chat, study or document is "not found" (404). Memory search, the profile and its consent, the learning tag counts and preference profile, and lessons are all limited to one user; the 7-patient count is within one user's patients (D19). A reviewer sees lessons and patient counts only. The app refuses to open the patient store while any row has no owner; `npm run auth:users -- create <name> --role clinician --claim-existing` gives old data to one user.
+- **Encrypted data (R1-54).** `npm run data:setup|mount|unmount|status|backup`: `.data` lives on an AES-256 encrypted disk image, the key in the login Keychain. The app, `npm run dev`, `npm run start` and `npm run chroma-start` refuse to run unless `.data` is on the mounted image.
+- Tests: `review01.auth-login` (16), `auth-routes` (85), `auth-claim` (6), `ownership` (33), `encrypted-data` (13, the disk-image part runs on macOS only).
+
+### Changed
+- **Loopback only (R02-C3).** `npm run dev` and `start` use `-H 127.0.0.1`; `chroma-start` publishes `127.0.0.1:8000`; a `Host` that is not this computer is refused. A ChromaDB container made earlier keeps its old port setting until the operator removes and recreates it.
+- **Signatures now take the signed-in user:** `CaseManager`, `ImagingManager`, `KnowledgeManager`, `MemoryManager` (conversations, profile, consent), `validateChatScope`, `loadActiveLessons`, the case-deletion helpers. The older tests and `scripts/legacy/test-phase*.ts` were updated to pass an owner.
+- **`/api/health`** tells a visitor with no session only the status and the time.
+- **Profile search copy** is now `profile_<user id>`; the old `profile_default` copy is queued for deletion by `--claim-existing`.
+- **Benchmarks** that call the app need `BENCHMARK_COOKIE` (a signed-in clinician's session cookie).
+- The lessons screen no longer sends a lesson's owner to the browser.
+
+### Not done / known gaps
+- Analytics and learning databases (`mode_analytics`, `learning_patterns`, `parameter_tuning`, `quality_predictions`, `strategy_analytics`) and the `rag_*` memory settings are shared, not per user (specs/LOGIN_AND_ROLES.md section 11, items 3 and 4). The operator decides whether to split them.
+- The Keychain steps of `data:setup` have no automated test (they would write to the real Keychain); they were run by hand with a throw-away item.
+- A pre-existing bug, not fixed here: `chunkText` in `app/lib/knowledge/index.ts` never ends once its last chunk reaches the end of the text, so uploading a document fails (on `main` too).
+- Remote access, sharing a patient with another user, and a user-management screen are not built.
+
+### Files Modified
+- New: `proxy.ts`, `app/lib/auth/`, `app/api/auth/`, `app/login/`, `components/SessionBadge.tsx`, `app/lib/system/dataGuard.ts`, migrations `020_auth.sql` and `021_ownership.sql`, `scripts/auth/users.mjs`, `scripts/data/`, `specs/LOGIN_AND_ROLES.md`, `guides/ACCOUNTS_AND_ENCRYPTED_DATA.md`, five test files and `__tests__/helpers/auth.ts`
+- Changed: all `app/api/**/route.ts`, `app/lib/{cases,imaging,knowledge,memory,clinical,lessons,learning}`, `instrumentation.ts`, `package.json`, `vitest.setup.ts`, `scripts/lib/clinical-benchmark-core.mjs`, `scripts/legacy/test-phase1-metrics.ts`, `scripts/legacy/test-phase2-summaries.ts`, README, specs and guides indexes, SETUP, CONFIGURATION and TESTING guides
+
 ## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 7: Landed lines)
 
 ### Changed

@@ -2,6 +2,7 @@
 // Production-grade SQLite wrapper using better-sqlite3
 
 import Database from 'better-sqlite3';
+import { assertEncryptedData } from '../../system/dataGuard';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -32,6 +33,7 @@ type ConversationRow = {
   summary: string | null;
   tags: string | null;
   owner_case_id: string | null;
+  owner_user_id?: string | null;
   excluded_from_search: number;
 };
 
@@ -193,10 +195,33 @@ export class SQLiteStorage {
   }
 
   /**
+   * R1-53: refuse to open the patient store while any patient, chat, imaging study or uploaded document has
+   * no owner. Data saved before login is given to one user by the operator, outside the app.
+   */
+  private assertEveryRowHasAnOwner(): void {
+    const tables = ['patient_cases', 'conversations', 'imaging_studies', 'knowledge_documents'];
+    const unowned = tables
+      .map(table => ({
+        table,
+        count: (this.db.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE owner_user_id IS NULL`).get() as { count: number }).count,
+      }))
+      .filter(entry => entry.count > 0);
+    if (unowned.length > 0) {
+      const list = unowned.map(entry => `${entry.count} in ${entry.table}`).join(', ');
+      throw new Error(
+        `Saved data has no owner (${list}). Give it to a user first: npm run auth:users -- create <name> --role clinician --claim-existing`
+      );
+    }
+  }
+
+  /**
    * Initialize database schema and run migrations
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
+
+    // R1-54: any process that opens the patient store (not only the server) must be on the encrypted folder.
+    assertEncryptedData();
 
     const migrationsDir = path.join(process.cwd(), 'app/lib/memory/migrations');
 
@@ -243,6 +268,8 @@ export class SQLiteStorage {
       console.log(`[SQLite] ✓ Applied migration: ${migrationFile}`);
     }
 
+    this.assertEveryRowHasAnOwner();
+
     this.initialized = true;
     console.log('[SQLite] Database initialized successfully');
   }
@@ -284,16 +311,18 @@ export class SQLiteStorage {
    */
   createConversationForOwner(
     conversation: Omit<Conversation, 'created_at' | 'updated_at'>,
-    ownerCaseId: string | null
+    ownerCaseId: string | null,
+    ownerUserId: string
   ): Conversation {
     const id = conversation.id || this.generateId('conv');
     const now = new Date().toISOString();
 
     const tx = this.db.transaction(() => {
       if (ownerCaseId) {
+        // R1-53: a chat can only be made for the user's own patient.
         const exists = this.db
-          .prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ?`)
-          .get(ownerCaseId);
+          .prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ? AND owner_user_id = ?`)
+          .get(ownerCaseId, ownerUserId);
         if (!exists) {
           throw new Error(`Patient case not found: ${ownerCaseId}`);
         }
@@ -301,8 +330,8 @@ export class SQLiteStorage {
 
       this.db.prepare(`
         INSERT INTO conversations
-        (id, title, created_at, updated_at, model_used, total_tokens, summary, tags, owner_case_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, title, created_at, updated_at, model_used, total_tokens, summary, tags, owner_case_id, owner_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         conversation.title,
@@ -312,7 +341,8 @@ export class SQLiteStorage {
         conversation.total_tokens,
         conversation.summary || null,
         conversation.tags ? JSON.stringify(conversation.tags) : null,
-        ownerCaseId
+        ownerCaseId,
+        ownerUserId
       );
 
       if (ownerCaseId) {
@@ -329,6 +359,7 @@ export class SQLiteStorage {
       created_at: now,
       updated_at: now,
       owner_case_id: ownerCaseId,
+      owner_user_id: ownerUserId,
     };
   }
 
@@ -337,15 +368,16 @@ export class SQLiteStorage {
    */
   getConversationOwnership(
     conversationId: string
-  ): { ownerCaseId: string | null; excludedFromSearch: boolean } | null {
+  ): { ownerCaseId: string | null; ownerUserId: string | null; excludedFromSearch: boolean } | null {
     const row = this.db
-      .prepare(`SELECT owner_case_id, excluded_from_search FROM conversations WHERE id = ?`)
+      .prepare(`SELECT owner_case_id, owner_user_id, excluded_from_search FROM conversations WHERE id = ?`)
       .get(conversationId) as
-      | { owner_case_id: string | null; excluded_from_search: number }
+      | { owner_case_id: string | null; owner_user_id: string | null; excluded_from_search: number }
       | undefined;
     if (!row) return null;
     return {
       ownerCaseId: row.owner_case_id ?? null,
+      ownerUserId: row.owner_user_id ?? null,
       excludedFromSearch: row.excluded_from_search === 1,
     };
   }
@@ -356,7 +388,8 @@ export class SQLiteStorage {
    */
   claimConversation(
     caseId: string,
-    conversationId: string
+    conversationId: string,
+    ownerUserId: string
   ): 'linked' | 'already_owned' | 'conflict' | 'case_not_found' | 'conversation_not_found' {
     const tx = this.db.transaction(
       ():
@@ -365,11 +398,14 @@ export class SQLiteStorage {
         | 'conflict'
         | 'case_not_found'
         | 'conversation_not_found' => {
-        const patient = this.db.prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ?`).get(caseId);
+        // R1-53: another user's patient or chat looks the same as one that does not exist.
+        const patient = this.db
+          .prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ? AND owner_user_id = ?`)
+          .get(caseId, ownerUserId);
         if (!patient) return 'case_not_found';
         const row = this.db
-          .prepare(`SELECT owner_case_id, excluded_from_search FROM conversations WHERE id = ?`)
-          .get(conversationId) as
+          .prepare(`SELECT owner_case_id, excluded_from_search FROM conversations WHERE id = ? AND owner_user_id = ?`)
+          .get(conversationId, ownerUserId) as
           | { owner_case_id: string | null; excluded_from_search: number }
           | undefined;
         if (!row) return 'conversation_not_found';
@@ -399,36 +435,41 @@ export class SQLiteStorage {
    * A patient id returns that patient's conversations. null returns only
    * conversations with no patient that are not excluded (D2, D13).
    */
-  getSearchableConversationIds(ownerCaseId: string | null): string[] {
+  getSearchableConversationIds(ownerCaseId: string | null, ownerUserId: string): string[] {
+    // R1-53: only this user's conversations, whatever the patient.
     const rows = ownerCaseId
       ? (this.db
-          .prepare(`SELECT id FROM conversations WHERE owner_case_id = ? AND excluded_from_search = 0`)
-          .all(ownerCaseId) as Array<{ id: string }>)
+          .prepare(
+            `SELECT id FROM conversations WHERE owner_case_id = ? AND owner_user_id = ? AND excluded_from_search = 0`
+          )
+          .all(ownerCaseId, ownerUserId) as Array<{ id: string }>)
       : (this.db
-          .prepare(`SELECT id FROM conversations WHERE owner_case_id IS NULL AND excluded_from_search = 0`)
-          .all() as Array<{ id: string }>);
+          .prepare(
+            `SELECT id FROM conversations WHERE owner_case_id IS NULL AND owner_user_id = ? AND excluded_from_search = 0`
+          )
+          .all(ownerUserId) as Array<{ id: string }>);
     return rows.map(row => row.id);
   }
 
   /**
    * OWNERSHIP (D4, R1-10): the patient's most recent conversation id, or null.
    */
-  getLatestConversationIdForOwner(ownerCaseId: string): string | null {
+  getLatestConversationIdForOwner(ownerCaseId: string, ownerUserId: string): string | null {
     const row = this.db
       .prepare(`
         SELECT id FROM conversations
-        WHERE owner_case_id = ?
+        WHERE owner_case_id = ? AND owner_user_id = ?
         ORDER BY updated_at DESC, created_at DESC
         LIMIT 1
       `)
-      .get(ownerCaseId) as { id: string } | undefined;
+      .get(ownerCaseId, ownerUserId) as { id: string } | undefined;
     return row?.id ?? null;
   }
 
   /**
    * DELETION (R1-38): what deleting a patient would remove.
    */
-  getCaseDeletionPreview(caseId: string): {
+  getCaseDeletionPreview(caseId: string, ownerUserId: string): {
     caseTitle: string;
     conversations: number;
     messages: number;
@@ -436,8 +477,8 @@ export class SQLiteStorage {
     imagingStudies: number;
   } | null {
     const patient = this.db
-      .prepare(`SELECT title FROM patient_cases WHERE id = ?`)
-      .get(caseId) as { title: string } | undefined;
+      .prepare(`SELECT title FROM patient_cases WHERE id = ? AND owner_user_id = ?`)
+      .get(caseId, ownerUserId) as { title: string } | undefined;
     if (!patient) return null;
     const count = (sql: string) => (this.db.prepare(sql).get(caseId) as CountRow).count;
     return {
@@ -457,9 +498,12 @@ export class SQLiteStorage {
    * logged search text and imaging records in one transaction. Returns the ids
    * of the deleted conversations so the search copies can be removed too.
    */
-  deleteCaseWithConversations(caseId: string): { conversationIds: string[] } | null {
+  deleteCaseWithConversations(caseId: string, ownerUserId: string): { conversationIds: string[] } | null {
     const tx = this.db.transaction((id: string) => {
-      const exists = this.db.prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ?`).get(id);
+      // R1-53: another user's patient cannot be deleted, and looks the same as one that does not exist.
+      const exists = this.db
+        .prepare(`SELECT 1 AS ok FROM patient_cases WHERE id = ? AND owner_user_id = ?`)
+        .get(id, ownerUserId);
       if (!exists) return null;
 
       const conversationIds = (
@@ -540,14 +584,15 @@ export class SQLiteStorage {
   /**
    * READ: Get all conversations (with pagination)
    */
-  getAllConversations(limit: number = 50, offset: number = 0): Conversation[] {
+  getAllConversations(ownerUserId: string, limit: number = 50, offset: number = 0): Conversation[] {
     const stmt = this.db.prepare(`
-      SELECT * FROM conversations 
-      ORDER BY updated_at DESC 
+      SELECT * FROM conversations
+      WHERE owner_user_id = ?
+      ORDER BY updated_at DESC
       LIMIT ? OFFSET ?
     `);
 
-    const rows = stmt.all(limit, offset) as ConversationRow[];
+    const rows = stmt.all(ownerUserId, limit, offset) as ConversationRow[];
     return rows.map(row => ({
       id: row.id,
       title: row.title,
@@ -1240,9 +1285,9 @@ export class SQLiteStorage {
   /**
    * PROFILE: Upsert single-user profile
    */
-  saveUserProfile(profile: string, contentHash?: string): UserProfile {
+  saveUserProfile(userId: string, profile: string, contentHash?: string): UserProfile {
     const now = new Date().toISOString();
-    const id = 'default';
+    const id = userId;
 
     const stmt = this.db.prepare(`
       INSERT INTO user_profile (id, profile, updated_at, content_hash, embedding_status, error_message)
@@ -1269,9 +1314,9 @@ export class SQLiteStorage {
   /**
    * PROFILE: Get single-user profile
    */
-  getUserProfile(): UserProfile | null {
-    const stmt = this.db.prepare(`SELECT * FROM user_profile WHERE id = 'default'`);
-    const row = stmt.get() as UserProfileRow | undefined;
+  getUserProfile(userId: string): UserProfile | null {
+    const stmt = this.db.prepare(`SELECT * FROM user_profile WHERE id = ?`);
+    const row = stmt.get(userId) as UserProfileRow | undefined;
     if (!row) return null;
 
     return {
@@ -1288,23 +1333,24 @@ export class SQLiteStorage {
    * PROFILE: Update profile embedding status
    */
   updateUserProfileEmbeddingStatus(
+    userId: string,
     status: 'success' | 'failed',
     errorMessage?: string
   ): void {
     const stmt = this.db.prepare(`
       UPDATE user_profile
       SET embedding_status = ?, error_message = ?
-      WHERE id = 'default'
+      WHERE id = ?
     `);
-    stmt.run(status, errorMessage || null);
+    stmt.run(status, errorMessage || null, userId);
   }
 
   /**
    * PROFILE: Delete single-user profile
    */
-  deleteUserProfile(): void {
-    const stmt = this.db.prepare(`DELETE FROM user_profile WHERE id = 'default'`);
-    stmt.run();
+  deleteUserProfile(userId: string): void {
+    const stmt = this.db.prepare(`DELETE FROM user_profile WHERE id = ?`);
+    stmt.run(userId);
   }
 
   /**

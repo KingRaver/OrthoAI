@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import SessionBadge from '@/components/SessionBadge';
 
 interface Check { checkName: string; passed: boolean; detailCode: string | null }
 interface Audit { action: string; actor: string; reasonCode: string | null }
@@ -108,7 +109,10 @@ export default function LessonsPage() {
       <div className="mx-auto max-w-5xl px-8 py-6">
         <div className="mb-4 flex items-center justify-between">
           <h1 className="text-xl font-bold text-slate-800">Lessons</h1>
-          <Link href="/" className="text-sm text-teal-700 hover:underline">Back to chat</Link>
+          <div className="flex items-center gap-4">
+            <SessionBadge />
+            <Link href="/" className="text-sm text-teal-700 hover:underline">Back to chat</Link>
+          </div>
         </div>
         {message && <p className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
         {!data ? <p className="text-sm text-slate-500">Loading…</p> : (

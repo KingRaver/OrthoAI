@@ -23,6 +23,8 @@ const DAY = 24 * HOUR;
 export interface LoopCorrection {
   correctionId: string;
   caseId: string;
+  /** The user who owns the patient. A topic group never mixes users (D19). */
+  ownerUserId?: string | null;
   text: string;
   subspecialty: string | null;
   diagnosisTag: string | null;
@@ -36,6 +38,7 @@ export interface PublishedRecord {
 
 export interface TopicGroup {
   topic: string;
+  ownerUserId: string | null;
   corrections: LoopCorrection[];
   patients: number;
   allMadeUp: boolean;
@@ -68,14 +71,20 @@ export type RoundResult =
 
 /** Group corrections by topic: the diagnosis tag, else the subspecialty, else general. */
 export function groupByTopic(corrections: readonly LoopCorrection[]): TopicGroup[] {
-  const byTopic = new Map<string, LoopCorrection[]>();
+  // R1-53, D19: the 7-patient count is within one user's patients, so each user's corrections form their own groups.
+  const byTopic = new Map<string, { owner: string | null; topic: string; list: LoopCorrection[] }>();
   for (const correction of corrections) {
     const topic = (correction.diagnosisTag || correction.subspecialty || 'general').trim().toLowerCase();
-    byTopic.set(topic, [...(byTopic.get(topic) ?? []), correction]);
+    const owner = correction.ownerUserId ?? null;
+    const key = `${owner ?? ''}\u0000${topic}`;
+    const entry = byTopic.get(key) ?? { owner, topic, list: [] };
+    entry.list.push(correction);
+    byTopic.set(key, entry);
   }
-  return [...byTopic.entries()]
-    .map(([topic, list]) => ({
+  return [...byTopic.values()]
+    .map(({ owner, topic, list }) => ({
       topic,
+      ownerUserId: owner,
       corrections: list,
       patients: new Set(list.map(c => c.caseId)).size,
       allMadeUp: list.every(c => c.madeUp === true),
@@ -138,6 +147,7 @@ export async function runRound(store: LessonStore, deps: RoundDeps, policy: Auto
       continue;
     }
     deps.recordSources(result.id, group.corrections.map(c => c.correctionId));
+    store.setOwner(result.id, group.ownerUserId); // R1-53: the lesson belongs to the user whose patients support it
     const lesson = store.getLesson(result.id) as StoredLesson;
     let verdict: TestCheckVerdict | null = null;
     try {

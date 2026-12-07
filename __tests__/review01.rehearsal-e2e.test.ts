@@ -161,13 +161,13 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
 
     // Three invented patients, marked as such and in learning, each with a correction that holds planted identifiers.
     const invented = Array.from({ length: 3 }, (_, i) => {
-      const created = manager.createCase({ title: `Recreated patient ${i}`, made_up: true });
+      const created = manager.createCase('test-user', { title: `Recreated patient ${i}`, made_up: true });
       expect(created.exclude_from_learning).toBe(false);
       learning.addCorrection({ caseId: created.id, sourceMessage: 'A knee injury answer.', correctedRecommendation: MADE_UP_CORRECTION(i), subspecialty: 'sports medicine', diagnosisTag: 'knee injury' });
       return created;
     });
     // A real patient with a correction: excluded by default, so it must never reach a draft.
-    const real = manager.createCase({ title: 'A real patient' });
+    const real = manager.createCase('test-user', { title: 'A real patient' });
     expect(real.exclude_from_learning).toBe(true);
     learning.addCorrection({ caseId: real.id, sourceMessage: 'REALPATIENTSECRET question', correctedRecommendation: 'REALPATIENTSECRET answer', subspecialty: 'sports medicine', diagnosisTag: 'knee injury' });
 
@@ -236,7 +236,7 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
     const { runLearningRound } = await import('@/app/lib/learning/rounds');
     const learning = new ClinicalLearningManager();
     for (let i = 0; i < 3; i += 1) {
-      const patient = getCaseManager().createCase({ title: `Included real ${i}`, exclude_from_learning: false });
+      const patient = getCaseManager().createCase('test-user', { title: `Included real ${i}`, exclude_from_learning: false });
       learning.addCorrection({ caseId: patient.id, sourceMessage: 'Another topic answer.', correctedRecommendation: 'A shoulder answer should name the rotator cuff.', subspecialty: 'trauma', diagnosisTag: 'rotator cuff' });
     }
     const { groupByTopic } = await import('@/app/lib/lessons/loop');

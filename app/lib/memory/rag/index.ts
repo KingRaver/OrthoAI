@@ -12,6 +12,11 @@ import { memoryDebug } from '../debug';
 import { recordMemoryFailure, recordMemorySuccess } from '../ops';
 import { chunkMessage } from '../chunking';
 
+/** R1-53: each user's profile has its own search copy. */
+export function profileEmbeddingId(userId: string): string {
+  return `profile_${userId}`;
+}
+
 type SqliteStats = ReturnType<ReturnType<typeof getStorage>['getStats']>;
 
 /**
@@ -171,16 +176,26 @@ export class RAGManager {
    * R1-06: the conversations a search may read. The owner is found from the
    * conversation, never from the query.
    */
-  private resolveSearchableConversationIds(conversationId?: string): string[] {
+  private resolveSearchScope(
+    conversationId: string | undefined,
+    ownerUserId: string | undefined
+  ): { userId: string | null; ids: string[] } {
     const storage = getStorage();
     if (!conversationId) {
-      return storage.getSearchableConversationIds(null);
+      // R1-53: with no conversation the caller must say whose memory this is.
+      return ownerUserId
+        ? { userId: ownerUserId, ids: storage.getSearchableConversationIds(null, ownerUserId) }
+        : { userId: null, ids: [] };
     }
     const ownership = storage.getConversationOwnership(conversationId);
-    if (!ownership) {
-      return [];
-    }
-    return storage.getSearchableConversationIds(ownership.ownerCaseId);
+    // An unknown conversation, one with no owner, or one owned by someone other than
+    // the caller finds nothing.
+    if (!ownership || !ownership.ownerUserId) return { userId: null, ids: [] };
+    if (ownerUserId && ownerUserId !== ownership.ownerUserId) return { userId: null, ids: [] };
+    return {
+      userId: ownership.ownerUserId,
+      ids: storage.getSearchableConversationIds(ownership.ownerCaseId, ownership.ownerUserId),
+    };
   }
 
   /**
@@ -191,7 +206,8 @@ export class RAGManager {
     query: string,
     topK?: number,
     conversationId?: string,
-    includeProfile: boolean = false
+    includeProfile: boolean = false,
+    ownerUserId?: string
   ): Promise<RetrievalResult[]> {
     const startTime = Date.now();
     const config = getMemoryConfig();
@@ -200,10 +216,13 @@ export class RAGManager {
     // R1-06: every message search is limited to one owner's conversations.
     // A patient finds only that patient's chats; no patient finds only chats
     // with no patient. An unknown conversation finds nothing.
-    const searchableConversationIds = this.resolveSearchableConversationIds(conversationId);
-    const summary = conversationId ? storage.getConversationSummary(conversationId) : null;
+    // R1-53: and only the signed-in user's conversations and profile.
+    const scope = this.resolveSearchScope(conversationId, ownerUserId);
+    const searchableConversationIds = scope.ids;
+    const searchUserId = scope.userId;
+    const summary = conversationId && searchUserId ? storage.getConversationSummary(conversationId) : null;
     const shouldQuerySummary = Boolean(summary && summary.embedding_status === 'success');
-    const profile = includeProfile ? storage.getUserProfile() : null;
+    const profile = includeProfile && searchUserId ? storage.getUserProfile(searchUserId) : null;
     const shouldQueryProfile = Boolean(profile && profile.embedding_status === 'success');
 
     // Track timing for each source
@@ -294,7 +313,7 @@ export class RAGManager {
       if (shouldQueryProfile) {
         profileResults = await this.retrieveWithFilters(
           query,
-          { content_type: 'user_profile' },
+          { content_type: 'user_profile', owner_user_id: searchUserId ?? undefined },
           1
         );
       } else if (includeProfile) {
@@ -383,6 +402,7 @@ export class RAGManager {
         conversation_ids?: string[];
         role?: 'user' | 'assistant';
         content_type?: 'message' | 'message_chunk' | 'conversation_summary' | 'user_profile' | 'knowledge_chunk';
+        owner_user_id?: string;
       },
       topK?: number,
       logConversationId?: string
@@ -410,7 +430,8 @@ export class RAGManager {
     userMessage: string,
     topK: number = 5,
     conversationId?: string,
-    includeProfile: boolean = false
+    includeProfile: boolean = false,
+    ownerUserId?: string
   ): Promise<AugmentedPrompt> {
     try {
       // Retrieve similar messages
@@ -418,7 +439,8 @@ export class RAGManager {
         userMessage,
         topK,
         conversationId,
-        includeProfile
+        includeProfile,
+        ownerUserId
       );
 
       // Build context string with token budget enforcement
@@ -706,10 +728,11 @@ Continue to be rigorous, evidence-focused, and concise. Reference past conversat
   /**
    * Upsert single-user profile embedding
    */
-  async upsertUserProfileEmbedding(profile: string): Promise<void> {
-    const profileId = 'profile_default';
+  async upsertUserProfileEmbedding(userId: string, profile: string): Promise<void> {
+    const profileId = profileEmbeddingId(userId);
     await this.retrieval.upsertDocumentEmbedding(profileId, profile, {
       content_type: 'user_profile',
+      owner_user_id: userId,
       created_at: new Date().toISOString(),
       message_length: profile.length,
     });
@@ -718,8 +741,8 @@ Continue to be rigorous, evidence-focused, and concise. Reference past conversat
   /**
    * Delete single-user profile embedding
    */
-  async deleteUserProfileEmbedding(): Promise<void> {
-    await this.retrieval.deleteDocumentEmbedding('profile_default');
+  async deleteUserProfileEmbedding(userId: string): Promise<void> {
+    await this.retrieval.deleteDocumentEmbedding(profileEmbeddingId(userId));
   }
 
   /**

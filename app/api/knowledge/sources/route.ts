@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
@@ -14,6 +15,8 @@ function parseCategory(value: string | null): KnowledgeSourceCategory | undefine
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const category = parseCategory(req.nextUrl.searchParams.get('category'));
   const manager = getClinicalKnowledgeBase();
@@ -22,6 +25,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const body = await req.json();
   const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey : '';

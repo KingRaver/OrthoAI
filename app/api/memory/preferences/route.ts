@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemoryManager, getStorage } from '@/app/lib/memory';
 import {
@@ -10,7 +11,9 @@ import {
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireUser(request, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const memory = getMemoryManager();
   await memory.initialize();
   const storage = getStorage();
@@ -25,6 +28,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const memory = getMemoryManager();
   await memory.initialize();
   const storage = getStorage();

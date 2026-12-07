@@ -204,7 +204,7 @@ describe('REVIEW_01 R1-41: the lesson store holds lessons and nothing else', () 
     const LESSON_WORD = 'Wumpuskettle';
     const manager = new memoryModule.MemoryManager();
     vi.spyOn((await import('@/app/lib/memory/rag')).RAGManager.prototype, 'processMessageForRAG').mockResolvedValue(undefined);
-    const chat = manager.createConversation('R1-41 chat', 'm');
+    const chat = manager.createConversation('R1-41 chat', 'm', null, 'test-user');
     await manager.saveMessage(chat.id, 'user', `Patient question with ${CHAT_WORD} in it`);
 
     const store = new storeModule.LessonStore();

@@ -159,7 +159,8 @@ export class ClinicalLearningManager {
     };
   }
 
-  getCrossCasePatterns(limit = 10): Array<{
+  /** R1-53, D19: shared tags are counted within one user's patients only. */
+  getCrossCasePatterns(userId: string, limit = 10): Array<{
     pattern: string;
     count: number;
     confidence: number;
@@ -167,9 +168,10 @@ export class ClinicalLearningManager {
     const rows = this.db.prepare(`
       SELECT id, tags
       FROM patient_cases
+      WHERE owner_user_id = ?
       ORDER BY updated_at DESC
       LIMIT ?
-    `).all(Math.max(10, limit * 5)) as CaseTagRow[];
+    `).all(userId, Math.max(10, limit * 5)) as CaseTagRow[];
 
     // R1-40, D11: a tag is shared only when at least MIN_PATIENTS_FOR_SHARED_LEARNING different patients
     // carry it (each patient counts once). Fewer, and a tag could point to one patient, so it is left out.
@@ -193,17 +195,20 @@ export class ClinicalLearningManager {
       }));
   }
 
-  getUserPreferenceProfile(): {
+  /** R1-53: built from this user's corrections only. */
+  getUserPreferenceProfile(userId: string): {
     conservativeLean: number;
     surgicalLean: number;
     evidenceLean: number;
   } {
     const corrections = this.db.prepare(`
-      SELECT corrected_recommendation
-      FROM clinical_learning_corrections
-      ORDER BY created_at DESC
+      SELECT c.corrected_recommendation
+      FROM clinical_learning_corrections c
+      JOIN patient_cases p ON p.id = c.case_id
+      WHERE p.owner_user_id = ?
+      ORDER BY c.created_at DESC
       LIMIT 500
-    `).all() as Array<{ corrected_recommendation: string }>;
+    `).all(userId) as Array<{ corrected_recommendation: string }>;
 
     if (corrections.length === 0) {
       return {

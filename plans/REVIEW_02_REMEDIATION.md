@@ -48,6 +48,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - Publish Chroma as `-p 127.0.0.1:8000:8000` ([package.json:25](../package.json#L25)).
   - Optionally, add a `proxy.ts` (Next 16's replacement for `middleware.ts`) that rejects requests whose `Host` or `Origin` isn't loopback.
   - **Done when**: `lsof -nP -iTCP -sTCP:LISTEN` shows the app's port and port 8000 bound to `127.0.0.1` only.
+  - **Progress (2026-12-07)**: Built under REVIEW_01 [R1-52](REVIEW_01_REMEDIATION.md) on branch `feat/review-01-phase-8-login-and-roles` (not merged yet). `npm run dev` and `start` use `-H 127.0.0.1`; `chroma-start` publishes `127.0.0.1:8000`; `proxy.ts` refuses a `Host` that is not this computer, and every route needs a signed-in user. Checked on a copy of the app: `lsof` showed the app on `127.0.0.1:3100` only, a request to the computer's LAN address was refused, and a spoofed `Host` got 403. **Not ticked:** the existing `chromadb` container was made with `-p 8000:8000` and keeps that until the operator runs `docker stop chromadb && docker rm chromadb && npm run chroma-start` (its data is in `.data/chroma`); port 8000 has not been checked with `lsof`. See [guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](../guides/ACCOUNTS_AND_ENCRYPTED_DATA.md).
 
 ### R02-C4 — Known-vulnerable dependencies, and an image optimizer open to any host
 

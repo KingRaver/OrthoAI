@@ -466,6 +466,8 @@ async function fetchJsonWithTimeout(url, init, timeoutMs = DEFAULT_TIMEOUT_MS) {
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
+        // R1-52: the app needs a signed-in clinician. Pass the session cookie as BENCHMARK_COOKIE (guides/ACCOUNTS_AND_ENCRYPTED_DATA.md).
+        ...(process.env.BENCHMARK_COOKIE ? { Cookie: process.env.BENCHMARK_COOKIE } : {}),
         ...(init?.headers || {}),
       },
     });

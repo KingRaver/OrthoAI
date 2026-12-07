@@ -49,6 +49,7 @@ export interface Conversation {
   tags?: string[];
   /** Patient case that owns this conversation; null for the no-patient chat. */
   owner_case_id?: string | null;
+  owner_user_id?: string | null;
 }
 
 /**

@@ -38,7 +38,7 @@ beforeAll(async () => {
   await memoryModule.initializeStorage();
   manager = new memoryModule.MemoryManager();
   const { getCaseManager } = await import('@/app/lib/cases');
-  makeCase = title => getCaseManager().createCase({ title });
+  makeCase = title => getCaseManager().createCase('test-user', { title });
 });
 
 afterAll(() => {
@@ -119,7 +119,7 @@ describe('R1-05: manual linking', () => {
 
     const a = makeCase('Link A');
     const b = makeCase('Link B');
-    const unowned = manager.createConversation('An unowned chat', 'm');
+    const unowned = manager.createConversation('An unowned chat', 'm', null, 'test-user');
 
     const linked = await link(a.id, unowned.id);
     expect(linked.status).toBe(201);
@@ -139,10 +139,10 @@ describe('R1-05: manual linking', () => {
 
     // A conversation left out of search before ownership existed can be claimed,
     // but stays out of search.
-    const legacy = manager.createConversation('Legacy chat', 'm');
+    const legacy = manager.createConversation('Legacy chat', 'm', null, 'test-user');
     memoryModule.getStorage().getDatabase().prepare('UPDATE conversations SET excluded_from_search = 1 WHERE id = ?').run(legacy.id);
     expect((await link(b.id, legacy.id)).status).toBe(201);
-    expect(memoryModule.getStorage().getSearchableConversationIds(b.id)).not.toContain(legacy.id);
+    expect(memoryModule.getStorage().getSearchableConversationIds(b.id, 'test-user')).not.toContain(legacy.id);
   });
 });
 
@@ -153,13 +153,13 @@ describe('R1-10: a patient\'s saved chat', () => {
 
     const a = makeCase('Chat A');
     const b = makeCase('Chat B');
-    const older = manager.createConversation('Older', 'm', a.id);
+    const older = manager.createConversation('Older', 'm', a.id, 'test-user');
     await manager.saveMessage(older.id, 'user', 'Older question');
     await new Promise(resolve => setTimeout(resolve, 5));
-    const newer = manager.createConversation('Newer', 'm', a.id);
+    const newer = manager.createConversation('Newer', 'm', a.id, 'test-user');
     await manager.saveMessage(newer.id, 'user', 'Newer question');
     await manager.saveMessage(newer.id, 'assistant', 'Newer answer');
-    const others = manager.createConversation('B chat', 'm', b.id);
+    const others = manager.createConversation('B chat', 'm', b.id, 'test-user');
     await manager.saveMessage(others.id, 'user', 'Only for B');
 
     const forA = (await (await get(a.id)).json()) as {
@@ -186,7 +186,7 @@ describe('R1-38: deleting a patient asks first', () => {
       DELETE(new NextRequest(`http://localhost/api/cases/${id}${confirm ? '?confirm=true' : ''}`, { method: 'DELETE' }), ctx(id));
 
     const patient = makeCase('Delete me');
-    const chat = manager.createConversation('Chat to delete', 'm', patient.id);
+    const chat = manager.createConversation('Chat to delete', 'm', patient.id, 'test-user');
     await manager.saveMessage(chat.id, 'user', 'one');
     await manager.saveMessage(chat.id, 'assistant', 'two');
 

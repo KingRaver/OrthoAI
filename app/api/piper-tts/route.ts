@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPiperService } from '@/app/lib/voice/server/piperService';
 import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRegistry';
@@ -36,6 +37,8 @@ function classifyTtsError(errorMessage: string): { status: number; message: stri
  * Returns list of available Piper voices
  */
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const completeRequest = beginTrackedRequest();
   try {
     if (isShuttingDown()) {
@@ -76,6 +79,8 @@ export async function GET(req: NextRequest) {
  * Returns: WAV audio synthesized by a persistent Piper worker
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const completeRequest = beginTrackedRequest();
   const requestStart = Date.now();
 

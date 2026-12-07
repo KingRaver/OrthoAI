@@ -10,6 +10,7 @@ Normative descriptions of system behavior. What the system is and how it must be
 |----------|------|--------|
 | Clinical Reasoning Benchmark (v1) | [`specs/CLINICAL_REASONING_BENCHMARK.md`](CLINICAL_REASONING_BENCHMARK.md) | complete |
 | Private Learning (design) | [`specs/PRIVATE_LEARNING.md`](PRIVATE_LEARNING.md) | draft |
+| Login, roles, ownership and encryption (design and as built) | [`specs/LOGIN_AND_ROLES.md`](LOGIN_AND_ROLES.md) | complete (built 2026-12-07) |
 
 Specs that stay beside the code:
 

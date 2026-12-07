@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getImagingManager } from '@/app/lib/imaging';
@@ -8,24 +9,28 @@ type RouteContext = {
 
 export const runtime = 'nodejs';
 
-export async function GET(_req: NextRequest, context: RouteContext) {
+export async function GET(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
   const imaging = getImagingManager();
-  const study = imaging.getStudy(id);
+  const study = imaging.getStudy(auth.user.id, id);
   if (!study) {
     return NextResponse.json({ error: 'study not found' }, { status: 404 });
   }
-  const annotations = imaging.listAnnotations(id);
+  const annotations = imaging.listAnnotations(auth.user.id, id);
   return NextResponse.json({ annotations });
 }
 
 export async function POST(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
   const body = await req.json();
   const imaging = getImagingManager();
-  const study = imaging.getStudy(id);
+  const study = imaging.getStudy(auth.user.id, id);
   if (!study) {
     return NextResponse.json({ error: 'study not found' }, { status: 404 });
   }
@@ -37,7 +42,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'annotation data is required' }, { status: 400 });
   }
 
-  const annotation = imaging.createAnnotation({
+  const annotation = imaging.createAnnotation(auth.user.id, {
     study_id: id,
     annotation_type: body.annotation_type,
     label: typeof body?.label === 'string' ? body.label : null,

@@ -69,7 +69,7 @@ beforeAll(async () => {
 
   await memoryModule.initializeStorage();
   const { getCaseManager } = await import('@/app/lib/cases');
-  makeCase = title => getCaseManager().createCase({ title });
+  makeCase = title => getCaseManager().createCase('test-user', { title });
 });
 
 afterAll(() => {
@@ -90,19 +90,19 @@ describe('REVIEW_01 memory search scope (E3, E3b)', () => {
       process.env.RAG_HYBRID = hybrid ? 'true' : 'false';
       const patientA = makeCase(`E3 A ${hybrid}`);
       const patientB = makeCase(`E3 B ${hybrid}`);
-      const chatA = manager.createConversation('A first chat', 'm', patientA.id);
+      const chatA = manager.createConversation('A first chat', 'm', patientA.id, 'test-user');
       await say(chatA.id, 'user', 'Zebrafish protocol notes for patient A');
-      const noPatientChat = manager.createConversation('General chat', 'm');
+      const noPatientChat = manager.createConversation('General chat', 'm', null, 'test-user');
       await say(noPatientChat.id, 'user', 'Zebrafish general teaching note with no patient');
 
       // Patient B's brand-new chat, which has no messages yet.
-      const chatB = manager.createConversation('B new chat', 'm', patientB.id);
+      const chatB = manager.createConversation('B new chat', 'm', patientB.id, 'test-user');
       const fromB = await manager.augmentWithMemory('zebrafish protocol', 5, chatB.id);
       expect(texts(fromB.retrieved_context)).not.toMatch(/patient A/);
       expect(texts(fromB.retrieved_context)).not.toMatch(/no patient/);
 
       // Control: patient A's own new chat does find patient A's older chat, and only that.
-      const chatA2 = manager.createConversation('A second chat', 'm', patientA.id);
+      const chatA2 = manager.createConversation('A second chat', 'm', patientA.id, 'test-user');
       const fromA = await manager.augmentWithMemory('zebrafish protocol', 5, chatA2.id);
       expect(texts(fromA.retrieved_context)).toMatch(/patient A/);
       expect(texts(fromA.retrieved_context)).not.toMatch(/no patient/);
@@ -112,9 +112,9 @@ describe('REVIEW_01 memory search scope (E3, E3b)', () => {
   it('E3b: a keyword search must name the conversations it may read; none, or an empty list, finds nothing', async () => {
     process.env.RAG_HYBRID = 'true';
     const patientA = makeCase('E3b A');
-    const chatA = manager.createConversation('E3b A chat', 'm', patientA.id);
+    const chatA = manager.createConversation('E3b A chat', 'm', patientA.id, 'test-user');
     await say(chatA.id, 'user', 'Quokka keyword text belonging to patient A');
-    const generalChat = manager.createConversation('E3b general', 'm');
+    const generalChat = manager.createConversation('E3b general', 'm', null, 'test-user');
     await say(generalChat.id, 'user', 'Quokka keyword text with no patient');
 
     const retrieval = new retrievalModule.ChromaRetrieval({} as never);
@@ -126,7 +126,7 @@ describe('REVIEW_01 memory search scope (E3, E3b)', () => {
     expect(texts(await retrieval.ftsSearch('quokka', [chatA.id]))).not.toMatch(/no patient/);
 
     // A search from the no-patient chat reads only conversations with no patient.
-    const askingChat = manager.createConversation('E3b asking', 'm');
+    const askingChat = manager.createConversation('E3b asking', 'm', null, 'test-user');
     const found = await manager.augmentWithMemory('quokka', 5, askingChat.id);
     expect(texts(found.retrieved_context)).toMatch(/no patient/);
     expect(texts(found.retrieved_context)).not.toMatch(/patient A/);
@@ -145,10 +145,10 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
 
     const doomed = makeCase('E5 patient to delete');
     const kept = makeCase('E5 patient to keep');
-    const doomedChat = manager.createConversation('Doomed chat', 'm', doomed.id);
+    const doomedChat = manager.createConversation('Doomed chat', 'm', doomed.id, 'test-user');
     await say(doomedChat.id, 'user', 'Quetzalcoatl was mentioned in this chat');
     await say(doomedChat.id, 'assistant', 'An answer that repeats Quetzalcoatl');
-    const keptChat = manager.createConversation('Kept chat', 'm', kept.id);
+    const keptChat = manager.createConversation('Kept chat', 'm', kept.id, 'test-user');
     await say(keptChat.id, 'user', 'Axolotl stays with the other patient');
 
     const storage = memoryModule.getStorage();
@@ -164,7 +164,7 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
       'clinical-consult', 'm', 0.9, 'positive', 50, doomedChat.id
     );
 
-    const result = await deleteCaseWithChats(doomed.id);
+    const result = await deleteCaseWithChats(doomed.id, 'test-user');
     expect(result.deleted).toBe(true);
     expect(result.conversationsDeleted).toBe(1);
     expect(result.warnings).toEqual([]);
@@ -192,10 +192,10 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
       .spyOn(ragModule.RAGManager.prototype, 'deleteConversationEmbeddings')
       .mockRejectedValue(new Error('Chroma is off'));
     const patient = makeCase('E5 chroma off');
-    const chat = manager.createConversation('Chroma off chat', 'm', patient.id);
+    const chat = manager.createConversation('Chroma off chat', 'm', patient.id, 'test-user');
     await say(chat.id, 'user', 'Some text');
 
-    const result = await deleteCaseWithChats(patient.id);
+    const result = await deleteCaseWithChats(patient.id, 'test-user');
     expect(result.deleted).toBe(true);
     expect(result.searchCopiesPending).toBe(1);
     expect(result.warnings.join(' ')).toMatch(/retried/);
@@ -207,21 +207,21 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
   });
 
   it('F11: deleting the profile while Chroma is off reports the error, and the search copy is deleted once Chroma returns', async () => {
-    await manager.saveUserProfile('Made-up profile text', true);
-    expect(memoryModule.getStorage().getUserProfile()).not.toBeNull();
+    await manager.saveUserProfile('test-user', 'Made-up profile text', true);
+    expect(memoryModule.getStorage().getUserProfile('test-user')).not.toBeNull();
 
     // Real Chroma client pointed at a port nothing listens on.
-    const result = await manager.clearUserProfile();
+    const result = await manager.clearUserProfile('test-user');
     expect(result.complete).toBe(false);
     expect(result.error).toBeTruthy();
-    expect(memoryModule.getStorage().getUserProfile()).toBeNull();
+    expect(memoryModule.getStorage().getUserProfile('test-user')).toBeNull();
     expect(
-      memoryModule.getStorage().listPendingChromaDeletions().some(p => p.target === 'profile_default')
+      memoryModule.getStorage().listPendingChromaDeletions().some(p => p.target === 'profile_test-user')
     ).toBe(true);
 
     // The API reports it instead of returning success.
     const { DELETE } = await import('@/app/api/profile/route');
-    const response = await DELETE();
+    const response = await DELETE(new Request('http://localhost/api/profile', { method: 'DELETE' }));
     expect(response.status).toBe(502);
     expect(((await response.json()) as { error: string }).error).toMatch(/search copy/);
 
@@ -231,7 +231,7 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
       deleted.push(id);
     });
     const retried = await manager.retryPendingDeletions();
-    expect(deleted).toContain('profile_default');
+    expect(deleted).toContain('profile_test-user');
     expect(retried.remaining).toBe(0);
   });
 });

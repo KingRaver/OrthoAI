@@ -137,11 +137,11 @@ Start Docker Desktop before running ChromaDB.
 
 ## 7) Start ChromaDB (vector store)
 
-> **Network exposure:** `npm run dev`, `npm run start` and `npm run chroma-start`
-> listen on every network interface, and no API route checks who is calling.
-> Anyone who can reach the machine can read, export and delete patient cases and
-> query stored message text
-> ([REVIEW_02 C3](../audits/REVIEW_02.md#r02-c3--the-app-and-chroma-listen-on-every-network-interface-with-no-authentication)).
+> **Network exposure (changed 2026-12-07, R02-C3, R1-52):** `npm run dev` and `npm run start`
+> listen on `127.0.0.1` only, and every page and API route needs a signed-in user
+> ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](ACCOUNTS_AND_ENCRYPTED_DATA.md)). A ChromaDB
+> container made before this change was published on every interface: remove and
+> recreate it once (`docker stop chromadb && docker rm chromadb && npm run chroma-start`).
 > The commands below listen on this machine only.
 
 Create the container, published on `127.0.0.1` only:
@@ -179,14 +179,16 @@ vectors, so memory search does not find earlier messages. Starting
 
 ```zsh
 npm install
-npm run dev -- -H 127.0.0.1
+npm run auth:users -- create <name> --role clinician   # once; add --claim-existing if the computer already has data
+npm run data:setup                                      # once: the encrypted disk image for .data
+npm run dev
 ```
 
-Open:
-`http://127.0.0.1:3000`
+`npm run dev` and `npm run start` already bind to `127.0.0.1`, and refuse to run unless
+`.data` is on the mounted encrypted image (`npm run data:mount`). Open
+`http://127.0.0.1:3000` and sign in. Details: [ACCOUNTS_AND_ENCRYPTED_DATA.md](ACCOUNTS_AND_ENCRYPTED_DATA.md).
 
-For a production build, run `npm run build`, then
-`npm run start -- -H 127.0.0.1`.
+For a production build, run `npm run build`, then `npm run start`.
 
 ## 9) Optional: the privacy helper for learning
 

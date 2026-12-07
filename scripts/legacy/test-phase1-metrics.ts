@@ -5,6 +5,9 @@ import { initializeStorage, getMemoryManager } from '../../app/lib/memory';
 import { getValidatedMemoryConfig } from '../../app/lib/memory/config';
 import { getMetricsSummary, getDailyMetrics } from '../../app/lib/memory/metrics';
 
+// R1-53: memory is kept per user, so this script uses one fixed user id.
+const SCRIPT_USER = 'legacy-script-user';
+
 async function testPhase1() {
   console.log('======================================');
   console.log('Phase 1: Baseline Metrics - Test Script');
@@ -30,7 +33,7 @@ async function testPhase1() {
 
   // 3. Create test conversation and messages
   console.log('3. Creating test conversation...');
-  const conversation = memory.createConversation('Phase 1 Test Conversation', 'qwen2.5-coder:7b');
+  const conversation = memory.createConversation('Phase 1 Test Conversation', 'qwen2.5-coder:7b', null, SCRIPT_USER);
   console.log(`✓ Created conversation: ${conversation.id}\n`);
 
   console.log('4. Adding test messages...');
@@ -98,15 +101,15 @@ async function testPhase1() {
 
   // 7. Test profile consent methods
   console.log('8. Testing profile consent...');
-  const initialConsent = memory.isProfileConsentGranted();
+  const initialConsent = memory.isProfileConsentGranted(SCRIPT_USER);
   console.log(`  - Initial consent: ${initialConsent}`);
 
-  memory.setProfileConsent(true);
-  const afterSetConsent = memory.isProfileConsentGranted();
+  memory.setProfileConsent(SCRIPT_USER, true);
+  const afterSetConsent = memory.isProfileConsentGranted(SCRIPT_USER);
   console.log(`  - After setting true: ${afterSetConsent}`);
 
-  memory.setProfileConsent(false);
-  const afterClearConsent = memory.isProfileConsentGranted();
+  memory.setProfileConsent(SCRIPT_USER, false);
+  const afterClearConsent = memory.isProfileConsentGranted(SCRIPT_USER);
   console.log(`  - After setting false: ${afterClearConsent}`);
   console.log('✓ Consent methods working\n');
 

@@ -102,23 +102,27 @@ export class CaseManager {
     return getStorage().getDatabase();
   }
 
-  listCases(limit = 50, offset = 0): PatientCase[] {
+  // R1-53: every method takes the signed-in user first and sees only that user's patients.
+  // A patient that belongs to someone else is treated exactly like one that does not exist.
+
+  listCases(userId: string, limit = 50, offset = 0): PatientCase[] {
     const stmt = this.db.prepare(`
       SELECT * FROM patient_cases
+      WHERE owner_user_id = ?
       ORDER BY updated_at DESC
       LIMIT ? OFFSET ?
     `);
-    const rows = stmt.all(limit, offset) as DbCaseRow[];
+    const rows = stmt.all(userId, limit, offset) as DbCaseRow[];
     return rows.map(row => this.mapCase(row));
   }
 
-  createCase(input: CaseCreateInput): PatientCase {
+  createCase(userId: string, input: CaseCreateInput): PatientCase {
     const id = generateId('case');
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO patient_cases
-      (id, title, status, demographics, history, complaints, imaging, labs, medications, allergies, tags, made_up, exclude_from_learning, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, title, status, demographics, history, complaints, imaging, labs, medications, allergies, tags, made_up, exclude_from_learning, created_at, updated_at, owner_user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const madeUp = input.made_up === true;
     // D18: a real patient is out of learning by default; a made-up one is in.
@@ -139,21 +143,22 @@ export class CaseManager {
       madeUp ? 1 : 0,
       excluded ? 1 : 0,
       now,
-      now
+      now,
+      userId
     );
 
-    return this.getCase(id)!;
+    return this.getCase(userId, id)!;
   }
 
-  getCase(caseId: string): PatientCase | null {
-    const stmt = this.db.prepare(`SELECT * FROM patient_cases WHERE id = ?`);
-    const row = stmt.get(caseId) as DbCaseRow | undefined;
+  getCase(userId: string, caseId: string): PatientCase | null {
+    const stmt = this.db.prepare(`SELECT * FROM patient_cases WHERE id = ? AND owner_user_id = ?`);
+    const row = stmt.get(caseId, userId) as DbCaseRow | undefined;
     if (!row) return null;
     return this.mapCase(row);
   }
 
-  updateCase(caseId: string, updates: CaseUpdateInput): PatientCase | null {
-    const existing = this.getCase(caseId);
+  updateCase(userId: string, caseId: string, updates: CaseUpdateInput): PatientCase | null {
+    const existing = this.getCase(userId, caseId);
     if (!existing) return null;
 
     const next = {
@@ -180,7 +185,7 @@ export class CaseManager {
           made_up = ?,
           exclude_from_learning = ?,
           updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND owner_user_id = ?
     `);
 
     stmt.run(
@@ -197,19 +202,21 @@ export class CaseManager {
       next.made_up ? 1 : 0,
       next.exclude_from_learning ? 1 : 0,
       new Date().toISOString(),
-      caseId
+      caseId,
+      userId
     );
 
-    return this.getCase(caseId);
+    return this.getCase(userId, caseId);
   }
 
-  deleteCase(caseId: string): boolean {
-    const stmt = this.db.prepare(`DELETE FROM patient_cases WHERE id = ?`);
-    const result = stmt.run(caseId);
+  deleteCase(userId: string, caseId: string): boolean {
+    const stmt = this.db.prepare(`DELETE FROM patient_cases WHERE id = ? AND owner_user_id = ?`);
+    const result = stmt.run(caseId, userId);
     return result.changes > 0;
   }
 
-  listEvents(caseId: string): CaseEvent[] {
+  listEvents(userId: string, caseId: string): CaseEvent[] {
+    if (!this.getCase(userId, caseId)) return [];
     const stmt = this.db.prepare(`
       SELECT * FROM case_events
       WHERE case_id = ?
@@ -219,7 +226,8 @@ export class CaseManager {
     return rows.map(row => this.mapEvent(row));
   }
 
-  addEvent(caseId: string, input: CaseEventInput): CaseEvent {
+  addEvent(userId: string, caseId: string, input: CaseEventInput): CaseEvent {
+    if (!this.getCase(userId, caseId)) throw new CaseLinkError('case_not_found', `Patient case not found: ${caseId}`);
     const id = generateId('event');
     const now = new Date().toISOString();
 
@@ -239,12 +247,16 @@ export class CaseManager {
       now
     );
 
-    return this.getEvent(id)!;
+    return this.getEvent(userId, id)!;
   }
 
-  getEvent(eventId: string): CaseEvent | null {
-    const stmt = this.db.prepare(`SELECT * FROM case_events WHERE id = ?`);
-    const row = stmt.get(eventId) as DbEventRow | undefined;
+  getEvent(userId: string, eventId: string): CaseEvent | null {
+    const stmt = this.db.prepare(`
+      SELECT e.* FROM case_events e
+      JOIN patient_cases c ON c.id = e.case_id
+      WHERE e.id = ? AND c.owner_user_id = ?
+    `);
+    const row = stmt.get(eventId, userId) as DbEventRow | undefined;
     if (!row) return null;
     return this.mapEvent(row);
   }
@@ -254,8 +266,8 @@ export class CaseManager {
    * as owner. Throws CaseLinkError: 404 if either is missing, 409 if another
    * patient already owns the conversation.
    */
-  linkConversation(caseId: string, conversationId: string): CaseConversationLink {
-    const outcome = getStorage().claimConversation(caseId, conversationId);
+  linkConversation(userId: string, caseId: string, conversationId: string): CaseConversationLink {
+    const outcome = getStorage().claimConversation(caseId, conversationId, userId);
     if (outcome === 'case_not_found') {
       throw new CaseLinkError('case_not_found', `Patient case not found: ${caseId}`);
     }
@@ -280,7 +292,8 @@ export class CaseManager {
     };
   }
 
-  listLinkedConversations(caseId: string): CaseConversationLink[] {
+  listLinkedConversations(userId: string, caseId: string): CaseConversationLink[] {
+    if (!this.getCase(userId, caseId)) return [];
     const stmt = this.db.prepare(`
       SELECT * FROM case_conversations
       WHERE case_id = ?
@@ -294,10 +307,10 @@ export class CaseManager {
     }));
   }
 
-  exportSummary(caseId: string): string | null {
-    const patientCase = this.getCase(caseId);
+  exportSummary(userId: string, caseId: string): string | null {
+    const patientCase = this.getCase(userId, caseId);
     if (!patientCase) return null;
-    const events = this.listEvents(caseId);
+    const events = this.listEvents(userId, caseId);
 
     const lines = [
       `Case: ${patientCase.title}`,

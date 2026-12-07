@@ -1,7 +1,9 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { strategyManager } from '@/app/lib/strategy/manager';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
+import { getStorage } from '@/app/lib/memory';
 
 /**
  * Feedback API Endpoint
@@ -18,6 +20,8 @@ import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
  */
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const {
       messageId,
@@ -43,6 +47,13 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    // R1-53: a vote can only be tied to a conversation the signed-in user owns.
+    const ownedConversationId =
+      typeof conversationId === 'string' &&
+      getStorage().getConversationOwnership(conversationId)?.ownerUserId === auth.user.id
+        ? conversationId
+        : undefined;
 
     // Calculate quality score based on feedback
     const qualityScore = feedback === 'positive' ? 0.95 : feedback === 'negative' ? 0.3 : 0.7;
@@ -100,7 +111,7 @@ export async function POST(req: NextRequest) {
           qualityScore,
           feedback,
           complexity,
-          typeof conversationId === 'string' ? conversationId : undefined
+          ownedConversationId
         )
       );
     }

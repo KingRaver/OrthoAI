@@ -1,9 +1,12 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCodeLookupManager } from '@/app/lib/codes';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const searchParams = req.nextUrl.searchParams;
     const query = searchParams.get('q');
@@ -46,6 +49,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const body = await req.json();
     const { codes } = body;

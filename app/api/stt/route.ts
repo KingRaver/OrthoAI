@@ -1,4 +1,5 @@
 // app/api/stt/route.ts
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSttService } from '@/app/lib/voice/server/sttService';
 import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRegistry';
@@ -45,6 +46,8 @@ function classifySttError(errorMessage: string): { status: number; message: stri
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const completeRequest = beginTrackedRequest();
   const requestStart = Date.now();
 

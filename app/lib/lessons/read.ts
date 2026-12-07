@@ -4,12 +4,16 @@
  */
 import { LessonStore, type StoredLesson } from './store';
 
-export function loadActiveLessons(): StoredLesson[] {
+/**
+ * R1-53, D19: a lesson drawn from patients reaches only the user whose patients support it. A benchmark or operator
+ * lesson (no owner) reaches everyone. A lesson whose owner is someone else is never returned.
+ */
+export function loadActiveLessons(userId: string): StoredLesson[] {
   if (process.env.LESSONS_ENABLED === 'false') return [];
   let store: LessonStore | null = null;
   try {
     store = new LessonStore();
-    return store.listActiveLessons();
+    return store.listActiveLessons().filter(lesson => lesson.ownerUserId == null || lesson.ownerUserId === userId);
   } catch {
     return [];
   } finally {

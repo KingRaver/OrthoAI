@@ -7,9 +7,9 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "next dev",
+    "dev": "ORTHOAI_REQUIRE_ENCRYPTED_DATA=${ORTHOAI_REQUIRE_ENCRYPTED_DATA:-true} next dev -H 127.0.0.1",
     "build": "next build --webpack",
-    "start": "next start",
+    "start": "ORTHOAI_REQUIRE_ENCRYPTED_DATA=${ORTHOAI_REQUIRE_ENCRYPTED_DATA:-true} next start -H 127.0.0.1",
     "lint": "eslint . --ext .ts,.tsx --fix",
     "type-check": "next typegen && tsc --noEmit",
     "test": "vitest",
@@ -17,6 +17,12 @@
     "test:coverage": "vitest run --coverage",
     "memory:fts:check": "node scripts/fts-integrity-check.mjs",
     "memory:fts:rebuild": "node scripts/rebuild-messages-fts.mjs",
+    "auth:users": "node scripts/auth/users.mjs",
+    "data:setup": "node scripts/data/cli.mjs setup",
+    "data:mount": "node scripts/data/cli.mjs mount",
+    "data:unmount": "node scripts/data/cli.mjs unmount",
+    "data:status": "node scripts/data/cli.mjs status",
+    "data:backup": "node scripts/data/cli.mjs backup",
     "memory:canary:report": "node scripts/memory-canary-report.mjs",
     "memory:benchmark:retrieval": "node scripts/memory-retrieval-benchmark.mjs",
     "benchmark:clinical:decision-support": "node scripts/benchmark-clinical-decision-support.mjs",
@@ -27,7 +33,7 @@
     "benchmark:clinical:gate": "node scripts/benchmark-clinical-reasoning.mjs --enforce-gates --fail-on-regression",
     "analyze": "next build && npx @next/bundle-analyzer dist",
     "preview": "next build && next start",
-    "chroma-start": "docker start chromadb || docker run -d --name chromadb -p 8000:8000 -v $(pwd)/.data/chroma:/chroma/chroma chromadb/chroma:latest",
+    "chroma-start": "node scripts/data/cli.mjs require && (docker start chromadb || docker run -d --name chromadb -p 127.0.0.1:8000:8000 -v $(pwd)/.data/chroma:/chroma/chroma chromadb/chroma:latest)",
     "chroma-stop": "docker stop chromadb"
   },
   "dependencies": {

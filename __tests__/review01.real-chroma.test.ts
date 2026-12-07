@@ -71,7 +71,7 @@ beforeAll(async () => {
   rag = new RAGManager(undefined, collectionName);
   await rag.initialize();
   const { getCaseManager } = await import('@/app/lib/cases');
-  makeCase = title => getCaseManager().createCase({ title });
+  makeCase = title => getCaseManager().createCase('test-user', { title });
 });
 
 afterAll(async () => {
@@ -98,9 +98,9 @@ describeReal('REVIEW_01 against a real Chroma server', () => {
         const manager = new memoryModule.MemoryManager();
         const patientA = makeCase(`Real A ${tag}`);
         const patientB = makeCase(`Real B ${tag}`);
-        const chatA = manager.createConversation('A chat', 'm', patientA.id);
-        const chatB = manager.createConversation('B chat', 'm', patientB.id);
-        const general = manager.createConversation('General chat', 'm');
+        const chatA = manager.createConversation('A chat', 'm', patientA.id, 'test-user');
+        const chatB = manager.createConversation('B chat', 'm', patientB.id, 'test-user');
+        const general = manager.createConversation('General chat', 'm', null, 'test-user');
         const unrelated = (label: string) => `Okapi ${label} ${tag} protocol notes. `.repeat(3);
         await saveAndEmbed(chatA.id, unrelated('alpha-patient'));
         await saveAndEmbed(chatB.id, unrelated('beta-patient'));
@@ -110,17 +110,17 @@ describeReal('REVIEW_01 against a real Chroma server', () => {
           texts(await rag.retrieveSimilarMessages('okapi protocol notes', 10, conversationId, false));
 
         // New chats: nothing of the other owners shows, the owner's own chats do.
-        const newA = manager.createConversation('A new chat', 'm', patientA.id);
+        const newA = manager.createConversation('A new chat', 'm', patientA.id, 'test-user');
         const foundByA = await ask(newA.id);
         expect(foundByA).toMatch(/alpha-patient/);
         expect(foundByA).not.toMatch(/beta-patient|general-teaching/);
 
-        const newB = manager.createConversation('B new chat', 'm', patientB.id);
+        const newB = manager.createConversation('B new chat', 'm', patientB.id, 'test-user');
         const foundByB = await ask(newB.id);
         expect(foundByB).toMatch(/beta-patient/);
         expect(foundByB).not.toMatch(/alpha-patient|general-teaching/);
 
-        const newGeneral = manager.createConversation('General new chat', 'm');
+        const newGeneral = manager.createConversation('General new chat', 'm', null, 'test-user');
         const foundByGeneral = await ask(newGeneral.id);
         expect(foundByGeneral).toMatch(/general-teaching/);
         expect(foundByGeneral).not.toMatch(/alpha-patient|beta-patient/);
@@ -135,8 +135,8 @@ describeReal('REVIEW_01 against a real Chroma server', () => {
     process.env.RAG_CHUNKING = 'true';
     const manager = new memoryModule.MemoryManager();
     const patient = makeCase('Real delete patient');
-    const chat = manager.createConversation('Delete chat', 'm', patient.id);
-    const other = manager.createConversation('Other chat', 'm', makeCase('Real other patient').id);
+    const chat = manager.createConversation('Delete chat', 'm', patient.id, 'test-user');
+    const other = manager.createConversation('Other chat', 'm', makeCase('Real other patient').id, 'test-user');
     await saveAndEmbed(chat.id, 'Quetzalcoatl delete test. '.repeat(40));
     await saveAndEmbed(other.id, 'Axolotl stays. '.repeat(10));
 
@@ -155,7 +155,7 @@ describeReal('REVIEW_01 against a real Chroma server', () => {
     expect((await retrieval.getStats()).count).toBeLessThan(before);
 
     // A document copy (the profile) is deleted for real too, with no error.
-    await rag.upsertUserProfileEmbedding('Made-up profile');
-    await expect(rag.deleteUserProfileEmbedding()).resolves.toBeUndefined();
+    await rag.upsertUserProfileEmbedding('test-user', 'Made-up profile');
+    await expect(rag.deleteUserProfileEmbedding('test-user')).resolves.toBeUndefined();
   });
 });

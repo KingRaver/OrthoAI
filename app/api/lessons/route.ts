@@ -3,6 +3,7 @@
  * names), the answers flagged by a "not helpful" vote, and the autonomy policy (read only: no request here can raise a level).
  * POST: approve, reject, undo, or edit one lesson. An edited lesson goes through every check again.
  */
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { correctionsForLesson, lessonSupport } from '@/app/lib/clinical/lessonSources';
@@ -14,12 +15,19 @@ import { approveLesson, editLesson, policyFromEnv, rejectLesson, undoLesson } fr
 import { LessonStore, LessonStoreRefusal } from '@/app/lib/lessons/store';
 import { makePrivacyCheck } from '@/app/lib/lessons/privacyStack';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireUser(request, { roles: ['reviewer', 'operator'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const support = new Map(lessonSupport().map(row => [row.lessonId, row]));
   const body = withLessonStore(store => {
+    // R1-53, Q14: a reviewer sees lessons and counts, never whose patients they came from.
     const present = (status: 'pending' | 'active' | 'retired') =>
-      store.listByStatus(status).map(lesson => ({
+      store.listByStatus(status).map(stored => {
+        const lesson = { ...stored };
+        delete lesson.ownerUserId;
+        return lesson;
+      }).map(lesson => ({
         ...lesson,
         checks: store.listChecks(lesson.id),
         audit: store.listAudit(lesson.id),
@@ -37,6 +45,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['operator'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const body = (await req.json().catch(() => null)) as { action?: string; lessonId?: string; situation?: string; advice?: string; reason?: string } | null;
   if (!body || typeof body.lessonId !== 'string' || typeof body.action !== 'string') {

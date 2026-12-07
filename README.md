@@ -163,7 +163,7 @@ CHROMA_PORT=8000
 
 ### 7. Start ChromaDB (Vector Store)
 
-> **Network exposure:** `npm run dev`, `npm run start` and `npm run chroma-start` listen on every network interface, and no API route checks who is calling. Anyone who can reach the machine can read, export and delete patient cases and query stored message text ([REVIEW_02 C3](audits/REVIEW_02.md#r02-c3--the-app-and-chroma-listen-on-every-network-interface-with-no-authentication)). The commands in steps 7 and 8 listen on this machine only.
+> **Network exposure (changed 2026-12-07):** `npm run dev` and `npm run start` listen on `127.0.0.1` only, and every page and API route needs a signed-in user ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md)). A ChromaDB container made before this change is still published on every interface: remove it and recreate it once, as that guide says.
 
 ```bash
 docker run -d --name chromadb -p 127.0.0.1:8000:8000 -v "$(pwd)/.data/chroma:/chroma/chroma" chromadb/chroma:latest
@@ -174,10 +174,12 @@ Afterwards `npm run chroma-start` restarts that container with the same port set
 ### 8. Run the Application
 
 ```bash
-npm run dev -- -H 127.0.0.1
+npm run auth:users -- create <name> --role clinician   # once. Add --claim-existing if the computer already has data
+npm run data:setup                                      # once: an encrypted disk image for .data
+npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000)
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) and sign in. `npm run dev` refuses to run unless `.data` is on the mounted encrypted image (`npm run data:mount`); see [guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md).
 
 ## Configuration
 
@@ -215,15 +217,17 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start development server (all interfaces; add `-- -H 127.0.0.1`) |
+| `npm run dev` | Start development server on `127.0.0.1`. Needs a signed-in user, and `.data` on the encrypted image |
 | `npm run build` | Build for production |
-| `npm run start` | Start production server (all interfaces; add `-- -H 127.0.0.1`) |
+| `npm run start` | Start production server on `127.0.0.1`. Same rules as `dev` |
+| `npm run auth:users -- <command>` | Create, disable, reset or list users (the only way to make an account) |
+| `npm run data:setup`, `data:mount`, `data:unmount`, `data:status`, `data:backup` | The encrypted data image |
 | `npm run lint` | Run ESLint **and rewrite files** (`--fix`). To check only, run `npx eslint .` |
 | `npm run type-check` | TypeScript type checking |
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
 | `npm run test:coverage` | Does not run: `@vitest/coverage-v8` is not declared |
-| `npm run chroma-start` | Start the ChromaDB container (a new one is published on all interfaces) |
+| `npm run chroma-start` | Start the ChromaDB container (a new one is published on `127.0.0.1` only; refuses to run unless `.data` is on the encrypted image) |
 | `npm run chroma-stop` | Stop ChromaDB container |
 | `npm run memory:fts:check` | Check full-text index integrity |
 | `npm run memory:fts:rebuild` | Rewrite the full-text index, after a backup |

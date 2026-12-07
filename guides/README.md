@@ -16,6 +16,7 @@ Setup, operation, runbooks, and configuration. How to run, test, or operate the 
 | Memory System Files Manifest | [`guides/MEMORY_FILE_MANIFEST.md`](MEMORY_FILE_MANIFEST.md) | superseded-by app/lib/memory/README.md |
 | Quick Test Script | [`guides/VOICE_QUICK_TEST.md`](VOICE_QUICK_TEST.md) | superseded-by app/lib/voice/README.md |
 | Deep Learning Integration with LLM Pipeline | [`guides/DL_CODEGEN_INTEGRATION.md`](DL_CODEGEN_INTEGRATION.md) | superseded-by app/lib/dl-codegen/README.md |
+| Accounts, login and encrypted data | [`guides/ACCOUNTS_AND_ENCRYPTED_DATA.md`](ACCOUNTS_AND_ENCRYPTED_DATA.md) | complete |
 | Configuration | [`guides/CONFIGURATION.md`](CONFIGURATION.md) | complete |
 | Testing | [`guides/TESTING.md`](TESTING.md) | complete |
 

@@ -11,6 +11,7 @@ export type ChatScopeResult =
   | { ok: false; status: 404 | 409 | 500; error: string };
 
 export function validateChatScope(
+  userId: string,
   caseId: string | null | undefined,
   conversationId: string | null | undefined
 ): ChatScopeResult {
@@ -18,7 +19,7 @@ export function validateChatScope(
 
   if (caseId) {
     try {
-      patientCase = getCaseManager().getCase(caseId);
+      patientCase = getCaseManager().getCase(userId, caseId);
     } catch (error) {
       console.error('[Case] Could not load patient details:', error);
       return {
@@ -34,7 +35,8 @@ export function validateChatScope(
 
   if (conversationId) {
     const ownership = getStorage().getConversationOwnership(conversationId);
-    if (!ownership) {
+    // R1-53: another user's conversation looks the same as one that does not exist.
+    if (!ownership || ownership.ownerUserId !== userId) {
       return { ok: false, status: 404, error: 'Conversation not found.' };
     }
     const expectedOwner = caseId || null;

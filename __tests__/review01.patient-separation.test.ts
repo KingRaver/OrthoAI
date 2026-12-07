@@ -94,7 +94,7 @@ beforeAll(async () => {
   storageDb = () => memory.getStorage().getDatabase();
 
   const { getCaseManager } = await import('@/app/lib/cases');
-  makeCase = title => getCaseManager().createCase({ title });
+  makeCase = title => getCaseManager().createCase('test-user', { title });
 
   StrategyAnalyticsClass = (await import('@/app/lib/strategy/analytics/tracker')).StrategyAnalytics;
   const { strategyManager } = await import('@/app/lib/strategy/manager');

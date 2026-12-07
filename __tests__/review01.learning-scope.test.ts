@@ -61,7 +61,7 @@ afterAll(() => {
 
 /** A patient with one correction, in learning, real or made-up. */
 function patient(title: string, madeUp = false) {
-  const created = cases.getCaseManager().createCase({ title, made_up: madeUp, exclude_from_learning: false });
+  const created = cases.getCaseManager().createCase('test-user', { title, made_up: madeUp, exclude_from_learning: false });
   const correction = learning.addCorrection({
     caseId: created.id,
     sourceMessage: `Answer for ${title}`,
@@ -82,18 +82,18 @@ function activeLesson(store: InstanceType<typeof LessonStoreClass>, from: Array<
 describe('REVIEW_01 R1-55: made-up mark and exclude switch', () => {
   it('a real patient is real and out of learning by default; a made-up patient is in; the switch is explicit', () => {
     const manager = cases.getCaseManager();
-    const real = manager.createCase({ title: 'R1-55 real' });
+    const real = manager.createCase('test-user', { title: 'R1-55 real' });
     expect(real).toMatchObject({ made_up: false, exclude_from_learning: true });
-    const invented = manager.createCase({ title: 'R1-55 invented', made_up: true });
+    const invented = manager.createCase('test-user', { title: 'R1-55 invented', made_up: true });
     expect(invented).toMatchObject({ made_up: true, exclude_from_learning: false });
-    const realIn = manager.createCase({ title: 'R1-55 real in', exclude_from_learning: false });
+    const realIn = manager.createCase('test-user', { title: 'R1-55 real in', exclude_from_learning: false });
     expect(realIn).toMatchObject({ made_up: false, exclude_from_learning: false });
   });
 
   it('an excluded patient\'s correction is never read, never recorded as a source, and never counted', () => {
     const manager = cases.getCaseManager();
     const kept = patient('R1-55 kept');
-    const out = manager.createCase({ title: 'R1-55 excluded' }); // real: excluded by default
+    const out = manager.createCase('test-user', { title: 'R1-55 excluded' }); // real: excluded by default
     const hidden = learning.addCorrection({ caseId: out.id, sourceMessage: 'Quillfeather question', correctedRecommendation: 'Quillfeather answer' });
 
     const read = sources.listLearningCorrections();
@@ -125,7 +125,7 @@ describe('REVIEW_01 R1-55: made-up mark and exclude switch', () => {
     const ok = await patch({ exclude_from_learning: true });
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { case: { exclude_from_learning: boolean } }).case.exclude_from_learning).toBe(true);
-    expect(cases.getCaseManager().getCase(body.case.id)?.exclude_from_learning).toBe(true);
+    expect(cases.getCaseManager().getCase('test-user', body.case.id)?.exclude_from_learning).toBe(true);
   });
 });
 
@@ -179,7 +179,7 @@ describe('REVIEW_01 R1-47: forgetting', () => {
       expect(store.getLesson(id)?.status).toBe('active');
     });
     // One of the three is now marked real: the whole lesson is on the strict profile and falls below 7.
-    const flipped = forgetting.applyLearningScope(made[0].id, { madeUp: false });
+    const flipped = forgetting.applyLearningScope('test-user', made[0].id, { madeUp: false });
     expect(flipped?.lessonsRetired).toEqual([id]);
     withStore(store => expect(store.getLesson(id)?.status).toBe('retired'));
   });

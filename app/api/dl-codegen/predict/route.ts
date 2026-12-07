@@ -1,10 +1,13 @@
 // app/api/dl-codegen/predict/route.ts
 // R1-34: off (HTTP 410) unless ENABLE_DL_CODEGEN=true.
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { isDlCodegenEnabled } from '@/app/lib/dl-codegen/config';
 import DLCodeGen from '@/app/lib/dl-codegen';
 
 export async function POST(request: NextRequest) {
+  const auth = await requireUser(request, { roles: ['operator'] });
+  if (!auth.ok) return auth.response;
   if (!isDlCodegenEnabled()) {
     return NextResponse.json(
       { error: 'DL codegen is disabled in OrthoAI' },
