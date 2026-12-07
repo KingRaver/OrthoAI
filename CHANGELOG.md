@@ -1,5 +1,10 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 follow-up plan)
+
+### Added
+- [REVIEW_01 follow-up remediation plan](plans/REVIEW_01_REMEDIATION.md#follow-up-remediation--2026-12-07) with 12 tasks covering lesson approval and ownership, encrypted storage, retrieval and deletion, research consent, and release checks.
+
 ## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 8: login, roles, ownership, encrypted data)
 
 Design approved by the operator the same day ([specs/LOGIN_AND_ROLES.md](specs/LOGIN_AND_ROLES.md), section 11 lists where the build differs). Runbook: [guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md).

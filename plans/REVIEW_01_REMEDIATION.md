@@ -1431,3 +1431,111 @@ Each row names the original checklist line, evidence and remaining work. Roadmap
 | [RM-9-12](ROADMAP.md#L332) Measure how often the checker is right when it flags a claim. A checker can be wrong too: one 2026 cardiology study found checkers right only 45–51% of the time when they flagged a hallucination (arXiv 2611.34427). | Open | Postponed | No dedicated checker is available for precision measurement. The live experiments recorded to date evaluate generation or lesson drafts. [ROADMAP.md](./ROADMAP.md#L332), [REVIEW_01_REMEDIATION.md](./REVIEW_01_REMEDIATION.md#L657) |
 | [RM-9-13](ROADMAP.md#L333) Compare answers with and without the checker on the benchmark cases. | Open | Postponed | No controlled benchmark compares the same answers with and without the proposed checker. [ROADMAP.md](./ROADMAP.md#L333), [benchmark-clinical-reasoning.mjs](../scripts/benchmark-clinical-reasoning.mjs) |
 | [RM-9-14](ROADMAP.md#L334) Measure the added wait per answer and the gain from running both drafts at the same time on two Macs. | Open | Postponed | The single-machine timings do not establish checker overhead or the gain from parallel drafts on separate Macs. [ROADMAP.md](./ROADMAP.md#L334), [REVIEW_01_REMEDIATION.md](./REVIEW_01_REMEDIATION.md#L705) |
+
+## Follow-up remediation — 2026-12-07
+
+Status: draft
+
+**Goal:** close the gaps found after Phases 5 to 8, then establish what is ready for a second clinician or for learning from real corrections. The review used `24113c7`, which has the same files as [`main` at `f835505`](https://github.com/KingRaver/OrthoAI/commit/f835505d54490800d745a15fc06d6c01a3da0565) after PR #79. The baseline passed 576 tests with 13 skipped, TypeScript, and ESLint with six warnings. The draft case linter still reported one error. The earlier implementation audit records its own baseline at `b915b69`.
+
+| Phase | What it fixes | Tasks | Order |
+|---|---|---|---|
+| 9 | Lesson approval and ownership, and where data is written | R1-57 to R1-60 | First PR |
+| 10 | Search exclusion, deletion recovery, and queued research | R1-61 to R1-63 | Next PR. Uses Phase 9's ownership and storage rules. |
+| 11 | Scoring, privacy, and drift checks | R1-64 to R1-66 | Start scorer work in parallel if useful. Finish it before measuring drift. |
+| 12 | Review tooling and release evidence | R1-67 and R1-68 | Finish after the relevant fixes pass. |
+
+Use the [existing task format](#how-to-use-this-plan). Each task needs a failing check or recorded before result, a passing after result, and a Landed SHA after merge. Keep synthetic data for the checks below. D15 still governs adding a second user. D26 governs any move from rehearsal to learning from real corrections.
+
+### Phase 9 — Lesson approval, ownership and encrypted storage
+
+- [ ] **R1-57** Require complete checks before a lesson can become active.
+  - **Why**: manual approval checks only for recorded failures. An existing route test creates a pending lesson with zero verdicts and expects approval to succeed. The edit path reruns format and privacy but does not run the paired benchmark. [Approval logic](../app/lib/lessons/approval.ts#L89), [route test](../__tests__/review01.lesson-approval.test.ts#L225).
+  - **Fix**: enforce the same required checks for manual and automatic activation. Tie passing verdicts to the exact lesson version. An edit creates a pending replacement that runs format, source, privacy and paired benchmark checks. Keep the prior active lesson until a checked replacement can take over.
+  - **Done when**: approval returns a clear refusal for a missing, running, failed or stale check. A checked lesson can still activate and be undone. An edited lesson with incomplete checks never enters a chat prompt, and a failed replacement leaves the prior active version usable.
+  - **How it was fixed**: not started
+
+- [ ] **R1-58** Keep a lesson's owner and sources when it is replaced.
+  - **Why**: editing creates a new row without copying the owner or source links. Chat currently treats any ownerless active lesson as shared. [Edit route](../app/api/lessons/route.ts#L63), [lesson reads](../app/lib/lessons/read.ts#L11).
+  - **Fix**: preserve provenance, owner and eligible source links as part of creating a replacement. Deny chat use for patient-derived rows with missing ownership or incomplete provenance. Allow explicitly shared benchmark and operator lessons under D19. Reconcile existing ownerless patient-derived rows using verified source records, or keep them out of use.
+  - **Done when**: with two synthetic clinicians, an edited patient-derived lesson stays visible only in its owner's prompts. Missing ownership, missing sources and an interrupted replacement stay out of both prompts. Deleting or excluding a source still retires a replacement whose support drops below the minimum. Shared benchmark lessons remain available to both.
+  - **How it was fixed**: not started
+
+- [ ] **R1-59** Check the database paths that the app and account scripts actually open.
+  - **Why**: the encryption guard checks `.data`, while the patient and lesson stores and account CLI can open configured paths elsewhere. [Data guard](../app/lib/system/dataGuard.ts#L32), [patient storage](../app/lib/memory/storage/index.ts#L12), [lesson storage](../app/lib/lessons/store.ts#L188), [account CLI](../scripts/auth/users.mjs#L154).
+  - **Fix**: resolve each protected path before opening it, including symlinks and the parent of a new file. With encryption required, verify that the resolved paths are on the intended mounted encrypted image. Apply the same rule to account and migration commands that open those files, and keep the documented synthetic-test configuration.
+  - **Done when**: with a throwaway encrypted image, valid paths work and absolute overrides or symlinks outside the image fail before any database, journal or WAL file is created. The app and account CLI agree on the result. Unmounting the image causes startup to fail with a clear message.
+  - **How it was fixed**: not started
+
+- [ ] **R1-60** Verify an existing Chroma container before starting it (R02-C3, R1-54).
+  - **Why**: the loopback binding and encrypted data mount are set when Docker creates the container. Restarting an existing container reuses the saved configuration. [Startup script](../package.json#L36).
+  - **Fix**: check the effective bind mount, container data directory and published host port before reusing a container. If they differ from the expected encrypted path and loopback binding, stop with the migration instructions. Update the account and storage guide with a backup and restore check before the operator replaces an existing container.
+  - **Done when**: a throwaway container with the correct configuration starts and keeps its synthetic data across restarts. A container with a plaintext mount, the wrong target directory or a non-loopback binding is refused. Confirm the listener and recover the test data from a backup.
+  - **How it was fixed**: not started
+
+### Phase 10 — Search, forgetting and research
+
+- [ ] **R1-61** Apply the conversation allowlist to summary retrieval (R1-06).
+  - **Why**: dense, FTS and chunk retrieval use the allowlist. The active summary lookup checks ownership and embedding status, so an excluded legacy chat can still supply its summary. The earlier audit confirmed this with SQLite and a vector stand-in. [Summary lookup](../app/lib/memory/rag/index.ts#L220).
+  - **Fix**: use the same allowed conversation IDs for summaries. Preserve the separate consented profile path.
+  - **Done when**: the excluded summary regression passes and a temporary real Chroma run confirms that allowed summaries remain available, excluded summaries stay out, and another clinician's chat and profile stay out in each supported retrieval mode.
+  - **How it was fixed**: not started
+
+- [ ] **R1-62** Finish deletion and lesson retirement after an interruption (R1-38, R1-47, R1-55).
+  - **Why**: SQLite commits the removal before vector cleanup attempts and lesson retirement finish. A crash or error between those steps can leave search copies or leave a lesson active after its support is gone. [SQLite deletion](../app/lib/memory/storage/sqlite.ts#L501), [case deletion](../app/lib/cases/deletion.ts), [lesson retirement](../app/api/cases/%5Bid%5D/route.ts#L85).
+  - **Fix**: write the work needed for vector deletion and lesson rechecks durably alongside the case deletion or exclusion. Retry it after a restart. Keep a lesson with unresolved support out of prompts until it is rechecked. Include the profile-copy retry in the real Chroma check under R1-11.
+  - **Done when**: an interrupted delete or exclude is tested between the SQLite commit and secondary cleanup. After restart the retired lesson stays out of prompts, the search copies are eventually removed, and repeating cleanup changes nothing for other cases. A temporary real Chroma outage and recovery cover both patient and profile copies.
+  - **How it was fixed**: not started
+
+- [ ] **R1-63** Check consent when a scheduled literature query runs (R1-51, R02-H3).
+  - **Why**: new jobs check the query before enqueueing. Processing an older job reads its saved query directly, so the queue can carry forward a query that predates approval. [Enqueue route](../app/api/knowledge/sync/route.ts#L96), [job processor](../app/lib/knowledge/clinicalKnowledgeBase.ts#L461).
+  - **Fix**: persist the approved terms and evidence of approval together. At execution, send only that approved query or the built-in public query. Hold older custom jobs without an approval record for review. Keep session consent for interactive Research mode under D14.
+  - **Done when**: tests using a stand-in transport show that a legacy custom job with a synthetic identifier makes no outbound request, a newly approved job sends exactly its approved terms, and the built-in public sync still works.
+  - **How it was fixed**: not started
+
+### Phase 11 — Reliable checks before learning from real corrections
+
+- [ ] **R1-64** Score the clinical statement rather than the presence of its words (R1-44).
+  - **Why**: all eight v1 cases scored 4/4 when the synthetic answers explicitly negated the expected terms. Both paired lesson testing and drift checks use this scorer. The draft linter also reports a short-term match for case 18. [Scorer](../app/lib/benchmarks/clinicalReasoning/scorer.ts#L36), [paired test](../app/lib/lessons/testCheck.ts#L115).
+  - **Fix**: enforce term boundaries and score whether the response makes the required assertion, recommendation or escalation. Preserve equivalent clinical phrasing and legitimate negatives, such as correctly naming a contraindication. Have the operator adjudicate the case-18 lint finding in the existing case review.
+  - **Done when**: the eight negated answers fail, embedded short terms score no credit, and genuine matches and synonyms still score correctly. Clinician-reviewed contrast cases cover both affirmative and negative statements before the new scorer is used for a release gate. Record a fresh baseline with the reviewed cases and the new scorer.
+  - **How it was fixed**: not started
+
+- [ ] **R1-65** Close the privacy gap for rephrased identifying facts (R1-43, R1-49).
+  - **Why**: M29 reports that 15 of 100 rephrased facts passed the available layers. The app disables the meaning comparison because the tested thresholds could not separate rare facts from acceptable lessons. Drafting also uses ordinary model endpoint resolution, which can resolve to a nonlocal server. [M29](#L466), [privacy context](../app/lib/learning/privacyContext.ts#L69), [draft caller](../app/lib/learning/draftModel.ts#L10).
+  - **Fix**: keep real corrections out under D26. Validate that the drafting endpoint is local before passing corrections. Evaluate a replacement for the failed meaning comparison using independent synthetic paraphrases and clean lessons. Record misses and false alarms so the operator can apply the existing privacy gate.
+  - **Done when**: an invalid drafting endpoint receives no corrections, and an unavailable detector prevents a draft from entering the review queue. The independent identifier and paraphrase set meets the recorded privacy criteria, and the clean-draft false-positive result is recorded. Keep the release item open if any required gate fails.
+  - **How it was fixed**: not started
+
+- [ ] **R1-66** Compare lesson drift against a known-good baseline (D23).
+  - **Why**: the first result is stored after approval, with the candidate already active. A failed background run leaves the candidate active. The current wiring runs the check on the default model only. [Drift guard](../app/lib/lessons/drift.ts#L18), [run wiring](../app/lib/learning/rounds.ts#L98).
+  - **Fix**: after R1-64, record the baseline from the existing lesson set, then measure one proposed change against that same set and scorer. Keep the candidate staged until the run completes and the gate passes. Evaluate the models required by D23. If only one model is available, record the operator's release decision for the single-model path. Surface failed, skipped and successful results in the lesson record.
+  - **Done when**: the first candidate cannot establish its own comparison baseline. An unavailable model, an incomplete result or a regression leaves the prior set in use. A passing candidate activates, its validated scores and model versions are recorded, and successive tests retain the baseline and cumulative regression checks.
+  - **How it was fixed**: not started
+
+### Phase 12 — Review tooling and release record
+
+- [ ] **R1-67** Make the build-time review loop enforce its audit and calibration.
+  - **Why**: the earlier audit found that it can finish with zero verdicts, a stopped run can be reopened by intake, and calibration can credit an invalid proposal for touching a planted path. Those paths were unchanged in the follow-up review. [Audit completion](../scripts/review-loop/engine.ts#L326), [intake](../scripts/review-loop/engine.ts#L171), [calibration](../scripts/review-loop/calibrate.ts#L99).
+  - **Fix**: require one verdict for each selected audit entry, keep stopped runs stopped, and credit calibration only for a valid change that corrects the planted defect. Use the existing M27 audit lists to review the 18 benchmark edits. This task governs use of the development tool.
+  - **Done when**: empty, incomplete and duplicate verdicts are refused for a populated audit, intake cannot reopen a stopped run, and an invalid or irrelevant patch earns no calibration credit. Record the disposition of the 18 edits and the case-lint result.
+  - **How it was fixed**: not started
+
+- [ ] **R1-68** Record the release evidence and the remaining work.
+  - **Why**: PR #79 merged the implementation while the plan still shows Phase 8 as unlanded, and repository checks do not verify the actual storage or live model configuration. [Phase 8](#phase-8--login-and-roles-before-any-second-user).
+  - **Fix**: stamp Phase 8 with the merge SHA and link the later fixes to the affected REVIEW_01 and REVIEW_02 tasks. Record one synthetic deployment rehearsal covering two clinicians, a reviewer and an operator, real temporary Chroma, encrypted-image backup and restore, and a lesson's approval, use and withdrawal. Record separately the D15 evidence for adding a second clinician and the D26 evidence for introducing real corrections.
+  - **Done when**: each prerequisite has a landed SHA and a test or rehearsal result. Open decisions and skipped live checks are visible in the record. The release choice identifies which scope passed, and the guide records the verified backup restore and rollback procedure.
+  - **How it was fixed**: not started
+
+### Follow-up closing checks
+
+For each phase record `npx eslint .`, `npm run type-check`, `npm run test:run`, and `npm run build` on the branch that will merge. Use the live checks under each task on a separate copy with synthetic data. Record skipped tests and any failing acceptance conditions.
+
+| Phase | Result | Date |
+|---|---|---|
+| 9 | Pending | |
+| 10 | Pending | |
+| 11 | Pending | |
+| 12 | Pending | |
+
+The known PDF ingestion loop, JSON body deadline, dependency and header updates, and broader roadmap features remain tracked under R1-53, R1-30 and REVIEW_02. The 175 legacy query copies documented under R1-40 still need the existing operator decision before cleanup. The failed T2 pair and writer/checker hardware rollout stay in the roadmap. Preserve those records when closing this follow-up.
