@@ -34,6 +34,8 @@ type RagMetadata = Metadata & {
   chunk_kind?: 'code' | 'prose' | null;
   chunk_language?: string | null;
   token_estimate?: number | null;
+  /** R1-53: set on a profile copy, which belongs to one user. */
+  owner_user_id?: string | null;
 };
 
 /**
@@ -442,6 +444,8 @@ export class ChromaRetrieval {
       role?: 'user' | 'assistant';
       dateRange?: { from: Date; to: Date };
       content_type?: 'message' | 'message_chunk' | 'conversation_summary' | 'user_profile' | 'knowledge_chunk';
+      /** R1-53: the user a profile copy belongs to. */
+      owner_user_id?: string;
     },
     topK?: number,
     logConversationId?: string
@@ -466,6 +470,10 @@ export class ChromaRetrieval {
 
     if (filters.content_type) {
       conditions.push({ content_type: { $eq: filters.content_type } });
+    }
+
+    if (filters.owner_user_id) {
+      conditions.push({ owner_user_id: { $eq: filters.owner_user_id } });
     }
 
     // Build ChromaDB-compatible where clause

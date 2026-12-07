@@ -52,11 +52,11 @@ export interface LearningScopeChange {
  * retires any lesson that falls below the group size. Changing the made-up mark re-checks the group sizes too.
  * Returns the updated patient and the lessons retired, or null if there is no such patient.
  */
-export function applyLearningScope(caseId: string, change: LearningScopeChange, rehearsalMinPatients?: number) {
+export function applyLearningScope(userId: string, caseId: string, change: LearningScopeChange, rehearsalMinPatients?: number) {
   const manager = getCaseManager();
-  const patient = manager.getCase(caseId);
+  const patient = manager.getCase(userId, caseId);
   if (!patient) return null;
-  const updated = manager.updateCase(caseId, {
+  const updated = manager.updateCase(userId, caseId, {
     ...(change.madeUp !== undefined ? { made_up: change.madeUp } : {}),
     ...(change.excluded !== undefined ? { exclude_from_learning: change.excluded } : {}),
   });

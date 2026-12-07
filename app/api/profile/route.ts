@@ -1,6 +1,7 @@
 // app/api/profile/route.ts
 // API endpoints for user profile management
 
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemoryManager } from '@/app/lib/memory';
 
@@ -8,10 +9,12 @@ import { getMemoryManager } from '@/app/lib/memory';
  * GET /api/profile
  * Fetch the user's profile
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireUser(request, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const memory = getMemoryManager();
-    const profile = memory.getUserProfile();
+    const profile = memory.getUserProfile(auth.user.id);
 
     if (!profile) {
       return NextResponse.json({ profile: null }, { status: 200 });
@@ -49,6 +52,8 @@ export async function GET() {
  * Update the user's profile (requires consent)
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireUser(request, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     const { profile, consent } = body;
@@ -68,7 +73,7 @@ export async function POST(request: NextRequest) {
     }
 
     const memory = getMemoryManager();
-    await memory.saveUserProfile(profile, consent);
+    await memory.saveUserProfile(auth.user.id, profile, consent);
 
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -84,10 +89,12 @@ export async function POST(request: NextRequest) {
  * DELETE /api/profile
  * Clear the user's profile
  */
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  const auth = await requireUser(request, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const memory = getMemoryManager();
-    const result = await memory.clearUserProfile();
+    const result = await memory.clearUserProfile(auth.user.id);
 
     if (!result.complete) {
       // R1-11: the saved profile is gone, but its search copy is not. Say so.

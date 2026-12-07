@@ -44,6 +44,11 @@ export interface NewLesson {
 export interface StoredLesson extends NewLesson {
   id: string;
   origin: LessonOrigin;
+  /**
+   * R1-53, D19: the user whose patients support the lesson. Only that user's chats receive it.
+   * Empty for a benchmark or operator lesson, which applies to everyone. A user id is not a patient id.
+   */
+  ownerUserId?: string | null;
   status: LessonStatus;
   createdAt: string;
   updatedAt: string;
@@ -94,6 +99,7 @@ const SCHEMA = `
     advice TEXT NOT NULL CHECK (length(advice) BETWEEN 1 AND ${LESSON_LIMITS.adviceMax}),
     reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND ${LESSON_LIMITS.reasonMax}),
     sources TEXT NOT NULL CHECK (json_valid(sources) AND json_array_length(sources) <= ${LESSON_LIMITS.sourcesMax}),
+    owner_user_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -190,6 +196,15 @@ export class LessonStore {
     if (!columns.some(column => column.name === 'origin')) {
       this.db.exec(`ALTER TABLE lessons ADD COLUMN origin TEXT NOT NULL DEFAULT 'patients' CHECK (origin IN ('patients', 'benchmark', 'operator'))`);
     }
+    // R1-53: a file made before login gets the owner column, empty (shared) until the operator claims it.
+    if (!columns.some(column => column.name === 'owner_user_id')) {
+      this.db.exec(`ALTER TABLE lessons ADD COLUMN owner_user_id TEXT`);
+    }
+  }
+
+  /** R1-53, D19: tie a patient-origin lesson to the one user whose patients support it. */
+  setOwner(lessonId: string, ownerUserId: string | null): void {
+    this.db.prepare(`UPDATE lessons SET owner_user_id = ? WHERE id = ?`).run(ownerUserId, lessonId);
   }
 
   close(): void {
@@ -262,6 +277,7 @@ export class LessonStore {
       advice: row.advice,
       reason: row.reason,
       sources: JSON.parse(row.sources) as string[],
+      ownerUserId: row.owner_user_id ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));

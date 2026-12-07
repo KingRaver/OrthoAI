@@ -55,7 +55,7 @@ describe('ENABLE_DL_CODEGEN', () => {
   });
 
   it('keeps both routes at 410 while off, without touching the module', async () => {
-    const train = await trainRoute();
+    const train = await trainRoute(new Request('http://localhost/api/dl-codegen/train', { method: 'POST' }));
     const predict = await predictRoute(predictRequest(JSON.stringify({ prompt: 'import' })));
     expect(train.status).toBe(410);
     expect(predict.status).toBe(410);
@@ -68,7 +68,7 @@ describe('ENABLE_DL_CODEGEN', () => {
     trainMock.mockResolvedValue({ testAccuracy: 0.4, baselineAccuracy: 0.27, beatsBaseline: true });
     predictMock.mockResolvedValue({ completion: 'await', confidence: 0.9, features: new Float32Array(544) });
 
-    const train = await trainRoute();
+    const train = await trainRoute(new Request('http://localhost/api/dl-codegen/train', { method: 'POST' }));
     expect(train.status).toBe(200);
     expect((await train.json()).beatsBaseline).toBe(true);
 
@@ -81,9 +81,9 @@ describe('ENABLE_DL_CODEGEN', () => {
   it('turns back off when the setting is removed', async () => {
     process.env.ENABLE_DL_CODEGEN = 'true';
     trainMock.mockResolvedValue({});
-    expect((await trainRoute()).status).toBe(200);
+    expect((await trainRoute(new Request('http://localhost/api/dl-codegen/train', { method: 'POST' }))).status).toBe(200);
     delete process.env.ENABLE_DL_CODEGEN;
-    expect((await trainRoute()).status).toBe(410);
+    expect((await trainRoute(new Request('http://localhost/api/dl-codegen/train', { method: 'POST' }))).status).toBe(410);
   });
 
   it('rejects a prediction request with no prompt, and reports a module failure as 502', async () => {
@@ -95,7 +95,7 @@ describe('ENABLE_DL_CODEGEN', () => {
     const failed = await predictRoute(predictRequest(JSON.stringify({ prompt: 'import' })));
     expect(failed.status).toBe(502);
     trainMock.mockRejectedValue(new Error('Embedding failed'));
-    expect((await trainRoute()).status).toBe(502);
+    expect((await trainRoute(new Request('http://localhost/api/dl-codegen/train', { method: 'POST' }))).status).toBe(502);
   });
 });
 

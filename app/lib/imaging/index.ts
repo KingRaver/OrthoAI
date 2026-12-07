@@ -90,17 +90,28 @@ function parseJson<T>(value: string | null): T | null {
   }
 }
 
+/** Raised when a study, annotation or patient named in a request is not the user's (R1-53). It reads as "not found". */
+export class ImagingNotFoundError extends Error {
+  constructor(what: string) {
+    super(`${what} not found`);
+    this.name = 'ImagingNotFoundError';
+  }
+}
+
 export class ImagingManager {
+  // R1-53: every method takes the signed-in user first and sees only that user's studies.
+  // A study, annotation or patient that belongs to someone else is treated like one that does not exist.
+
   private db = getStorage().getDatabase();
 
   // ============================================================
   // IMAGING STUDIES
   // ============================================================
 
-  listStudies(options: StudySearchOptions = {}): ImagingStudy[] {
+  listStudies(userId: string, options: StudySearchOptions = {}): ImagingStudy[] {
     const limit = options.limit || 50;
-    const conditions: string[] = [];
-    const params: Array<string | number> = [];
+    const conditions: string[] = ['owner_user_id = ?'];
+    const params: Array<string | number> = [userId];
 
     if (options.case_id) {
       conditions.push('case_id = ?');
@@ -130,20 +141,31 @@ export class ImagingManager {
     return rows.map(row => this.mapStudy(row));
   }
 
-  getStudy(id: string): ImagingStudy | null {
-    const row = this.db.prepare('SELECT * FROM imaging_studies WHERE id = ?').get(id) as DbStudyRow | undefined;
+  getStudy(userId: string, id: string): ImagingStudy | null {
+    const row = this.db
+      .prepare('SELECT * FROM imaging_studies WHERE id = ? AND owner_user_id = ?')
+      .get(id, userId) as DbStudyRow | undefined;
     return row ? this.mapStudy(row) : null;
   }
 
-  createStudy(input: StudyInput): ImagingStudy {
+  private assertOwnsPatient(userId: string, caseId: string | null | undefined): void {
+    if (!caseId) return;
+    const row = this.db
+      .prepare('SELECT 1 AS ok FROM patient_cases WHERE id = ? AND owner_user_id = ?')
+      .get(caseId, userId);
+    if (!row) throw new ImagingNotFoundError('patient case');
+  }
+
+  createStudy(userId: string, input: StudyInput): ImagingStudy {
+    this.assertOwnsPatient(userId, input.case_id);
     const id = generateId('study');
     const now = new Date().toISOString();
 
     const stmt = this.db.prepare(`
       INSERT INTO imaging_studies
       (id, case_id, study_type, modality, body_part, laterality, study_date,
-       description, file_path, dicom_metadata, findings, impression, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       description, file_path, dicom_metadata, findings, impression, created_at, updated_at, owner_user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
@@ -160,15 +182,17 @@ export class ImagingManager {
       input.findings || null,
       input.impression || null,
       now,
-      now
+      now,
+      userId
     );
 
-    return this.getStudy(id)!;
+    return this.getStudy(userId, id)!;
   }
 
-  updateStudy(id: string, updates: Partial<StudyInput>): ImagingStudy | null {
-    const existing = this.getStudy(id);
+  updateStudy(userId: string, id: string, updates: Partial<StudyInput>): ImagingStudy | null {
+    const existing = this.getStudy(userId, id);
     if (!existing) return null;
+    if (updates.case_id !== undefined) this.assertOwnsPatient(userId, updates.case_id);
 
     const stmt = this.db.prepare(`
       UPDATE imaging_studies SET
@@ -184,7 +208,7 @@ export class ImagingManager {
         findings = ?,
         impression = ?,
         updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND owner_user_id = ?
     `);
 
     stmt.run(
@@ -202,14 +226,15 @@ export class ImagingManager {
       updates.findings !== undefined ? updates.findings : existing.findings,
       updates.impression !== undefined ? updates.impression : existing.impression,
       new Date().toISOString(),
-      id
+      id,
+      userId
     );
 
-    return this.getStudy(id);
+    return this.getStudy(userId, id);
   }
 
-  deleteStudy(id: string): boolean {
-    const result = this.db.prepare('DELETE FROM imaging_studies WHERE id = ?').run(id);
+  deleteStudy(userId: string, id: string): boolean {
+    const result = this.db.prepare('DELETE FROM imaging_studies WHERE id = ? AND owner_user_id = ?').run(id, userId);
     return result.changes > 0;
   }
 
@@ -236,19 +261,27 @@ export class ImagingManager {
   // ANNOTATIONS
   // ============================================================
 
-  listAnnotations(studyId: string): ImagingAnnotation[] {
+  listAnnotations(userId: string, studyId: string): ImagingAnnotation[] {
+    if (!this.getStudy(userId, studyId)) return [];
     const rows = this.db.prepare(
       'SELECT * FROM imaging_annotations WHERE study_id = ? ORDER BY created_at ASC'
     ).all(studyId) as DbAnnotationRow[];
     return rows.map(row => this.mapAnnotation(row));
   }
 
-  getAnnotation(id: string): ImagingAnnotation | null {
-    const row = this.db.prepare('SELECT * FROM imaging_annotations WHERE id = ?').get(id) as DbAnnotationRow | undefined;
+  getAnnotation(userId: string, id: string): ImagingAnnotation | null {
+    const row = this.db
+      .prepare(`
+        SELECT a.* FROM imaging_annotations a
+        JOIN imaging_studies s ON s.id = a.study_id
+        WHERE a.id = ? AND s.owner_user_id = ?
+      `)
+      .get(id, userId) as DbAnnotationRow | undefined;
     return row ? this.mapAnnotation(row) : null;
   }
 
-  createAnnotation(input: AnnotationInput): ImagingAnnotation {
+  createAnnotation(userId: string, input: AnnotationInput): ImagingAnnotation {
+    if (!this.getStudy(userId, input.study_id)) throw new ImagingNotFoundError('study');
     const id = generateId('annot');
     const now = new Date().toISOString();
 
@@ -268,11 +301,11 @@ export class ImagingManager {
       now
     );
 
-    return this.getAnnotation(id)!;
+    return this.getAnnotation(userId, id)!;
   }
 
-  updateAnnotation(id: string, updates: Partial<Omit<AnnotationInput, 'study_id'>>): ImagingAnnotation | null {
-    const existing = this.getAnnotation(id);
+  updateAnnotation(userId: string, id: string, updates: Partial<Omit<AnnotationInput, 'study_id'>>): ImagingAnnotation | null {
+    const existing = this.getAnnotation(userId, id);
     if (!existing) return null;
 
     const stmt = this.db.prepare(`
@@ -292,10 +325,11 @@ export class ImagingManager {
       id
     );
 
-    return this.getAnnotation(id);
+    return this.getAnnotation(userId, id);
   }
 
-  deleteAnnotation(id: string): boolean {
+  deleteAnnotation(userId: string, id: string): boolean {
+    if (!this.getAnnotation(userId, id)) return false;
     const result = this.db.prepare('DELETE FROM imaging_annotations WHERE id = ?').run(id);
     return result.changes > 0;
   }
@@ -379,7 +413,8 @@ export class ImagingManager {
   // STUDY COMPARISONS
   // ============================================================
 
-  createComparison(studyId1: string, studyId2: string, type?: 'pre_post' | 'left_right' | 'serial', notes?: string): StudyComparison {
+  createComparison(userId: string, studyId1: string, studyId2: string, type?: 'pre_post' | 'left_right' | 'serial', notes?: string): StudyComparison {
+    if (!this.getStudy(userId, studyId1) || !this.getStudy(userId, studyId2)) throw new ImagingNotFoundError('study');
     const id = generateId('comp');
     const now = new Date().toISOString();
 
@@ -391,15 +426,22 @@ export class ImagingManager {
 
     stmt.run(id, studyId1, studyId2, type || null, notes || null, now);
 
-    return this.getComparison(id)!;
+    return this.getComparison(userId, id)!;
   }
 
-  getComparison(id: string): StudyComparison | null {
-    const row = this.db.prepare('SELECT * FROM study_comparisons WHERE id = ?').get(id) as DbComparisonRow | undefined;
+  getComparison(userId: string, id: string): StudyComparison | null {
+    const row = this.db
+      .prepare(`
+        SELECT c.* FROM study_comparisons c
+        JOIN imaging_studies s ON s.id = c.study_id_1
+        WHERE c.id = ? AND s.owner_user_id = ?
+      `)
+      .get(id, userId) as DbComparisonRow | undefined;
     return row ? this.mapComparison(row) : null;
   }
 
-  listComparisonsForStudy(studyId: string): StudyComparison[] {
+  listComparisonsForStudy(userId: string, studyId: string): StudyComparison[] {
+    if (!this.getStudy(userId, studyId)) return [];
     const rows = this.db.prepare(
       'SELECT * FROM study_comparisons WHERE study_id_1 = ? OR study_id_2 = ? ORDER BY created_at DESC'
     ).all(studyId, studyId) as DbComparisonRow[];

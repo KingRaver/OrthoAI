@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
@@ -13,6 +14,8 @@ function normalizeLevel(value: unknown): EvidenceLevel | undefined {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const searchParams = req.nextUrl.searchParams;
   const query = searchParams.get('q') || '';
@@ -40,6 +43,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const body = await req.json();
   const query = typeof body?.query === 'string' ? body.query.trim() : '';

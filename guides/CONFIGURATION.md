@@ -99,13 +99,23 @@ Read in [`app/lib/llm/resilience.ts`](../app/lib/llm/resilience.ts). These apply
 |----------|---------|--------|
 | `FORCE_SIMPLE_WORKFLOW` | off | Always use the single-model decision ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)) |
 
+## Login and encrypted data (R1-52, R1-54, R02-C3)
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `ORTHOAI_REQUIRE_ENCRYPTED_DATA` | `true` in `npm run dev` and `npm run start`, off elsewhere | When exactly `true`, the server and any process that opens the patient store refuse to run unless `.data` is on the mounted encrypted disk image ([`dataGuard.ts`](../app/lib/system/dataGuard.ts)). Set it to `false` only on a copy with made-up data |
+| `ORTHOAI_ALLOWED_HOSTS` | unset | Extra `Host` values the app answers to, comma-separated. By default only `127.0.0.1`, `localhost` and `[::1]` ([`host.ts`](../app/lib/auth/host.ts)). Remote access is not supported |
+| `ORTHOAI_DATA_IMAGE` | `~/OrthoAIData.sparsebundle` | Where `npm run data:setup` makes the encrypted image |
+| `ORTHOAI_DATA_MOUNT` | `~/OrthoAIData` | Where the image is mounted |
+| `ORTHOAI_DATA_KEYCHAIN_SERVICE` | `orthoai-data` | Keychain item holding the image key. Change it only for a test |
+
 ## Storage
 
 | Variable | Default | Effect |
 |----------|---------|--------|
 | `MEMORY_DB_PATH` | `./.data/orthoai.db` | Main SQLite database ([`storage/index.ts`](../app/lib/memory/storage/index.ts)). Also read by the benchmark and memory scripts |
 | `CHROMA_HOST` | `localhost` | ChromaDB host ([`retrieval.ts`](../app/lib/memory/rag/retrieval.ts)) |
-| `CHROMA_PORT` | `8000` | ChromaDB port. `npm run chroma-start` always publishes 8000 |
+| `CHROMA_PORT` | `8000` | ChromaDB port. `npm run chroma-start` always publishes 8000, on `127.0.0.1` only |
 
 | `LESSONS_DB_PATH` | `./.data/lessons.db` | The lesson store: general lessons and nothing about any patient ([`store.ts`](../app/lib/lessons/store.ts)) |
 
@@ -284,6 +294,7 @@ See [`TESTING.md`](TESTING.md) for the commands.
 | Variable | Default | Used by |
 |----------|---------|---------|
 | `BENCHMARK_BASE_URL` | `http://127.0.0.1:3000` | Clinical benchmarks: app to test |
+| `BENCHMARK_COOKIE` | unset | Clinical benchmarks: the session cookie of a signed-in clinician, sent as a `Cookie` header. The app refuses requests without one (R1-52). See [ACCOUNTS_AND_ENCRYPTED_DATA.md](ACCOUNTS_AND_ENCRYPTED_DATA.md) |
 | `BENCHMARK_REQUEST_TIMEOUT_MS` | `120000` | Clinical benchmarks: timeout per case |
 | `EMBEDDING_LOAD_REQUESTS` | `50` | `scripts/embedding-load-test.mjs`: total requests |
 | `EMBEDDING_LOAD_CONCURRENCY` | `5` | Same: parallel requests |

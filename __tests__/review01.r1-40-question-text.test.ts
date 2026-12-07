@@ -69,9 +69,9 @@ describe('REVIEW_01 R1-40: question text stays in the patient chat', () => {
       'processMessageForRAG'
     ).mockResolvedValue(undefined);
 
-    const patient = getCaseManager().createCase({ title: 'R1-40 patient' });
+    const patient = getCaseManager().createCase('test-user', { title: 'R1-40 patient' });
     const manager = new memoryModule.MemoryManager();
-    const chat = manager.createConversation('R1-40 chat', 'm', patient.id);
+    const chat = manager.createConversation('R1-40 chat', 'm', patient.id, 'test-user');
     await manager.saveMessage(chat.id, 'user', `Question that mentions ${WORD} in the history`);
 
     const storage = memoryModule.getStorage();
@@ -165,15 +165,15 @@ describe('REVIEW_01 R1-40: question text stays in the patient chat', () => {
     const tag = (id: string, tags: string[]) =>
       db.prepare('UPDATE patient_cases SET tags = ? WHERE id = ?').run(JSON.stringify(tags), id);
 
-    const patients = Array.from({ length: 7 }, (_, i) => getCaseManager().createCase({ title: `D11 patient ${i}` }));
+    const patients = Array.from({ length: 7 }, (_, i) => getCaseManager().createCase('test-user', { title: `D11 patient ${i}` }));
     // Six patients carry "knee"; one patient also carries a rare tag; "shoulder" is on one patient twice.
     patients.slice(0, 6).forEach(p => tag(p.id, ['knee']));
     tag(patients[6].id, ['Rare-Name-Tag', 'shoulder', 'Shoulder']);
-    expect(learning.getCrossCasePatterns(10)).toEqual([]);
+    expect(learning.getCrossCasePatterns('test-user', 10)).toEqual([]);
 
     // The seventh patient joins "knee": it is shared now. The rare tag and the doubled tag are not.
     tag(patients[6].id, ['knee', 'Rare-Name-Tag', 'shoulder', 'Shoulder']);
-    const shared = learning.getCrossCasePatterns(10);
+    const shared = learning.getCrossCasePatterns('test-user', 10);
     expect(shared.map(s => s.pattern)).toEqual(['knee']);
     expect(shared[0].count).toBe(7);
   });

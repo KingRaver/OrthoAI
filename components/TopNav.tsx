@@ -1,6 +1,7 @@
 // components/TopNav.tsx
 'use client';
 import Link from 'next/link';
+import SessionBadge from './SessionBadge';
 
 interface TopNavProps {
   // State values
@@ -48,7 +49,8 @@ export default function TopNav({
                 </Link>
               </div>
               {/* Right Info: Status */}
-              <div className="ml-auto flex flex-col items-end text-slate-800 text-xs font-bold whitespace-nowrap">
+              <div className="ml-auto flex flex-col items-end gap-1 text-slate-800 text-xs font-bold whitespace-nowrap">
+                <SessionBadge />
                 <span>📊 {messageCount} messages</span>
               </div>
             </div>

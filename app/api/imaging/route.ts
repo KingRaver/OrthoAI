@@ -1,15 +1,18 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
-import { getImagingManager } from '@/app/lib/imaging';
+import { getImagingManager, ImagingNotFoundError } from '@/app/lib/imaging';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const imaging = getImagingManager();
   const { searchParams } = new URL(req.url);
 
-  const studies = imaging.listStudies({
+  const studies = imaging.listStudies(auth.user.id, {
     case_id: searchParams.get('caseId') || undefined,
     study_type: searchParams.get('studyType') || undefined,
     modality: searchParams.get('modality') || undefined,
@@ -21,6 +24,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const body = await req.json();
   if (typeof body?.study_type !== 'string' || body.study_type.trim().length === 0) {
@@ -28,7 +33,9 @@ export async function POST(req: NextRequest) {
   }
 
   const imaging = getImagingManager();
-  const study = imaging.createStudy({
+  let study;
+  try {
+    study = imaging.createStudy(auth.user.id, {
     case_id: typeof body?.case_id === 'string' ? body.case_id : null,
     study_type: body.study_type,
     modality: typeof body?.modality === 'string' ? body.modality : null,
@@ -40,7 +47,11 @@ export async function POST(req: NextRequest) {
     dicom_metadata: typeof body?.dicom_metadata === 'object' ? body.dicom_metadata : null,
     findings: typeof body?.findings === 'string' ? body.findings : null,
     impression: typeof body?.impression === 'string' ? body.impression : null,
-  });
+    });
+  } catch (error) {
+    if (error instanceof ImagingNotFoundError) return NextResponse.json({ error: error.message }, { status: 404 });
+    throw error;
+  }
 
   return NextResponse.json({ study }, { status: 201 });
 }

@@ -1,4 +1,5 @@
 // app/api/tts/route.ts
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
@@ -27,6 +28,8 @@ interface TTSRequest {
  * Returns: JSON with TTS instructions for client-side synthesis
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const { text, voice, rate = 1.0, pitch = 1.0 } = await req.json() as TTSRequest;
 

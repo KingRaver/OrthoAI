@@ -237,7 +237,7 @@ export class ClinicalKnowledgeBaseManager {
         continue;
       }
 
-      const document = await this.knowledgeManager.ingestDocument({
+      const document = await this.knowledgeManager.ingestSharedDocument({
         title: template.title,
         content: template.content,
         source: template.source,
@@ -881,7 +881,7 @@ export class ClinicalKnowledgeBaseManager {
       let runningChars = chunkUsage.total_chars;
       for (const candidate of candidates) {
         if (runningChars <= policy.max_chunk_characters) break;
-        const deleted = this.knowledgeManager.deleteDocument(candidate.id);
+        const deleted = this.knowledgeManager.deleteDocumentForRetention(candidate.id);
         if (deleted) {
           documentsDeleted += 1;
           runningChars -= candidate.char_count;

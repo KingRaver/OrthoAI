@@ -1,6 +1,7 @@
 // app/api/memory/metrics/route.ts
 // API endpoint for retrieval metrics (Phase 1: Baseline Audit)
 
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMetricsSummary, getDailyMetrics, cleanupOldMetrics } from '@/app/lib/memory/metrics';
 import { getMemoryConfig } from '@/app/lib/memory/config';
@@ -16,6 +17,8 @@ export const runtime = 'nodejs';
  * - type: 'summary' | 'daily' | 'config' (default: 'summary')
  */
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(req.url);
     const type = searchParams.get('type') || 'summary';
@@ -67,6 +70,8 @@ export async function GET(req: NextRequest) {
  * Cleanup old metrics based on retention policy
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const { action } = await req.json();
 

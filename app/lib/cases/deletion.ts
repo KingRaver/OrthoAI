@@ -21,13 +21,13 @@ export interface CaseDeletionResult {
   warnings: string[];
 }
 
-export function previewCaseDeletion(caseId: string): CaseDeletionPreview | null {
-  return getStorage().getCaseDeletionPreview(caseId);
+export function previewCaseDeletion(caseId: string, ownerUserId: string): CaseDeletionPreview | null {
+  return getStorage().getCaseDeletionPreview(caseId, ownerUserId);
 }
 
-export async function deleteCaseWithChats(caseId: string): Promise<CaseDeletionResult> {
+export async function deleteCaseWithChats(caseId: string, ownerUserId: string): Promise<CaseDeletionResult> {
   const storage = getStorage();
-  const removed = storage.deleteCaseWithConversations(caseId);
+  const removed = storage.deleteCaseWithConversations(caseId, ownerUserId);
   if (!removed) {
     return { deleted: false, conversationsDeleted: 0, searchCopiesPending: 0, warnings: [] };
   }

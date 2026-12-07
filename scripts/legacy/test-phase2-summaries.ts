@@ -4,6 +4,9 @@
 import { initializeStorage, getMemoryManager } from '../../app/lib/memory';
 import { getValidatedMemoryConfig } from '../../app/lib/memory/config';
 
+// R1-53: memory is kept per user, so this script uses one fixed user id.
+const SCRIPT_USER = 'legacy-script-user';
+
 async function testPhase2() {
   console.log('==========================================');
   console.log('Phase 2: Summaries + Profile - Test Script');
@@ -25,7 +28,7 @@ async function testPhase2() {
 
   // 3. Create test conversation
   console.log('3. Creating test conversation...');
-  const conversation = memory.createConversation('Phase 2 Summary Test', 'qwen2.5-coder:7b');
+  const conversation = memory.createConversation('Phase 2 Summary Test', 'qwen2.5-coder:7b', null, SCRIPT_USER);
   console.log(`✓ Created conversation: ${conversation.id}\n`);
 
   // 4. Add messages to trigger summary generation
@@ -77,13 +80,13 @@ async function testPhase2() {
 
   // Test consent requirement
   console.log('   a) Testing without consent...');
-  const consentBefore = memory.isProfileConsentGranted();
+  const consentBefore = memory.isProfileConsentGranted(SCRIPT_USER);
   console.log(`      - Consent status: ${consentBefore ? 'granted' : 'not granted'}`);
 
   // Grant consent
   console.log('   b) Granting profile consent...');
-  memory.setProfileConsent(true);
-  const consentAfter = memory.isProfileConsentGranted();
+  memory.setProfileConsent(SCRIPT_USER, true);
+  const consentAfter = memory.isProfileConsentGranted(SCRIPT_USER);
   console.log(`      ✓ Consent now: ${consentAfter ? 'granted' : 'not granted'}\n`);
 
   // Save profile
@@ -94,7 +97,7 @@ frameworks: Next.js, React, FastAPI
 preferences: Clean code, comprehensive testing, detailed documentation
 notes: Prefer hooks over classes, async/await over promises`;
 
-  await memory.saveUserProfile(testProfile, true);
+  await memory.saveUserProfile(SCRIPT_USER, testProfile, true);
   console.log('      ✓ Profile saved\n');
 
   // Wait for embedding
@@ -102,7 +105,7 @@ notes: Prefer hooks over classes, async/await over promises`;
 
   // Retrieve profile
   console.log('   d) Retrieving profile...');
-  const savedProfile = memory.getUserProfile();
+  const savedProfile = memory.getUserProfile(SCRIPT_USER);
   if (savedProfile) {
     console.log('      ✓ Profile retrieved:');
     console.log(`         - Length: ${savedProfile.profile.length} chars`);
@@ -114,25 +117,25 @@ notes: Prefer hooks over classes, async/await over promises`;
 
   // Test consent revocation
   console.log('   e) Testing consent revocation...');
-  memory.setProfileConsent(false);
-  const consentRevoked = memory.isProfileConsentGranted();
+  memory.setProfileConsent(SCRIPT_USER, false);
+  const consentRevoked = memory.isProfileConsentGranted(SCRIPT_USER);
   console.log(`      ✓ Consent revoked: ${!consentRevoked}`);
 
   // Profile should still exist but not be used
-  const profileAfterRevoke = memory.getUserProfile();
+  const profileAfterRevoke = memory.getUserProfile(SCRIPT_USER);
   console.log(`      - Profile still in DB: ${profileAfterRevoke ? 'yes' : 'no'}`);
   console.log(`      - Profile will NOT be used in retrieval\n`);
 
   // Clean up: clear profile
   console.log('   f) Cleaning up test profile...');
-  await memory.clearUserProfile();
-  const profileAfterClear = memory.getUserProfile();
+  await memory.clearUserProfile(SCRIPT_USER);
+  const profileAfterClear = memory.getUserProfile(SCRIPT_USER);
   console.log(`      ✓ Profile cleared: ${profileAfterClear ? 'still exists' : 'deleted'}\n`);
 
   // 6. Test retrieval with profile
   console.log('7. Testing retrieval with profile consent...');
-  memory.setProfileConsent(true);
-  await memory.saveUserProfile(testProfile, true);
+  memory.setProfileConsent(SCRIPT_USER, true);
+  await memory.saveUserProfile(SCRIPT_USER, testProfile, true);
   await new Promise(resolve => setTimeout(resolve, 2000));
 
   const augmented = await memory.augmentWithMemory(
@@ -155,14 +158,14 @@ notes: Prefer hooks over classes, async/await over promises`;
   console.log(`      - Pending embeddings: ${stats.sqlite.pending_embeddings}`);
 
   const summaryCount = memory.getConversationSummary(conversation.id) ? 1 : 0;
-  const profileCount = memory.getUserProfile() ? 1 : 0;
+  const profileCount = memory.getUserProfile(SCRIPT_USER) ? 1 : 0;
   console.log(`      - Conversation summaries: ${summaryCount}`);
   console.log(`      - User profiles: ${profileCount}\n`);
 
   // Cleanup
   console.log('9. Cleaning up test data...');
   memory.deleteConversation(conversation.id);
-  await memory.clearUserProfile();
+  await memory.clearUserProfile(SCRIPT_USER);
   console.log('   ✓ Test data cleaned up\n');
 
   console.log('==========================================');

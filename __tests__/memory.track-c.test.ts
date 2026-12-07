@@ -117,8 +117,8 @@ describeTrackC('Track C summary/profile reliability', () => {
 
     const manager = new MemoryManager();
     mockRag(manager);
-    await manager.updateProfileConsent(true);
-    const conversation = manager.createConversation('Summary persistence');
+    await manager.updateProfileConsent('test-user', true);
+    const conversation = manager.createConversation('Summary persistence', undefined, null, 'test-user');
 
     await manager.saveMessage(conversation.id, 'assistant', 'First assistant turn');
     await manager.saveMessage(conversation.id, 'assistant', 'Second assistant turn triggers summary');
@@ -151,8 +151,8 @@ describeTrackC('Track C summary/profile reliability', () => {
 
     const manager = new MemoryManager();
     mockRag(manager);
-    await manager.updateProfileConsent(true);
-    const conversation = manager.createConversation('Retry flow');
+    await manager.updateProfileConsent('test-user', true);
+    const conversation = manager.createConversation('Retry flow', undefined, null, 'test-user');
 
     await manager.saveMessage(conversation.id, 'assistant', 'Attempt one');
     await manager.saveMessage(conversation.id, 'assistant', 'Attempt two');
@@ -178,8 +178,8 @@ describeTrackC('Track C summary/profile reliability', () => {
 
     const manager = new MemoryManager();
     mockRag(manager);
-    await manager.updateProfileConsent(true);
-    await manager.saveUserProfile('role: researcher\nfocus: tendon repair', true);
+    await manager.updateProfileConsent('test-user', true);
+    await manager.saveUserProfile('test-user', 'role: researcher\nfocus: tendon repair', true);
 
     const includeProfileArgs: boolean[] = [];
     const rag = (manager as unknown as { rag: { augmentPrompt: (...args: unknown[]) => Promise<unknown> } }).rag;
@@ -202,13 +202,13 @@ describeTrackC('Track C summary/profile reliability', () => {
       }
     );
 
-    const conversation = manager.createConversation('Consent revocation');
+    const conversation = manager.createConversation('Consent revocation', undefined, null, 'test-user');
     await manager.augmentWithMemory('before revoke', 3, conversation.id);
     expect(includeProfileArgs[0]).toBe(true);
 
-    await manager.updateProfileConsent(false);
-    expect(manager.isProfileConsentGranted()).toBe(false);
-    expect(manager.getUserProfile()).toBeNull();
+    await manager.updateProfileConsent('test-user', false);
+    expect(manager.isProfileConsentGranted('test-user')).toBe(false);
+    expect(manager.getUserProfile('test-user')).toBeNull();
 
     await manager.augmentWithMemory('after revoke', 3, conversation.id);
     expect(includeProfileArgs[1]).toBe(false);

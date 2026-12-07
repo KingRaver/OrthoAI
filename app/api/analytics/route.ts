@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { strategyManager } from '@/app/lib/strategy/manager';
@@ -10,6 +11,8 @@ import { getPerformanceSnapshot } from '@/app/lib/system/performance';
  */
 
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     const { searchParams } = new URL(req.url);
     const type = searchParams.get('type') || 'all';

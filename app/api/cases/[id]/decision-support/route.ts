@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager } from '@/app/lib/cases';
 import { initializeStorage } from '@/app/lib/memory';
@@ -25,16 +26,18 @@ function toStringArray(value: unknown): string[] {
 }
 
 export async function GET(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
 
   const manager = getCaseManager();
-  const patientCase = manager.getCase(id);
+  const patientCase = manager.getCase(auth.user.id, id);
   if (!patientCase) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
-  const events = manager.listEvents(id);
+  const events = manager.listEvents(auth.user.id, id);
   const { searchParams } = new URL(req.url);
   const complaintOverride = searchParams.get('complaint');
   const historyOverride = searchParams.get('history');
@@ -57,17 +60,19 @@ export async function GET(req: NextRequest, context: RouteContext) {
 }
 
 export async function POST(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
 
   const manager = getCaseManager();
-  const patientCase = manager.getCase(id);
+  const patientCase = manager.getCase(auth.user.id, id);
   if (!patientCase) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
   const body = await req.json();
-  const events = manager.listEvents(id);
+  const events = manager.listEvents(auth.user.id, id);
   const demographics = patientCase.demographics as Record<string, unknown> | null;
 
   const bundle = buildClinicalDecisionBundle({

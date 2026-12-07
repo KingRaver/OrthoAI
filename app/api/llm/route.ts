@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemoryManager } from '../../lib/memory';
 import { getTools, executeTools } from '../../lib/tools';
@@ -130,6 +131,8 @@ export const runtime = 'nodejs'; // Required for SQLite/Chroma
 export const maxDuration = 3600; // 60 minutes max for complex queries (local dev - Vercel limit is 300s, but we need more time for chain workflows)
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   noteChatActivity(); // the loop never starts while a chat is going on
   const completeRequest = beginTrackedRequest();
   // R1-29: Cancel. The client closing the connection aborts every model request this request opened.
@@ -205,7 +208,7 @@ export async function POST(req: NextRequest) {
     // R1-04: refuse a patient/conversation mismatch before anything is saved,
     // searched or sent to a model.
     currentConversationId = conversationId;
-    const scope = validateChatScope(caseId, conversationId);
+    const scope = validateChatScope(auth.user.id, caseId, conversationId);
     if (!scope.ok) {
       return NextResponse.json(
         { error: scope.error, conversationId: conversationId ?? null },
@@ -219,7 +222,8 @@ export async function POST(req: NextRequest) {
       const conversation = memory.createConversation(
         `Chat - ${new Date().toLocaleString()}`,
         model,
-        caseId || null
+        caseId || null,
+        auth.user.id
       );
       currentConversationId = conversation.id;
     }
@@ -314,7 +318,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         const augmented = await memory.augmentWithMemory(
           lastUserMessage.content,
           5,
-          currentConversationId || undefined
+          currentConversationId || undefined,
+          auth.user.id
         );
 
         // Only include context if we found relevant memories
@@ -341,7 +346,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     if (caseId && patientCase) {
       const { getCaseManager } = await import('@/app/lib/cases');
       const caseManager = getCaseManager();
-      const events = caseManager.listEvents(caseId);
+      const events = caseManager.listEvents(auth.user.id, caseId);
 
       // Build case context block
       let caseContext = `\n\n## Active Patient Case Context\n`;
@@ -410,7 +415,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         const query = lastUserMessage.content;
 
         // Search knowledge base for relevant content
-        const knowledgeResults = await km.search(query, {
+        const knowledgeResults = await km.search(auth.user.id, query, {
           limit: 3,
           condition: activeCaseConditionHint,
         });
@@ -518,7 +523,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       : [model];
     const requestContext = await getSmallestContext(callModels);
     // R1-46: approved lessons go in as a labeled block of the retrieved context, never the system prompt. The answer records which.
-    const lessonBlock = buildLessonBlock(loadActiveLessons(), lastUserMessage?.content || '', requestContext?.tokens ?? null, loadLessonWeights());
+    const lessonBlock = buildLessonBlock(loadActiveLessons(auth.user.id), lastUserMessage?.content || '', requestContext?.tokens ?? null, loadLessonWeights());
     if (lessonBlock.ids.length > 0) promptBlocks.push({ label: 'lessons', text: lessonBlock.text, priority: 50 });
     let lessonsUsed: string[] = lessonBlock.ids;
     let history = prepareHistory<ChatCompletionMessageParam>(messages, 10); // last 10 messages, starting at a user message, alternating

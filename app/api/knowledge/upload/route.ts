@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getKnowledgeManager } from '@/app/lib/knowledge';
 import { getPdfParser } from '@/app/lib/knowledge/parsers/pdfParser';
@@ -7,6 +8,8 @@ import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeB
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   try {
     await initializeStorage();
 
@@ -68,7 +71,7 @@ export async function POST(req: NextRequest) {
 
     // Ingest document
     const km = getKnowledgeManager();
-    const document = await km.ingestDocument({
+    const document = await km.ingestDocument(auth.user.id, {
       title: title || file.name,
       content: extractedText,
       source: source || null,

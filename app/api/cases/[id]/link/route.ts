@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager, CaseLinkError } from '@/app/lib/cases';
 import { initializeStorage } from '@/app/lib/memory';
@@ -7,6 +8,8 @@ interface Params {
 }
 
 export async function POST(req: NextRequest, context: Params) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
   const body = await req.json();
@@ -16,7 +19,7 @@ export async function POST(req: NextRequest, context: Params) {
 
   const manager = getCaseManager();
   try {
-    const link = manager.linkConversation(id, body.conversationId);
+    const link = manager.linkConversation(auth.user.id, id, body.conversationId);
     return NextResponse.json({ link }, { status: 201 });
   } catch (error) {
     if (error instanceof CaseLinkError) {

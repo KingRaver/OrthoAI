@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   buildClinicalDecisionBundle,
@@ -9,6 +10,8 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const body = await req.json();
   const action = body?.action as string | undefined;
 

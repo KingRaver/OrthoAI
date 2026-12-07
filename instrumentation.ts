@@ -6,6 +6,9 @@
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // R1-54: refuse to start on anything but the encrypted data folder (when the check is on).
+    const { assertEncryptedData } = await import('./app/lib/system/dataGuard');
+    assertEncryptedData();
     const { logger } = await import('./app/lib/system/logger');
 
     // Configure undici (used by Next.js fetch) with bounded timeouts

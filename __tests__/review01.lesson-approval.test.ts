@@ -203,7 +203,7 @@ describe('REVIEW_01 R1-45: the routes', () => {
     const { NextRequest } = await import('next/server');
     const response =
       method === 'GET'
-        ? await route.GET()
+        ? await route.GET(new Request('http://localhost/api/lessons'))
         : await route.POST(new NextRequest('http://localhost/api/lessons', { method: 'POST', body: JSON.stringify(body) }));
     return { status: response.status, json: (await response.json()) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
   }

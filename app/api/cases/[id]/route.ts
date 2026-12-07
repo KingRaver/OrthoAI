@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager } from '@/app/lib/cases';
 import { deleteCaseWithChats, previewCaseDeletion } from '@/app/lib/cases/deletion';
@@ -8,22 +9,26 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(_req: NextRequest, context: RouteContext) {
+export async function GET(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
   const manager = getCaseManager();
-  const patientCase = manager.getCase(id);
+  const patientCase = manager.getCase(auth.user.id, id);
   if (!patientCase) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
-  const events = manager.listEvents(id);
-  const links = manager.listLinkedConversations(id);
+  const events = manager.listEvents(auth.user.id, id);
+  const links = manager.listLinkedConversations(auth.user.id, id);
 
   return NextResponse.json({ case: patientCase, events, conversations: links });
 }
 
 export async function PATCH(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
   const { made_up: madeUp, exclude_from_learning: excluded, ...updates } = await req.json();
@@ -34,13 +39,13 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
   }
   const manager = getCaseManager();
-  let patientCase = manager.updateCase(id, updates);
+  let patientCase = manager.updateCase(auth.user.id, id, updates);
   if (!patientCase) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
   let lessonsRetired: string[] = [];
   if (madeUp !== undefined || excluded !== undefined) {
-    const scoped = applyLearningScope(id, { madeUp, excluded });
+    const scoped = applyLearningScope(auth.user.id, id, { madeUp, excluded });
     if (!scoped) return NextResponse.json({ error: 'case not found' }, { status: 404 });
     patientCase = scoped.patient;
     lessonsRetired = scoped.lessonsRetired;
@@ -56,11 +61,13 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
  * Without confirm=true nothing is deleted and the preview is returned.
  */
 export async function DELETE(req: NextRequest, context: RouteContext) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
 
   if (req.nextUrl.searchParams.get('confirm') !== 'true') {
-    const preview = previewCaseDeletion(id);
+    const preview = previewCaseDeletion(id, auth.user.id);
     if (!preview) {
       return NextResponse.json({ error: 'case not found' }, { status: 404 });
     }
@@ -70,7 +77,7 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     );
   }
 
-  const result = await deleteCaseWithChats(id);
+  const result = await deleteCaseWithChats(id, auth.user.id);
   if (!result.deleted) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }

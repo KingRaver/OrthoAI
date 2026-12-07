@@ -11,6 +11,8 @@ import { getStorage } from '@/app/lib/memory';
 export interface LearningCorrection {
   correctionId: string;
   caseId: string;
+  /** The user who owns the patient (R1-53, D19). */
+  ownerUserId?: string | null;
   /** The correction text a lesson may be drafted from. */
   text: string;
   subspecialty: string | null;
@@ -36,16 +38,17 @@ export function listLearningCorrections(): LearningCorrection[] {
   const rows = db()
     .prepare(
       `SELECT c.id AS id, c.case_id AS case_id, c.source_message AS source_message, c.corrected_recommendation AS corrected,
-              c.subspecialty AS subspecialty, c.diagnosis_tag AS diagnosis_tag, p.made_up AS made_up
+              c.subspecialty AS subspecialty, c.diagnosis_tag AS diagnosis_tag, p.made_up AS made_up, p.owner_user_id AS owner_user_id
        FROM clinical_learning_corrections c
        JOIN patient_cases p ON p.id = c.case_id
        WHERE p.exclude_from_learning = 0
        ORDER BY c.created_at`
     )
-    .all() as Array<{ id: string; case_id: string; source_message: string; corrected: string; subspecialty: string | null; diagnosis_tag: string | null; made_up: number }>;
+    .all() as Array<{ id: string; case_id: string; source_message: string; corrected: string; subspecialty: string | null; diagnosis_tag: string | null; made_up: number; owner_user_id: string | null }>;
   return rows.map(row => ({
     correctionId: row.id,
     caseId: row.case_id,
+    ownerUserId: row.owner_user_id ?? null,
     text: `${row.source_message}\n${row.corrected}`,
     subspecialty: row.subspecialty,
     diagnosisTag: row.diagnosis_tag,
@@ -100,17 +103,18 @@ export function correctionsForLesson(lessonId: string): LearningCorrection[] {
   const rows = db()
     .prepare(
       `SELECT c.id AS id, c.case_id AS case_id, c.source_message AS source_message, c.corrected_recommendation AS corrected,
-              c.subspecialty AS subspecialty, c.diagnosis_tag AS diagnosis_tag, p.made_up AS made_up
+              c.subspecialty AS subspecialty, c.diagnosis_tag AS diagnosis_tag, p.made_up AS made_up, p.owner_user_id AS owner_user_id
        FROM lesson_sources s
        JOIN clinical_learning_corrections c ON c.id = s.correction_id
        JOIN patient_cases p ON p.id = c.case_id
        WHERE s.lesson_id = ? AND p.exclude_from_learning = 0
        ORDER BY c.created_at`
     )
-    .all(lessonId) as Array<{ id: string; case_id: string; source_message: string; corrected: string; subspecialty: string | null; diagnosis_tag: string | null; made_up: number }>;
+    .all(lessonId) as Array<{ id: string; case_id: string; source_message: string; corrected: string; subspecialty: string | null; diagnosis_tag: string | null; made_up: number; owner_user_id: string | null }>;
   return rows.map(row => ({
     correctionId: row.id,
     caseId: row.case_id,
+    ownerUserId: row.owner_user_id ?? null,
     text: `${row.source_message}\n${row.corrected}`,
     subspecialty: row.subspecialty,
     diagnosisTag: row.diagnosis_tag,

@@ -7,7 +7,7 @@ import {
   initializeStorage as initializeSharedStorage,
   closeStorage as closeSharedStorage,
 } from './storage';
-import { RAGManager } from './rag';
+import { RAGManager, profileEmbeddingId } from './rag';
 import { extractCodeIdentifiers } from './rag/rerank';
 import {
   Conversation,
@@ -23,6 +23,11 @@ import { getDefaultModel, getLlmChatUrl } from '@/app/lib/llm/config';
 import { createHash } from 'crypto';
 import { fetchWithTimeoutAndRetry } from './fetch';
 import { memoryDebug } from './debug';
+
+/** R1-53: profile consent is kept per user. */
+function profileConsentKey(userId: string): string {
+  return `memory_profile_consent:${userId}`;
+}
 import { recordMemoryFailure, recordMemorySuccess } from './ops';
 import {
   applyMemoryRuntimePreferencesToEnv,
@@ -152,7 +157,7 @@ export class MemoryManager {
   /**
    * Create a new conversation
    */
-  createConversation(title: string, model?: string, ownerCaseId?: string | null): Conversation {
+  createConversation(title: string, model: string | undefined, ownerCaseId: string | null, ownerUserId: string): Conversation {
     // Conversation, owner and case link are saved in one transaction (R1-03).
     return this.storage.createConversationForOwner(
       {
@@ -162,7 +167,8 @@ export class MemoryManager {
         total_tokens: 0,
         tags: [],
       },
-      ownerCaseId ?? null
+      ownerCaseId ?? null,
+      ownerUserId
     );
   }
 
@@ -233,7 +239,7 @@ export class MemoryManager {
   private scheduleSummaryGeneration(conversationId: string): void {
     const config = getMemoryConfig();
 
-    if (!this.isProfileConsentGranted()) {
+    if (!this.isConsentGrantedForConversation(conversationId)) {
       this.storage.recordSummaryState(conversationId, 'skipped_no_consent', {
         errorMessage: SUMMARY_NO_CONSENT_REASON,
         metadata: { phase: 'enqueue' },
@@ -300,7 +306,7 @@ export class MemoryManager {
     const config = getMemoryConfig();
     const maxAttempts = Math.max(1, config.summaryJobMaxAttempts);
 
-    if (!this.isProfileConsentGranted()) {
+    if (!this.isConsentGrantedForConversation(conversationId)) {
       this.storage.recordSummaryState(conversationId, 'skipped_no_consent', {
         errorMessage: SUMMARY_NO_CONSENT_REASON,
         metadata: { phase: 'execute' },
@@ -323,7 +329,7 @@ export class MemoryManager {
     }
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      if (!this.isProfileConsentGranted()) {
+      if (!this.isConsentGrantedForConversation(conversationId)) {
         this.storage.recordSummaryState(conversationId, 'skipped_no_consent', {
           attempt,
           errorMessage: SUMMARY_NO_CONSENT_REASON,
@@ -421,14 +427,20 @@ export class MemoryManager {
   async augmentWithMemory(
     userMessage: string,
     topK: number = 5,
-    conversationId?: string
+    conversationId?: string,
+    ownerUserId?: string
   ): Promise<AugmentedPrompt> {
     try {
       if (this.storage.listPendingChromaDeletions().length > 0) {
         await this.retryPendingDeletions();
       }
-      const includeProfile = this.isProfileConsentGranted();
-      return await this.rag.augmentPrompt(userMessage, topK, conversationId, includeProfile);
+      // R1-53: whose memory this is comes from the conversation when there is one.
+      const conversationOwner = conversationId
+        ? this.storage.getConversationOwnership(conversationId)?.ownerUserId ?? null
+        : null;
+      const userId = conversationOwner ?? ownerUserId ?? null;
+      const includeProfile = userId ? this.isProfileConsentGranted(userId) : false;
+      return await this.rag.augmentPrompt(userMessage, topK, conversationId, includeProfile, ownerUserId);
     } catch (error) {
       console.error('[MemoryManager] Error augmenting with memory:', error);
       return {
@@ -443,7 +455,7 @@ export class MemoryManager {
    * Save or update a conversation summary and embed it for retrieval
    */
   async saveConversationSummary(conversationId: string, summary: string): Promise<void> {
-    if (!this.isProfileConsentGranted()) {
+    if (!this.isConsentGrantedForConversation(conversationId)) {
       this.storage.recordSummaryState(conversationId, 'skipped_no_consent', {
         errorMessage: SUMMARY_NO_CONSENT_REASON,
         metadata: { phase: 'persist' },
@@ -478,7 +490,7 @@ export class MemoryManager {
   async generateConversationSummary(conversationId: string): Promise<void> {
     memoryDebug(`[MemoryManager] Starting summary generation for conversation ${conversationId}`);
 
-    if (!this.isProfileConsentGranted()) {
+    if (!this.isConsentGrantedForConversation(conversationId)) {
       this.storage.recordSummaryState(conversationId, 'skipped_no_consent', {
         errorMessage: SUMMARY_NO_CONSENT_REASON,
         metadata: { phase: 'generate' },
@@ -595,28 +607,29 @@ Summary (2-3 sentences):`;
   /**
    * Save or update the single-user profile (requires explicit consent)
    */
-  async saveUserProfile(profile: string, consent: boolean): Promise<void> {
+  async saveUserProfile(userId: string, profile: string, consent: boolean): Promise<void> {
     if (!consent) {
       console.warn('[MemoryManager] Profile update skipped: consent not granted');
       return;
     }
 
-    this.setProfileConsent(true);
+    this.setProfileConsent(userId, true);
     const contentHash = this.hashContent(profile);
-    const existing = this.storage.getUserProfile();
+    const existing = this.storage.getUserProfile(userId);
     if (existing && existing.content_hash === contentHash) {
       return;
     }
 
-    this.storage.saveUserProfile(profile, contentHash);
+    this.storage.saveUserProfile(userId, profile, contentHash);
 
     try {
-      await this.rag.upsertUserProfileEmbedding(profile);
-      this.storage.updateUserProfileEmbeddingStatus('success');
+      await this.rag.upsertUserProfileEmbedding(userId, profile);
+      this.storage.updateUserProfileEmbeddingStatus(userId, 'success');
       recordMemorySuccess('profile');
     } catch (error) {
       recordMemoryFailure('profile', 'MemoryManager.saveUserProfile', error);
       this.storage.updateUserProfileEmbeddingStatus(
+        userId,
         'failed',
         (error as Error).message
       );
@@ -626,8 +639,8 @@ Summary (2-3 sentences):`;
   /**
    * Get the single-user profile
    */
-  getUserProfile(): UserProfile | null {
-    return this.storage.getUserProfile();
+  getUserProfile(userId: string): UserProfile | null {
+    return this.storage.getUserProfile(userId);
   }
 
   /**
@@ -636,16 +649,16 @@ Summary (2-3 sentences):`;
    * deleted (for example Chroma is off), the result says so and the deletion is
    * queued and retried until it succeeds.
    */
-  async clearUserProfile(): Promise<{ complete: boolean; error?: string }> {
-    this.storage.deleteUserProfile();
+  async clearUserProfile(userId: string): Promise<{ complete: boolean; error?: string }> {
+    this.storage.deleteUserProfile(userId);
     try {
-      await this.rag.deleteUserProfileEmbedding();
+      await this.rag.deleteUserProfileEmbedding(userId);
       recordMemorySuccess('profile');
       return { complete: true };
     } catch (error) {
       const message = this.getErrorMessage(error);
       recordMemoryFailure('profile', 'MemoryManager.clearUserProfile', error);
-      this.storage.queuePendingChromaDeletion('document', 'profile_default', message);
+      this.storage.queuePendingChromaDeletion('document', profileEmbeddingId(userId), message);
       console.warn('[MemoryManager] Profile search copy not deleted yet; queued for retry:', message);
       return { complete: false, error: message };
     }
@@ -695,10 +708,10 @@ Summary (2-3 sentences):`;
   /**
    * Update profile consent and enforce side effects on revocation
    */
-  async updateProfileConsent(consent: boolean): Promise<{ complete: boolean; error?: string }> {
-    this.setProfileConsent(consent);
+  async updateProfileConsent(userId: string, consent: boolean): Promise<{ complete: boolean; error?: string }> {
+    this.setProfileConsent(userId, consent);
     if (!consent) {
-      return this.clearUserProfile();
+      return this.clearUserProfile(userId);
     }
     return { complete: true };
   }
@@ -706,15 +719,23 @@ Summary (2-3 sentences):`;
   /**
    * Set profile consent (local only)
    */
-  setProfileConsent(consent: boolean): void {
-    this.storage.setPreference('memory_profile_consent', consent);
+  setProfileConsent(userId: string, consent: boolean): void {
+    this.storage.setPreference(profileConsentKey(userId), consent);
+  }
+
+  /**
+   * R1-53: summaries are made for a conversation, so the consent that counts is its owner's.
+   */
+  isConsentGrantedForConversation(conversationId: string): boolean {
+    const owner = this.storage.getConversationOwnership(conversationId)?.ownerUserId;
+    return owner ? this.isProfileConsentGranted(owner) : false;
   }
 
   /**
    * Check whether profile consent is granted
    */
-  isProfileConsentGranted(): boolean {
-    const pref = this.storage.getPreference('memory_profile_consent');
+  isProfileConsentGranted(userId: string): boolean {
+    const pref = this.storage.getPreference(profileConsentKey(userId));
     return pref?.data_type === 'boolean' ? pref.value === 'true' : false;
   }
 
@@ -746,8 +767,8 @@ Summary (2-3 sentences):`;
   /**
    * Get all conversations
    */
-  getAllConversations(limit?: number, offset?: number): Conversation[] {
-    return this.storage.getAllConversations(limit, offset);
+  getAllConversations(ownerUserId: string, limit?: number, offset?: number): Conversation[] {
+    return this.storage.getAllConversations(ownerUserId, limit, offset);
   }
 
   /**

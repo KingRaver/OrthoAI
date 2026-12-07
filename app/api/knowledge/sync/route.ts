@@ -1,3 +1,4 @@
+import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
@@ -14,6 +15,8 @@ function parseJobType(value: unknown): KnowledgeSyncJobType | null {
 }
 
 export async function GET(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const limit = Number.parseInt(req.nextUrl.searchParams.get('limit') || '50', 10);
   const manager = getClinicalKnowledgeBase();
@@ -23,6 +26,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser(req, { roles: ['clinician'] });
+  if (!auth.ok) return auth.response;
   await initializeStorage();
   const body = await req.json();
   const action = typeof body?.action === 'string' ? body.action : 'enqueue';

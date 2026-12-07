@@ -118,6 +118,9 @@ function inferCondition(query: string): string | null {
   return knownConditions.find(condition => normalized.includes(condition)) || null;
 }
 
+/** Owner of the published guidelines the app installs itself. Every user can read them; no user can delete them. */
+export const SHARED_OWNER = 'shared';
+
 export class KnowledgeManager {
   private db = getStorage().getDatabase();
   private retrieval = new ChromaRetrieval(getSharedEmbeddings());
@@ -129,25 +132,46 @@ export class KnowledgeManager {
     this.initialized = true;
   }
 
-  listDocuments(limit = 50, offset = 0): KnowledgeDocument[] {
+  // R1-53: uploaded documents belong to the user who uploaded them. Every method takes the
+  // signed-in user first; another user's document looks like one that does not exist.
+
+  listDocuments(userId: string, limit = 50, offset = 0): KnowledgeDocument[] {
     const stmt = this.db.prepare(`
       SELECT * FROM knowledge_documents
+      WHERE owner_user_id IN (?, 'shared')
       ORDER BY updated_at DESC
       LIMIT ? OFFSET ?
     `);
-    const rows = stmt.all(limit, offset) as DbKnowledgeDocumentRow[];
+    const rows = stmt.all(userId, limit, offset) as DbKnowledgeDocumentRow[];
     return rows.map(row => this.mapDocument(row));
   }
 
-  getDocument(documentId: string): KnowledgeDocument | null {
-    const stmt = this.db.prepare(`SELECT * FROM knowledge_documents WHERE id = ?`);
-    const row = stmt.get(documentId) as DbKnowledgeDocumentRow | undefined;
+  getDocument(userId: string, documentId: string): KnowledgeDocument | null {
+    const stmt = this.db.prepare(`SELECT * FROM knowledge_documents WHERE id = ? AND owner_user_id IN (?, 'shared')`);
+    const row = stmt.get(documentId, userId) as DbKnowledgeDocumentRow | undefined;
     if (!row) return null;
     return this.mapDocument(row);
   }
 
-  deleteDocument(documentId: string): boolean {
-    const chunks = this.listChunks(documentId);
+  /** A user can delete only a document they uploaded. */
+  deleteDocument(userId: string, documentId: string): boolean {
+    const owned = this.db
+      .prepare(`SELECT 1 AS ok FROM knowledge_documents WHERE id = ? AND owner_user_id = ?`)
+      .get(documentId, userId);
+    if (!owned) return false;
+    return this.removeDocument(documentId);
+  }
+
+  /**
+   * For the app's own storage-limit housekeeping (clinicalKnowledgeBase). It removes any document, whoever
+   * owns it, exactly as it did before login. Not reachable from a user request.
+   */
+  deleteDocumentForRetention(documentId: string): boolean {
+    return this.removeDocument(documentId);
+  }
+
+  private removeDocument(documentId: string): boolean {
+    const chunks = this.listChunksOf(documentId);
     for (const chunk of chunks) {
       this.retrieval.deleteDocumentEmbedding(`knowledge_${chunk.id}`).catch(() => {});
     }
@@ -156,7 +180,12 @@ export class KnowledgeManager {
     return result.changes > 0;
   }
 
-  listChunks(documentId: string): KnowledgeChunk[] {
+  listChunks(userId: string, documentId: string): KnowledgeChunk[] {
+    if (!this.getDocument(userId, documentId)) return [];
+    return this.listChunksOf(documentId);
+  }
+
+  private listChunksOf(documentId: string): KnowledgeChunk[] {
     const stmt = this.db.prepare(`
       SELECT * FROM knowledge_chunks
       WHERE document_id = ?
@@ -166,7 +195,16 @@ export class KnowledgeManager {
     return rows.map(row => this.mapChunk(row));
   }
 
-  async ingestDocument(input: KnowledgeIngestInput): Promise<KnowledgeDocument> {
+  async ingestDocument(userId: string, input: KnowledgeIngestInput): Promise<KnowledgeDocument> {
+    return this.ingest(userId, input);
+  }
+
+  /** For the guidelines the app installs itself: readable by every user. */
+  async ingestSharedDocument(input: KnowledgeIngestInput): Promise<KnowledgeDocument> {
+    return this.ingest(SHARED_OWNER, input);
+  }
+
+  private async ingest(ownerId: string, input: KnowledgeIngestInput): Promise<KnowledgeDocument> {
     await this.initialize();
 
     const id = generateId('doc');
@@ -175,8 +213,8 @@ export class KnowledgeManager {
 
     const stmt = this.db.prepare(`
       INSERT INTO knowledge_documents
-      (id, title, source, version, subspecialty, diagnosis_tags, content_type, published_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, title, source, version, subspecialty, diagnosis_tags, content_type, published_at, created_at, updated_at, owner_user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
@@ -189,7 +227,8 @@ export class KnowledgeManager {
       input.contentType || 'text',
       input.publishedAt || null,
       now,
-      now
+      now,
+      ownerId
     );
 
     const chunks = chunkText(input.content);
@@ -216,15 +255,20 @@ export class KnowledgeManager {
       });
     }
 
-    return this.getDocument(id)!;
+    return this.getDocument(ownerId, id)!;
   }
 
-  async search(query: string, options: KnowledgeSearchOptions = {}): Promise<KnowledgeSearchResult[]> {
+  async search(userId: string, query: string, options: KnowledgeSearchOptions = {}): Promise<KnowledgeSearchResult[]> {
     await this.initialize();
 
     const limit = options.limit || 8;
-    const semanticPromise = this.semanticSearch(query, limit, options);
-    const ftsPromise = this.ftsSearch(query, limit, options);
+    // Only this user's documents are searched, in the vector store and in the text index.
+    const ownedIds = (
+      this.db.prepare(`SELECT id FROM knowledge_documents WHERE owner_user_id IN (?, 'shared')`).all(userId) as Array<{ id: string }>
+    ).map(row => row.id);
+    if (ownedIds.length === 0) return [];
+    const semanticPromise = this.semanticSearch(query, limit, options, ownedIds);
+    const ftsPromise = this.ftsSearch(query, limit, options, userId);
 
     const [semanticResults, ftsResults] = await Promise.all([semanticPromise, ftsPromise]);
 
@@ -234,7 +278,7 @@ export class KnowledgeManager {
     const chunksById = this.getChunksByIds(chunkIds);
 
     const documentIds = Array.from(new Set(chunksById.map(chunk => chunk.document_id)));
-    const documentsById = this.getDocumentsByIds(documentIds);
+    const documentsById = this.getDocumentsByIds(userId, documentIds);
 
     let results = merged
       .map(result => {
@@ -298,10 +342,12 @@ export class KnowledgeManager {
   private async semanticSearch(
     query: string,
     limit: number,
-    options: KnowledgeSearchOptions
+    options: KnowledgeSearchOptions,
+    ownedDocumentIds: string[]
   ): Promise<RetrievalResult[]> {
     const filters: Where[] = [
-      { content_type: { $eq: 'knowledge_chunk' } }
+      { content_type: { $eq: 'knowledge_chunk' } },
+      { document_id: { $in: ownedDocumentIds } }
     ];
 
     if (options.documentId) {
@@ -312,17 +358,14 @@ export class KnowledgeManager {
       filters.push({ subspecialty: { $eq: options.subspecialty } });
     }
 
-    if (filters.length === 1) {
-      return this.retrieval.search(query, limit, filters[0]);
-    }
-
     return this.retrieval.search(query, limit, { $and: filters });
   }
 
   private async ftsSearch(
     query: string,
     limit: number,
-    options: KnowledgeSearchOptions
+    options: KnowledgeSearchOptions,
+    userId: string
   ): Promise<RetrievalResult[]> {
     const normalized = query.replace(/[_]+/g, ' ');
     const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
@@ -335,9 +378,10 @@ export class KnowledgeManager {
       SELECT f.chunk_id, f.document_id, f.content, bm25(knowledge_chunks_fts) as bm25_score
       FROM knowledge_chunks_fts f
       WHERE f.content MATCH ?
+        AND f.document_id IN (SELECT id FROM knowledge_documents WHERE owner_user_id IN (?, 'shared'))
     `;
 
-    const params: Array<string | number> = [ftsQuery];
+    const params: Array<string | number> = [ftsQuery, userId];
 
     if (options.documentId) {
       sql += ' AND f.document_id = ?';
@@ -381,12 +425,12 @@ export class KnowledgeManager {
     return rows.map(row => this.mapChunk(row));
   }
 
-  private getDocumentsByIds(documentIds: string[]): KnowledgeDocument[] {
+  private getDocumentsByIds(userId: string, documentIds: string[]): KnowledgeDocument[] {
     if (documentIds.length === 0) return [];
     const placeholders = documentIds.map(() => '?').join(', ');
     const rows = this.db.prepare(
-      `SELECT * FROM knowledge_documents WHERE id IN (${placeholders})`
-    ).all(...documentIds) as DbKnowledgeDocumentRow[];
+      `SELECT * FROM knowledge_documents WHERE owner_user_id IN (?, 'shared') AND id IN (${placeholders})`
+    ).all(userId, ...documentIds) as DbKnowledgeDocumentRow[];
     return rows.map(row => this.mapDocument(row));
   }
 

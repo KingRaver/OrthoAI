@@ -118,7 +118,7 @@ beforeAll(async () => {
   vi.spyOn(RAGManager.prototype, 'processMessageForRAG').mockResolvedValue(undefined);
   await memoryModule.initializeStorage();
   const { getCaseManager } = await import('@/app/lib/cases');
-  makeCase = input => getCaseManager().createCase(input);
+  makeCase = input => getCaseManager().createCase('test-user', input);
 
   StrategyAnalyticsClass = (await import('@/app/lib/strategy/analytics/tracker')).StrategyAnalytics;
   const { strategyManager } = await import('@/app/lib/strategy/manager');
