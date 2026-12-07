@@ -1,8 +1,8 @@
 // scripts/test-phase2-summaries.ts
 // Test script for Phase 2: Automatic summaries + profile management
 
-import { initializeStorage, getMemoryManager } from '../app/lib/memory';
-import { getValidatedMemoryConfig } from '../app/lib/memory/config';
+import { initializeStorage, getMemoryManager } from '../../app/lib/memory';
+import { getValidatedMemoryConfig } from '../../app/lib/memory/config';
 
 async function testPhase2() {
   console.log('==========================================');
@@ -151,8 +151,8 @@ notes: Prefer hooks over classes, async/await over promises`;
   console.log('   ✓ Memory system stats:');
   console.log(`      - Total conversations: ${stats.sqlite.total_conversations}`);
   console.log(`      - Total messages: ${stats.sqlite.total_messages}`);
-  console.log(`      - Chroma documents: ${stats.rag.chromaCount}`);
-  console.log(`      - Total embeddings: ${stats.rag.totalEmbeddings}`);
+  console.log(`      - Chroma documents: ${stats.rag.chroma_stats.count}`);
+  console.log(`      - Pending embeddings: ${stats.sqlite.pending_embeddings}`);
 
   const summaryCount = memory.getConversationSummary(conversation.id) ? 1 : 0;
   const profileCount = memory.getUserProfile() ? 1 : 0;

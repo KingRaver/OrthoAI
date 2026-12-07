@@ -1,9 +1,9 @@
 // scripts/test-phase1-metrics.ts
 // Test script for Phase 1: Baseline metrics collection
 
-import { initializeStorage, getMemoryManager } from '../app/lib/memory';
-import { getValidatedMemoryConfig } from '../app/lib/memory/config';
-import { getMetricsSummary, getDailyMetrics } from '../app/lib/memory/metrics';
+import { initializeStorage, getMemoryManager } from '../../app/lib/memory';
+import { getValidatedMemoryConfig } from '../../app/lib/memory/config';
+import { getMetricsSummary, getDailyMetrics } from '../../app/lib/memory/metrics';
 
 async function testPhase1() {
   console.log('======================================');

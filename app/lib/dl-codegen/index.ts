@@ -1,9 +1,10 @@
 // lib/dl-codegen/index.ts
 // Production DL CodeGen orchestrator for Hacker Reign - integrates with LLM pipeline
 import { preprocessCodeData } from './preprocess';
-import { loadModel, predictCodeCompletion } from './model';
+import { loadModel, predictCodeCompletion, saveVocabulary } from './model';
 import { trainModel } from './train';
-import type { CodeDataset, DLConfig, Prediction } from './types';
+import { buildSourceDataset, buildVocabulary, encodeTargets } from './dataset';
+import type { CodeDataset, DLConfig, Prediction, TrainResult } from './types';
 import { createHash } from 'crypto';
 
 export class DLCodeGen {
@@ -107,9 +108,31 @@ export class DLCodeGen {
     };
   }
 
-  async train(dataset: string | CodeDataset): Promise<{ loss: number; accuracy: number }> {
-    const processed = await preprocessCodeData(dataset);
-    return trainModel(processed, this.modelPath, this.config);
+  /**
+   * Train on real answers and score on code the model has not seen (R1-34). With no argument the examples come
+   * from this project's own source files, split by file ([dataset.ts](./dataset.ts)).
+   */
+  async train(data?: { train: CodeDataset; test: CodeDataset }): Promise<TrainResult> {
+    const { train, test } = data ?? (await buildSourceDataset());
+    if (train.inputs.length === 0 || test.inputs.length === 0) {
+      throw new Error('Training needs examples in both the training set and the held-out set');
+    }
+
+    // The vocabulary comes from the training set only, so the held-out answers cannot shape it.
+    const vocab = buildVocabulary(train.targets);
+    const trainFeatures = await preprocessCodeData(train);
+    const testFeatures = await preprocessCodeData(test);
+
+    const result = await trainModel(
+      { features: trainFeatures, targets: encodeTargets(train.targets, vocab) },
+      { features: testFeatures, targets: encodeTargets(test.targets, vocab) },
+      vocab.length,
+      this.modelPath,
+      this.config
+    );
+    await saveVocabulary(this.modelPath, vocab);
+    this.clearPredictionCache(); // answers cached from the old model no longer apply
+    return result;
   }
 
   static getInstance(): DLCodeGen {

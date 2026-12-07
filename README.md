@@ -76,7 +76,7 @@ OrthoAI/
 
 ## Prerequisites
 
-- **Node.js** 24 (the version CI uses)
+- **Node.js** 24 (pinned in `.nvmrc` and `engines`; CI reads `.nvmrc`)
 - **llama.cpp** (for local LLM inference)
 - **Docker Desktop** (for ChromaDB)
 - **Hugging Face account** (for model downloads)
