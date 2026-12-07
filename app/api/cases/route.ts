@@ -32,7 +32,10 @@ export async function POST(req: NextRequest) {
     labs: body.labs,
     medications: body.medications,
     allergies: body.allergies,
-    tags: body.tags
+    tags: body.tags,
+    // D27: real unless the operator says the patient is invented; a real patient starts out of learning (D18).
+    made_up: body.made_up === true,
+    exclude_from_learning: typeof body.exclude_from_learning === 'boolean' ? body.exclude_from_learning : undefined
   });
 
   return NextResponse.json({ case: patientCase }, { status: 201 });

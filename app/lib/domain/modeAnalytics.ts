@@ -229,6 +229,18 @@ export class ModeAnalytics {
     ];
     return Promise.all(modes.map(mode => this.getModePerformance(mode)));
   }
+
+  /**
+   * Answers a "not helpful" vote flagged for review (R1-45, D16). The flag is read back from the stored vote and carries no
+   * text: the interaction's id, mode, model and time. A flag changes no setting and is not a lesson.
+   */
+  listFlaggedAnswers(limit = 50): Array<{ id: string; mode: string; modelUsed: string | null; createdAt: string }> {
+    return (
+      this.db
+        .prepare(`SELECT id, mode, model_used, created_at FROM mode_interactions WHERE user_feedback = 'negative' ORDER BY created_at DESC LIMIT ?`)
+        .all(Math.max(1, Math.min(200, limit))) as Array<{ id: string; mode: string; model_used: string | null; created_at: string }>
+    ).map(row => ({ id: row.id, mode: row.mode, modelUsed: row.model_used, createdAt: row.created_at }));
+  }
 }
 
 // Singleton instance

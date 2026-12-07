@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager } from '@/app/lib/cases';
 import { deleteCaseWithChats, previewCaseDeletion } from '@/app/lib/cases/deletion';
 import { initializeStorage } from '@/app/lib/memory';
+import { afterPatientDeleted, applyLearningScope } from '@/app/lib/learning/forgetting';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -25,14 +26,27 @@ export async function GET(_req: NextRequest, context: RouteContext) {
 export async function PATCH(req: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   await initializeStorage();
-  const updates = await req.json();
+  const { made_up: madeUp, exclude_from_learning: excluded, ...updates } = await req.json();
+  // The learning scope changes only through its own path, which also forgets (R1-47, R1-55), and only with a real boolean.
+  for (const [name, value] of [['made_up', madeUp], ['exclude_from_learning', excluded]] as const) {
+    if (value !== undefined && typeof value !== 'boolean') {
+      return NextResponse.json({ error: `${name} must be true or false` }, { status: 400 });
+    }
+  }
   const manager = getCaseManager();
-  const patientCase = manager.updateCase(id, updates);
+  let patientCase = manager.updateCase(id, updates);
   if (!patientCase) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
+  let lessonsRetired: string[] = [];
+  if (madeUp !== undefined || excluded !== undefined) {
+    const scoped = applyLearningScope(id, { madeUp, excluded });
+    if (!scoped) return NextResponse.json({ error: 'case not found' }, { status: 404 });
+    patientCase = scoped.patient;
+    lessonsRetired = scoped.lessonsRetired;
+  }
 
-  return NextResponse.json({ case: patientCase });
+  return NextResponse.json({ case: patientCase, lessonsRetired: lessonsRetired.length });
 }
 
 /**
@@ -61,8 +75,17 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
+  // R1-47: lessons that lost this patient's support are retired now.
+  let lessonsRetired = 0;
+  try {
+    lessonsRetired = afterPatientDeleted().length;
+  } catch (error) {
+    result.warnings.push(`Lessons that depended on this patient could not be re-checked yet: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
   return NextResponse.json({
     success: true,
+    lessonsRetired,
     conversationsDeleted: result.conversationsDeleted,
     searchCopiesPending: result.searchCopiesPending,
     warnings: result.warnings,

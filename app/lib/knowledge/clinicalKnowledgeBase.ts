@@ -651,14 +651,16 @@ export class ClinicalKnowledgeBaseManager {
 
     if (!ftsQuery) return [];
 
-    if (options.includeRemote) {
+    // R1-51: remote search sends `remoteQuery` (approved medical terms) and nothing else; without it the search stays local.
+    const remoteQuery = options.remoteQuery?.trim();
+    if (options.includeRemote && remoteQuery) {
       const maxResults = Math.max(3, Math.min(limit, 12));
       if (options.sourceKey) {
         const source = this.getSource(options.sourceKey);
         if (source?.enabled && source.category === 'evidence') {
           await this.syncEvidence({
             sourceKey: options.sourceKey,
-            query,
+            query: remoteQuery,
             maxResults,
             sinceDate: source.sync_cursor,
           });
@@ -669,7 +671,7 @@ export class ClinicalKnowledgeBaseManager {
           activeSources.map(source =>
             this.syncEvidence({
               sourceKey: source.source_key,
-              query,
+              query: remoteQuery,
               maxResults: Math.max(3, Math.floor(maxResults / activeSources.length) || 3),
               sinceDate: source.sync_cursor,
             }).catch(() => null)

@@ -46,6 +46,20 @@ export async function register() {
       disposePiperServiceIfInitialized();
     });
 
+    // The weekly learning run (Q30). It waits for an idle app and a week since the last run, and records its own failures.
+    try {
+      const { startLessonScheduler, stopLessonScheduler } = await import('./app/lib/learning/scheduler');
+      const { runLearningRound } = await import('./app/lib/learning/rounds');
+      const { stopSharedDetector } = await import('./app/lib/learning/privacyContext');
+      startLessonScheduler(() => runLearningRound({ scheduled: true }));
+      registerShutdownHandler('lesson-scheduler', () => {
+        stopLessonScheduler();
+        stopSharedDetector();
+      });
+    } catch (error) {
+      logger.warn('Lesson scheduler did not start', { error: error instanceof Error ? error.message : String(error) }, 'instrumentation');
+    }
+
     try {
       await initializeMemory();
       logger.info('Startup initialization complete', { requestTimeoutMs }, 'instrumentation');

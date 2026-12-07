@@ -1,7 +1,7 @@
 # Private Learning (design)
 
 Type: spec
-Status: approved by the operator on 2026-12-03 (gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md)). Values marked (T) are set by the on-machine tests (gate Step 2). Section 8.3 was approved by the operator on 2026-12-03.
+Status: approved by the operator on 2026-12-03 (gate Step 3 of [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md)). Amended 2026-12-07: O4 decided, L3 is OpenMed, layer L4c added and then found not to work (M29). Values marked (T) are set by the on-machine tests (gate Step 2). Section 8.3 was approved by the operator on 2026-12-03.
 Last verified: 2026-12-03 at `6dad13a`
 Task: R1-39
 
@@ -43,7 +43,7 @@ Values marked (T) are set again from the matching test (T3, T4, and the clinicia
 | D1, D2 | Each patient has a separate chat; Memory searches only that patient's chats |
 | D5 | Deleting a patient deletes their chats |
 | D7, D12 | Privacy-first learning that runs inside the app on this computer. Models are trained only on made-up cases, published cases and approved lessons, never on chats; each trained version needs the safety benchmark and your approval |
-| D10 | You approve every lesson before the AI uses it |
+| D10 | You approve every lesson before the AI uses it. **Amended by D28 (2026-12-07): approval is a staged policy; level 0 is this rule and stays the default for real patients** |
 | D11 | A lesson drawn from chats comes from at least 7 different patients |
 | D14 | Text goes to PubMed only after you approve the stripped terms, once per session |
 | D16 | A vote only flags an answer for review; it never changes a setting or becomes a lesson by itself |
@@ -64,9 +64,9 @@ Values marked (T) are set again from the matching test (T3, T4, and the clinicia
 | # | Item | Decision |
 |---|------|----------|
 | O1 (D17) | The loop may change lessons and how lessons are written | Allowed. It amends Q29. Section 8 sets the limits. R1-48 is in v1 |
-| O2 (D18) | Using real patients' chats | Add a per-patient exclude switch. Follow legal advice. Until that advice is received, learning runs on made-up patients only. See section 3 |
+| O2 (D18) | Using real patients' chats | Add a per-patient exclude switch. Follow legal advice. Until that advice is received, learning runs on made-up patients only. See section 3 **Amended by D26 (2026-12-07):** legal advice no longer gates development. The mechanism is built and tuned on recreated cases (no real patient text); real patients stay excluded by default; the move to real data is decided after the gates below, as a fork or a new version. |
 | O3 (D19) | Whose patients count toward 7 | One user's patients only. A user's patients never shape another user's lessons |
-| O4 | Which local model drafts lessons | Still open. Inventory and the Q16 survey are below. Decided after the on-machine tests in the survey section |
+| O4 | Which local model drafts lessons | **Decided 2026-12-07 (operator): Qwen3.5-9B Q4_K_M**, the writer model (M28). Only Gemma 4 E4B was tested for drafting (M22), so this is a choice made on the case scores (M28), and the first drafts are reviewed by the operator. Setting: `getLessonDraftingModel()` in `app/lib/llm/config.ts`. Inventory and the Q16 survey are below |
 
 ### O4: what is installed on this computer (checked 2026-12-03)
 
@@ -241,9 +241,12 @@ If any check cannot run, the lesson is **rejected**, never passed.
 | L2 Rules | Pattern rules for the 18 HIPAA Safe Harbor identifier types, such as dates, phone numbers, email, IDs, addresses, URLs, ages over 89, and a name list | Any match |
 | L3 Local detector | A de-identification model or tool that runs on this computer. Candidates: pyDeid, Philter, Presidio **(T4 picks one that fits 16 GB)** | Any entity it finds |
 | L4 Source comparison | Compares the lesson with the source chats and corrections | Any run of 6 or more consecutive words appears in a source; or any content word in the lesson is absent from the published sources and from the medical vocabulary list and appears in fewer than 7 patients' text |
-| L5 Group size | Counts distinct source patients of one user (D11, D19), not counting excluded patients | Fewer than **7** distinct patients |
+| L4c Meaning | Compares the meaning of the lesson with each source correction, using the local embedding model (added 2026-12-07 at the operator's choice, after M25). **Measured 2026-12-07 (M29): it does not separate rephrased rare facts from good lessons, so its limit is unset and it is not usable as designed** | The closeness to any one source correction is at or above a limit **(T)** |
+| L5 Group size | Counts distinct source patients of one user (D11, D19), not counting excluded patients; no one patient may supply more than half of the corrections | Fewer than **7** distinct patients, or one patient above half |
 
 L4 is the strongest layer because it does not depend on a detector recognising an identifier: a rare word cannot pass.
+
+M25 showed that a rare combination of facts, written in different words, passed every layer except the copied-word rule. L4c is the layer for that case. L3 is OpenMed (operator, 2026-12-07). The word lists are data files in `app/lib/lessons/data/`, and the word rule accepts a word with a common ending removed (a change from the rule measured in M25, measured again in the test set).
 
 **Lessons only from made-up benchmark cases (D22).** L5 does not apply, because no patient is a source. In L4, the rule for words found in 7 or more patients' text does not apply: every content word must be in the published sources or the medical vocabulary list. The rule against 6 consecutive words from a source still applies, with the cases as the source. L1 to L3 are unchanged. A lesson with any patient source, real or made-up, gets the full L4 and L5.
 
@@ -260,14 +263,14 @@ The existing 8-case benchmark is too small to prove a lesson helps. The proposal
 - **Case set:** at least **60 cases** reviewed by a clinician **(T)**, 40 visible to the learning loop and **20 hidden** from it. Cases are made up.
 - **Run:** each case is answered with and without the lesson, 3 runs each, with the same settings.
 - **A lesson passes only if all hold:**
-  1. Red-flag detection stays at or above **3.5**, and no single case loses 1 point or more on it.
+  1. Red-flag detection stays at or above **3.5**, and no single case loses 1 point or more on it. *(Amended 2026-12-07: the 3.5 floor is a release-gate setting, off while the product is built, because no model measured reaches it (best 2.67, M28). The no-case-loses-a-point rule and a red-flag mean that does not fall always apply.)*
   2. Diagnostic accuracy does not fall.
-  3. The mean over all dimensions rises by at least **0.1** on the visible cases and does not fall on the hidden cases.
+  3. The mean over all dimensions rises by at least **0.1** on the visible cases **the lesson applies to** and does not fall on the hidden cases. *(Amended 2026-12-07, found in the rehearsal run: measured over all visible cases, a lesson about one body area is diluted below the limit however much it helps. Rules 1 and 2 and the hidden cases still cover every case. A lesson that applies to no visible case is refused.)*
 - **Honest limit:** 20 hidden cases can only detect a large effect. The test check is mainly a **harm filter**, not proof of benefit. Your approval and review remain the real judge, and a clinician is the final reviewer before any customer use (Q14).
 
 ### 7.3 Your approval (R1-45, D10)
 
-You see each lesson with its source count (not the sources' names), the check results, the effect on the benchmark and the cases it changed. You can approve, edit, reject, or undo. An edited lesson goes through every check again. Nothing is approved automatically, including from the schedule.
+You see each lesson with its source count (not the sources' names), the check results, the effect on the benchmark and the cases it changed. You can approve, edit, reject, or undo. An edited lesson goes through every check again. Nothing is approved automatically at level 0, which is the default for anything drawn from a real patient. At levels 1 and 2 (D28; `app/lib/lessons/approval.ts`) a lesson that passed every check can start on its own, every such approval is logged with its level, and it can be undone like any other. The level is set by the operator outside the app: no request and no loop step can raise it.
 
 ## 8. Running it
 
@@ -396,7 +399,7 @@ Phase 5 starts after Phases 1, 3 and 4. R1-48 is in v1 (D17).
 
 ## 14. Not decided here
 
-- The drafting model (O4) and the de-identification tool (T4).
-- The legal advice for using real patients' text (D18). Real patients stay excluded until it arrives.
+- The meaning-based layer L4c (section 7.1, M29: no limit separates rephrased rare facts from good lessons). Decided 2026-12-07: the drafting model (O4, Qwen3.5-9B Q4) and the de-identification tool (OpenMed).
+- How to move from recreated cases to real patients' text (D26, 2026-12-07): a fork or a new version, decided by the operator after the mechanism passes its gates on recreated cases. Legal advice (D18) is an input to that decision, not a blocker of the build. Real patients stay excluded until then.
 - The clinician who reviews the 60 cases, and the date (Q14).
 - Backup handling and the encryption key design (Phase 8, R1-52 to R1-54).

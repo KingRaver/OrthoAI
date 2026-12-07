@@ -11,7 +11,7 @@ import { memoryDebug } from './debug';
  * Retrieval metrics schema (matches CONTEXT.MD specification)
  */
 export interface RetrievalMetrics {
-  query: string;
+  // R1-40: no question text here. Metrics are numbers only.
   timestamp: number;
   conversationId?: string;
   sources: {
@@ -58,12 +58,11 @@ export async function logRetrievalMetrics(metrics: RetrievalMetrics): Promise<vo
         latency_total_ms, latency_dense_ms, latency_fts_ms, latency_rerank_ms,
         top_similarity_1, top_similarity_2, top_similarity_3,
         flag_hybrid, flag_chunking, flag_token_budget
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
       id,
-      metrics.query,
       metrics.conversationId || null,
       metrics.timestamp,
       metrics.sources.conversationDense,
@@ -247,7 +246,7 @@ export async function getDailyMetrics(days: number = 30): Promise<DailyMetrics[]
 
 function generateMetricId(metrics: RetrievalMetrics): string {
   const hash = createHash('sha256');
-  hash.update(`${metrics.query}-${metrics.timestamp}-${Math.random()}`);
+  hash.update(`${metrics.conversationId ?? 'none'}-${metrics.timestamp}-${Math.random()}`);
   return `metric-${hash.digest('hex').slice(0, 16)}`;
 }
 

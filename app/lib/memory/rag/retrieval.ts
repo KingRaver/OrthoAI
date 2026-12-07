@@ -308,7 +308,6 @@ export class ChromaRetrieval {
         Math.random() <= config.searchQueryLoggingSampleRate
       ) {
         storage.logSearchQuery(
-          query,
           results.ids?.[0]?.length || 0,
           topScore,
           responseTime,

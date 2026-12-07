@@ -215,7 +215,8 @@ export class RAGManager {
 
     try {
       memoryDebug(
-        `[RAGManager] Retrieving similar messages for: "${query.substring(0, 50)}..."`
+        // R1-40: logs carry no question text.
+        `[RAGManager] Retrieving similar messages for a question of ${query.length} characters`
       );
 
       let results: RetrievalResult[] = [];
@@ -310,7 +311,6 @@ export class RAGManager {
       // Log retrieval metrics (Phase 1)
       const totalMs = Date.now() - startTime;
       const metrics: RetrievalMetrics = {
-        query,
         timestamp: Date.now(),
         conversationId,
         sources: {
@@ -348,7 +348,6 @@ export class RAGManager {
       // Log failed retrieval
       const totalMs = Date.now() - startTime;
       logRetrievalMetrics({
-        query,
         timestamp: Date.now(),
         conversationId,
         sources: {

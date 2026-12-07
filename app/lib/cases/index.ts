@@ -13,6 +13,10 @@ export interface CaseCreateInput {
   medications?: string | null;
   allergies?: string | null;
   tags?: string[];
+  /** Mark the patient as invented. Real unless marked (D27). */
+  made_up?: boolean;
+  /** Default: excluded for a real patient, included for a made-up one (D18). */
+  exclude_from_learning?: boolean;
 }
 
 export type CaseUpdateInput = Partial<CaseCreateInput>;
@@ -36,6 +40,8 @@ type DbCaseRow = {
   medications: string | null;
   allergies: string | null;
   tags: string | null;
+  made_up: number;
+  exclude_from_learning: number;
   created_at: string;
   updated_at: string;
 };
@@ -111,9 +117,12 @@ export class CaseManager {
     const now = new Date().toISOString();
     const stmt = this.db.prepare(`
       INSERT INTO patient_cases
-      (id, title, status, demographics, history, complaints, imaging, labs, medications, allergies, tags, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (id, title, status, demographics, history, complaints, imaging, labs, medications, allergies, tags, made_up, exclude_from_learning, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
+    const madeUp = input.made_up === true;
+    // D18: a real patient is out of learning by default; a made-up one is in.
+    const excluded = input.exclude_from_learning ?? !madeUp;
 
     stmt.run(
       id,
@@ -127,6 +136,8 @@ export class CaseManager {
       input.medications || null,
       input.allergies || null,
       stringify(input.tags || []),
+      madeUp ? 1 : 0,
+      excluded ? 1 : 0,
       now,
       now
     );
@@ -166,6 +177,8 @@ export class CaseManager {
           medications = ?,
           allergies = ?,
           tags = ?,
+          made_up = ?,
+          exclude_from_learning = ?,
           updated_at = ?
       WHERE id = ?
     `);
@@ -181,6 +194,8 @@ export class CaseManager {
       next.medications || null,
       next.allergies || null,
       stringify(next.tags || []),
+      next.made_up ? 1 : 0,
+      next.exclude_from_learning ? 1 : 0,
       new Date().toISOString(),
       caseId
     );
@@ -341,6 +356,8 @@ export class CaseManager {
       medications: row.medications,
       allergies: row.allergies,
       tags: parseJson<string[]>(row.tags) || [],
+      made_up: row.made_up === 1,
+      exclude_from_learning: row.exclude_from_learning !== 0,
       created_at: row.created_at,
       updated_at: row.updated_at
     };

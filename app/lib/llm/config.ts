@@ -100,6 +100,15 @@ export function getSecondModel(): string | null {
   return value;
 }
 
+/**
+ * The model that drafts lessons from corrections (PRIVATE_LEARNING O4, decided by the operator on 2026-12-07: Qwen3.5-9B Q4_K_M).
+ * Its server is found like any model's (`LLM_BASE_URL_<MODEL>`). `LLM_LESSON_DRAFT_MODEL` overrides the name. The learning loop may
+ * not change this setting (specs/PRIVATE_LEARNING.md section 8.1).
+ */
+export function getLessonDraftingModel(): string {
+  return process.env.LLM_LESSON_DRAFT_MODEL?.trim() || 'qwen3.5-9b';
+}
+
 export function getEmbeddingBaseUrl(): string {
   const base = process.env.EMBEDDING_BASE_URL || process.env.LLM_BASE_URL || DEFAULT_LLM_BASE_URL;
   return normalizeBaseUrl(base);

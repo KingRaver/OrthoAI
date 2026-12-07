@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
+import { decideRemote } from '@/app/lib/learning/researchTerms';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { KnowledgeSyncJobType } from '@/app/lib/knowledge/phase5Types';
 
@@ -40,9 +41,18 @@ export async function POST(req: NextRequest) {
 
   if (action === 'syncEvidence') {
     const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey : 'pubmed';
-    const query = typeof body?.query === 'string' && body.query.trim()
-      ? body.query.trim()
-      : 'orthopedic treatment outcomes';
+    // R1-51 (D14): text leaves this computer only as approved medical terms. The built-in default query holds no patient text.
+    let query = 'orthopedic treatment outcomes';
+    if (typeof body?.query === 'string' && body.query.trim()) {
+      const remote = decideRemote(body.query, body?.approved === true);
+      if (!remote.send) {
+        return NextResponse.json(
+          { error: 'Nothing was sent. The search needs approval of its terms.', research: { remote: false, terms: remote.terms, needsApproval: remote.needsApproval } },
+          { status: 409 }
+        );
+      }
+      query = remote.remoteQuery;
+    }
     const maxResults = typeof body?.maxResults === 'number' ? body.maxResults : undefined;
     const sync = await manager.syncEvidence({
       sourceKey,
@@ -81,12 +91,23 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // A queued evidence search carries its query to PubMed later, so it is held to the same rule now.
+  let payload = body?.payload && typeof body.payload === 'object' ? { ...(body.payload as Record<string, unknown>) } : undefined;
+  if (payload && typeof payload.query === 'string' && payload.query.trim()) {
+    const remote = decideRemote(payload.query, body?.approved === true);
+    if (!remote.send) {
+      return NextResponse.json(
+        { error: 'Nothing was queued. The search needs approval of its terms.', research: { remote: false, terms: remote.terms, needsApproval: remote.needsApproval } },
+        { status: 409 }
+      );
+    }
+    payload = { ...payload, query: remote.remoteQuery };
+  }
+
   const job = manager.enqueueSyncJob({
     jobType,
     sourceKey: typeof body?.sourceKey === 'string' ? body.sourceKey : null,
-    payload: body?.payload && typeof body.payload === 'object'
-      ? body.payload as Record<string, unknown>
-      : undefined,
+    payload,
     scheduledAt: typeof body?.scheduledAt === 'string' ? body.scheduledAt : undefined,
   });
 

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { getStorage } from '@/app/lib/memory';
+import { MIN_PATIENTS_FOR_SHARED_LEARNING } from '@/app/lib/learning/limits';
 
 type CorrectionRow = {
   id: string;
@@ -170,9 +171,11 @@ export class ClinicalLearningManager {
       LIMIT ?
     `).all(Math.max(10, limit * 5)) as CaseTagRow[];
 
+    // R1-40, D11: a tag is shared only when at least MIN_PATIENTS_FOR_SHARED_LEARNING different patients
+    // carry it (each patient counts once). Fewer, and a tag could point to one patient, so it is left out.
     const counts = new Map<string, number>();
     for (const row of rows) {
-      const tags = parseStringArray(row.tags).map(tag => tag.toLowerCase());
+      const tags = new Set(parseStringArray(row.tags).map(tag => tag.toLowerCase()));
       for (const tag of tags) {
         counts.set(tag, (counts.get(tag) || 0) + 1);
       }
@@ -180,6 +183,7 @@ export class ClinicalLearningManager {
 
     const total = rows.length || 1;
     return Array.from(counts.entries())
+      .filter(([, count]) => count >= MIN_PATIENTS_FOR_SHARED_LEARNING)
       .sort((a, b) => b[1] - a[1])
       .slice(0, Math.max(1, limit))
       .map(([pattern, count]) => ({

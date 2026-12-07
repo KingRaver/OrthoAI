@@ -43,6 +43,9 @@ export default function TopNav({
                 <Link href="/knowledge" className="hover:text-slate-700 transition-colors">
                   Knowledge
                 </Link>
+                <Link href="/lessons" className="hover:text-slate-700 transition-colors">
+                  Lessons
+                </Link>
               </div>
               {/* Right Info: Status */}
               <div className="ml-auto flex flex-col items-end text-slate-800 text-xs font-bold whitespace-nowrap">

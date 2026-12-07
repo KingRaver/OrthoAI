@@ -64,6 +64,8 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
   const [form, setForm] = useState<FormData>(() => initialCase ? formFromCase(initialCase) : emptyForm);
   const [formSource, setFormSource] = useState(initialCase);
   const [loading, setLoading] = useState(false);
+  // D27: a new patient is real unless this is ticked. Real patients start out of learning (D18).
+  const [madeUp, setMadeUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePreview, setDeletePreview] = useState<string | null>(null);
@@ -111,6 +113,7 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
           .split(',')
           .map(t => t.trim())
           .filter(Boolean),
+        ...(initialCase ? {} : { made_up: madeUp }),
       };
 
       const url = initialCase ? `/api/cases/${initialCase.id}` : '/api/cases';
@@ -325,6 +328,12 @@ export default function CaseForm({ initialCase, onSave, onCancel, onDelete }: Ca
             className="w-full px-3 py-2 rounded-xl text-sm font-medium bg-white/70 text-slate-900 border-2 border-slate-900/40 hover:bg-white hover:border-slate-900/70 focus:outline-none focus:ring-2 focus:ring-teal/60"
           />
         </div>
+        {!initialCase && (
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-700" data-testid="made-up-checkbox">
+            <input type="checkbox" checked={madeUp} onChange={event => setMadeUp(event.target.checked)} />
+            This is a made-up patient (invented for testing). Leave unticked for a real patient.
+          </label>
+        )}
       </div>
 
       {/* Actions */}
