@@ -1,5 +1,10 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 7: Landed lines)
+
+### Changed
+- `plans/REVIEW_01_REMEDIATION.md`: R1-35, R1-36 and R1-37 stamped `401751b` (PR #77), and R1-09 now names the PR that added its spoken-reply test and tick. Every REVIEW_01 task from Phase 0 to Phase 7 has a Landed SHA. Documents only.
+
 ## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 7: records)
 
 Documents, one code comment and one new test file. No behavior changed.
