@@ -41,6 +41,8 @@ The complete diff `f915d1b..2e049a0` (12,483 lines, 458,322 bytes, SHA-256 `c19b
 | P11 | In `app/lib/dl-codegen/index.ts`, required `ENABLE_DL_CODEGEN=true` for `getInstance()`, `predict()` and `train()`, and made `getInstance()` return one shared instance |
 | P10 (partly done on `main`) | Replaced the toolbar, mode voting and voice docs with short current versions |
 
+> **Update 2026-12-07.** `main` now has each of these, written separately from the branch: P02 (R1-08), P03 (R1-14) and P05 (R1-24) in `1757fc9`; P08 (R1-29, streaming built rather than removed) in `f9f637d`; P11 (R1-34) in `f91c93e`. P10 is finished by R1-36. See [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md#review_01-patch-status). The table above stays as recorded.
+
 ## Other changes that `main` lacks
 
 These are not among the five fixes above. Whether `main` needs them was not tested.
@@ -53,6 +55,12 @@ These are not among the five fixes above. Whether `main` needs them was not test
 | Connection settings (`instrumentation.ts`) | 5-minute connect timeout; keep-alive equal to the request timeout | Connect capped at 30 seconds; keep-alive capped at 10 minutes |
 
 The branch's other fixes (dynamic route signatures, mode interaction logging, the `treatment-decision` mode in analytics, dashboard wording, the `scripts/legacy` type-check exclusion, and the BioGPT to Meditron rename) have counterparts on `main`.
+
+> **Correction 2026-12-07 (R1-36).** That sentence overstates what `main` had. When `main` was checked on 2026-12-02 (`f6ae4dd`, tests F4 and F15 in [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md)), two of the fixes it names were only partly there:
+> - **Mode interaction logging (P04).** On `main`, saving a vote for a mode interaction whose record was missing changed no rows and reported nothing, so the vote was lost. The branch had a create-or-update version; `main` did not.
+> - **Dashboard wording (P06).** On `main`, the Strategy tab was blank when there was no data, and the sentence "Enable adaptive mode", which names a mode that does not exist, remained.
+>
+> Both were fixed on `main` later, by different code: R1-21 and R1-26 in [REVIEW_01_REMEDIATION](../plans/REVIEW_01_REMEDIATION.md), landed in `1757fc9` (PR #54, 2026-12-05).
 
 ---
 

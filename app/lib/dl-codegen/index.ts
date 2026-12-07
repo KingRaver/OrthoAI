@@ -1,5 +1,5 @@
 // lib/dl-codegen/index.ts
-// Production DL CodeGen orchestrator for Hacker Reign - integrates with LLM pipeline
+// Production DL CodeGen orchestrator for OrthoAI - integrates with LLM pipeline
 import { preprocessCodeData } from './preprocess';
 import { loadModel, predictCodeCompletion, saveVocabulary } from './model';
 import { trainModel } from './train';
