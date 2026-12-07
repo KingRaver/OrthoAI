@@ -96,7 +96,6 @@ export async function POST(req: NextRequest) {
       await attempt('themePattern', () =>
         patternRecognizer.recordThemeFeedback(
           theme,
-          userMessage,
           modelUsed || 'unknown',
           qualityScore,
           feedback,

@@ -36,6 +36,7 @@ CHROMA_PORT=8000
 |------|-------|-------|
 | Primary (clinical decision support) | BioMistral 7B (Q4_K_M or Q5_K_M quantization) | Model name `biomistral-7b-instruct` |
 | Second ensemble model | None by default | Set `LLM_SECOND_MODEL` to the alias of a second server to add one to the draft round ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)). Meditron was removed (D24) |
+| Lesson drafting | Qwen3.5-9B Q4_K_M (operator, 2026-12-07) | Model name `qwen3.5-9b`; `LLM_LESSON_DRAFT_MODEL` names another ([`config.ts`](../app/lib/llm/config.ts)). See [Learning](#learning-lessons) |
 | Embeddings | Nomic Embed Text v1.5 | Model name `nomic-embed-text` |
 
 ## Model servers
@@ -106,6 +107,8 @@ Read in [`app/lib/llm/resilience.ts`](../app/lib/llm/resilience.ts). These apply
 | `CHROMA_HOST` | `localhost` | ChromaDB host ([`retrieval.ts`](../app/lib/memory/rag/retrieval.ts)) |
 | `CHROMA_PORT` | `8000` | ChromaDB port. `npm run chroma-start` always publishes 8000 |
 
+| `LESSONS_DB_PATH` | `./.data/lessons.db` | The lesson store: general lessons and nothing about any patient ([`store.ts`](../app/lib/lessons/store.ts)) |
+
 These databases have fixed paths under `.data/` that no variable changes: `mode_analytics.db`, `parameter_tuning.db`, `learning_patterns.db`, `quality_predictions.db` and `strategy_analytics.db`.
 
 ## Memory
@@ -166,6 +169,23 @@ Summaries are generated only after profile consent is granted.
 | `EMBEDDING_REQUEST_TIMEOUT_MS` | `15000` | Timeout per embedding request |
 | `EMBEDDING_REQUEST_RETRIES` | `2` | Retries per embedding request |
 
+## Learning (lessons)
+
+The app can turn reviewers' corrections into general lessons, check them, and use the approved ones in answers
+([PRIVATE_LEARNING](../specs/PRIVATE_LEARNING.md)). Real patients are out of learning unless switched in on the case page.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `LESSON_AUTONOMY_LEVEL` | `0` | Approval level for anything drawn from a real patient: `0` you approve every lesson, `1` lessons that touch no warnings or treatment choices start on their own, `2` every lesson that passes starts on its own. Anything else means `0` ([`approval.ts`](../app/lib/lessons/approval.ts)). Set here only; no request or learning step can change it |
+| `LESSON_AUTONOMY_LEVEL_REHEARSAL` | `2` | The same, for lessons whose every source patient is marked made-up, and for lessons from made-up benchmark cases |
+| `LESSONS_ENABLED` | on | `false` stops active lessons from being added to answers ([`read.ts`](../app/lib/lessons/read.ts)) |
+| `LESSON_SCHEDULER` | on | `off` stops the weekly learning run, which waits for an idle app and a week since the last run ([`scheduler.ts`](../app/lib/learning/scheduler.ts)). `POST /api/lessons/run` starts one by hand |
+| `LESSON_DRIFT_ON_APPROVE` | on | `off` skips the benchmark rerun after you approve a lesson by hand ([`rounds.ts`](../app/lib/learning/rounds.ts)) |
+| `LLM_LESSON_DRAFT_MODEL` | `qwen3.5-9b` | The model that drafts lessons; its server is found like any model's (`LLM_BASE_URL_<MODEL>`) |
+| `OPENMED_MODEL`, `OPENMED_REVISION`, `OPENMED_THREADS` | the model and revision measured in M25, 4 | The local privacy detector ([`openmed_helper.py`](../scripts/privacy/openmed_helper.py)); set up in [SETUP step 9](SETUP.md#9-optional-the-privacy-helper-for-learning) |
+
+Without the privacy helper installed, no lesson can pass the privacy check, so none is created.
+
 ## Tools and external services
 
 Setting any of these can send data off the machine or run code on it.
@@ -175,7 +195,7 @@ Setting any of these can send data off the machine or run code on it.
 | `ENABLE_GENERIC_TOOLS` | off | Offer the weather and calculator tools to the model ([`tools/enabled.ts`](../app/lib/tools/enabled.ts)). A request uses tools only when the chat's Tools toggle is on and the workflow strategy allows them (R02-M3); a combined workflow reply returns before the tool loop. The executor runs only tools this list offers, so a tool the model names but was not offered is refused |
 | `ENABLE_CODE_EXEC` | off | Allow the code execution tool; it is offered only when generic tools are also on. It uses `node:vm`, which is not a security boundary ([REVIEW_02 H8](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)) |
 | `OPENWEATHER_API_KEY` | unset | Key for the weather tool, which sends the city name to OpenWeather ([`weather.ts`](../app/lib/tools/handlers/weather.ts)) |
-| `PUBMED_API_KEY` | unset | Optional key for PubMed and Cochrane searches ([`clinicalKnowledgeBase.ts`](../app/lib/knowledge/clinicalKnowledgeBase.ts)). Research mode searches PubMed with or without a key |
+| `PUBMED_API_KEY` | unset | Optional key for PubMed and Cochrane searches ([`clinicalKnowledgeBase.ts`](../app/lib/knowledge/clinicalKnowledgeBase.ts)). Research mode sends only the medical terms of a question, and only after you approve them for the session ([`researchTerms.ts`](../app/lib/learning/researchTerms.ts)); it searches PubMed with or without a key |
 
 ## Voice
 

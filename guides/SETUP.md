@@ -188,12 +188,26 @@ Open:
 For a production build, run `npm run build`, then
 `npm run start -- -H 127.0.0.1`.
 
+## 9) Optional: the privacy helper for learning
+
+Learning (lessons from corrections) needs a local privacy detector. Without it no lesson passes the privacy check, so none is
+created; the rest of the app is unaffected. One-time setup, from the project root:
+
+```zsh
+scripts/privacy/setup.sh
+```
+
+This creates a Python environment in `.data/privacy-venv` (ignored by git) with the packages pinned in
+`scripts/privacy/requirements.txt`, and downloads the OpenMed PII model once (about 1.7 GB, into the Hugging Face cache).
+After that the helper runs offline and nothing about any patient leaves the computer. Real patients are out of learning by
+default; see [CONFIGURATION](CONFIGURATION.md#learning-lessons) for the approval level and the schedule.
+
 ## Notes
 
 - The app expects an OpenAI-compatible server at `LLM_BASE_URL` and
   an embeddings server at `EMBEDDING_BASE_URL`.
 - Keep all three `llama-server` processes running while using the UI.
-- **Research mode** in the toolbar sends the text of each message to PubMed,
-  including any patient details in it. It is off by default.
+- **Research mode** in the toolbar is off by default. When on, the app cuts each question down to its medical terms,
+  shows them, and sends only those to PubMed and Cochrane, only after you allow it for the session.
 - If downloads fail, verify the repo/file names match the GGUF list
   in the repo.

@@ -96,6 +96,9 @@ const AssistantMessageContent = memo(({ content }: { content: string }) => (
 
 AssistantMessageContent.displayName = 'AssistantMessageContent';
 
+/** R1-51: Research mode sends only the medical terms of a question, and only after the operator approves. */
+type ResearchReport = { remote: boolean; terms: string[]; needsApproval: boolean };
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -104,6 +107,8 @@ interface Message {
   isError?: boolean; // R1-15: an error bubble is shown but never sent to the model
   feedbackError?: string; // R1-22: the last vote did not save
   contextNote?: string; // R1-27: what was left out to fit the model's size limit
+  lessonsUsed?: string[]; // R1-46: the approved lessons this answer used
+  research?: ResearchReport; // R1-51: what Research mode did, and whether it needs approval
   decisionId?: string; // For tracking strategy decisions and manual mode feedback
   learningContext?: {
     theme?: string;
@@ -132,6 +137,8 @@ type StreamMetadata = {
   maxTokens?: number;
   modelUsed?: string;
   contextNote?: string | null;
+  lessonsUsed?: string[];
+  research?: ResearchReport | null;
 };
 
 // R1-29 (D8): what the server sends while a workflow runs.
@@ -148,6 +155,8 @@ type StreamEvent =
       modeUsed?: string;
       conversationId?: string | null;
       contextNote?: string | null;
+      lessonsUsed?: string[];
+      research?: ResearchReport | null;
       metadata?: { detectedTheme?: string; complexityScore?: number; temperature?: number; maxTokens?: number };
     }
   | { type: 'error'; error?: string; conversationId?: string | null }
@@ -215,6 +224,17 @@ export default function Chat() {
   });
 
   // Settings come from LeftToolbar
+  // R1-51: approval to send the medical terms of a question to PubMed and Cochrane lasts for this browser session only.
+  const [researchApproved, setResearchApproved] = useState(false);
+  useEffect(() => {
+    // Read after mount: the server render has no session storage.
+    const stored = window.sessionStorage.getItem('orthoai.researchApproved') === '1';
+    if (stored) setResearchApproved(true);
+  }, []);
+  const approveResearch = () => {
+    window.sessionStorage.setItem('orthoai.researchApproved', '1');
+    setResearchApproved(true);
+  };
   const [currentSettings, setCurrentSettings] = useState<ToolbarSettings>({
     manualMode: '',
     enableTools: false,
@@ -466,6 +486,7 @@ export default function Chat() {
           stream: true,
           enableTools: currentSettings.enableTools,
           researchMode: currentSettings.researchMode,
+          researchApproved: researchApproved,
           useMemory: currentSettings.memoryConsent,
           memoryPreferences: {
             rag_hybrid: currentSettings.ragHybrid,
@@ -508,6 +529,8 @@ export default function Chat() {
           role: 'assistant',
           content,
           contextNote: data.contextNote || undefined,
+          lessonsUsed: Array.isArray(data.lessonsUsed) && data.lessonsUsed.length > 0 ? data.lessonsUsed : undefined,
+          research: data.research || undefined,
           decisionId: data.decisionId || aiId, // Use decisionId or fallback to message ID
           learningContext: {
             theme: data.metadata?.detectedTheme,
@@ -540,6 +563,8 @@ export default function Chat() {
         let streamDecisionId: string | undefined;
         let streamLearningContext: LearningContext | undefined;
         let streamContextNote: string | undefined;
+        let streamLessons: string[] | undefined;
+        let streamResearch: ResearchReport | undefined;
         let streamedText = '';
         let finalContent: string | null = null;
 
@@ -559,6 +584,8 @@ export default function Chat() {
             if (parsed.decisionId) streamDecisionId = parsed.decisionId;
             if (parsed.conversationId) setConversationIdFor(key, parsed.conversationId);
             if (parsed.contextNote) streamContextNote = parsed.contextNote;
+            if (parsed.lessonsUsed?.length) streamLessons = parsed.lessonsUsed;
+            if (parsed.research) streamResearch = parsed.research;
             streamLearningContext = {
               theme: parsed.theme,
               complexity: parsed.complexity,
@@ -586,6 +613,8 @@ export default function Chat() {
             if (final.conversationId) setConversationIdFor(key, final.conversationId);
             streamDecisionId = final.decisionId || streamDecisionId;
             streamContextNote = final.contextNote || streamContextNote;
+            if (final.lessonsUsed?.length) streamLessons = final.lessonsUsed;
+            if (final.research) streamResearch = final.research;
             streamLearningContext = {
               theme: final.metadata?.detectedTheme,
               complexity: final.metadata?.complexityScore,
@@ -657,6 +686,8 @@ export default function Chat() {
                   ...msg,
                   content: settledContent,
                   contextNote: streamContextNote,
+                  lessonsUsed: streamLessons,
+                  research: streamResearch,
                   decisionId: finalDecisionId,
                   learningContext: streamLearningContext || {
                     modelUsed: DEFAULT_MODEL,
@@ -868,6 +899,22 @@ export default function Chat() {
                               {msg.contextNote && (
                                 <p className="mt-1 ml-2 text-xs font-medium text-slate-600" data-testid="context-note">
                                   {msg.contextNote}
+                                </p>
+                              )}
+                              {msg.lessonsUsed && msg.lessonsUsed.length > 0 && (
+                                <p className="mt-1 ml-2 text-xs font-medium text-slate-600" data-testid="lessons-used" title={msg.lessonsUsed.join(', ')}>
+                                  Used {msg.lessonsUsed.length} approved {msg.lessonsUsed.length === 1 ? 'lesson' : 'lessons'}. <a className="underline" href="/lessons">Review lessons</a>
+                                </p>
+                              )}
+                              {msg.research?.needsApproval && msg.research.terms.length > 0 && (
+                                <p className="mt-1 ml-2 text-xs font-medium text-amber-800" data-testid="research-approval">
+                                  Research mode did not search PubMed or Cochrane: it needs your approval. It would send only these terms: {msg.research.terms.join(', ')}.{' '}
+                                  <button className="underline" onClick={() => approveResearch()}>Allow for this session</button>
+                                </p>
+                              )}
+                              {msg.research?.remote && (
+                                <p className="mt-1 ml-2 text-xs font-medium text-slate-600" data-testid="research-sent">
+                                  Searched PubMed and Cochrane with only these terms: {msg.research.terms.join(', ')}.
                                 </p>
                               )}
                               {msg.feedbackError && (

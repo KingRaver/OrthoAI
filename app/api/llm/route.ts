@@ -43,6 +43,10 @@ import {
 } from '@/app/lib/llm/contextSize';
 import { fitPromptToContext, type PromptBlock } from '@/app/lib/llm/promptFit';
 import { CONTEXT_FRAME_TEXT, CONTEXT_NOTICE, placeContextMessage } from '@/app/lib/llm/contextMessage';
+import { buildLessonBlock } from '@/app/lib/lessons/promptBlock';
+import { loadActiveLessons, loadLessonWeights } from '@/app/lib/lessons/read';
+import { noteChatActivity } from '@/app/lib/learning/scheduler';
+import { decideRemote } from '@/app/lib/learning/researchTerms';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
 const DEBUG_MEMORY = process.env.DEBUG_MEMORY === 'true' || DEBUG_METRICS;
@@ -126,6 +130,7 @@ export const runtime = 'nodejs'; // Required for SQLite/Chroma
 export const maxDuration = 3600; // 60 minutes max for complex queries (local dev - Vercel limit is 300s, but we need more time for chain workflows)
 
 export async function POST(req: NextRequest) {
+  noteChatActivity(); // the loop never starts while a chat is going on
   const completeRequest = beginTrackedRequest();
   // R1-29: Cancel. The client closing the connection aborts every model request this request opened.
   const abortController = new AbortController();
@@ -161,6 +166,7 @@ export async function POST(req: NextRequest) {
       manualModeOverride: rawManualModeOverride, // Optional: user-selected mode, checked below against the modes the app defines
       caseId, // Optional: patient case ID for context injection
       researchMode = false, // Optional: enables remote evidence refresh (PubMed/Cochrane)
+      researchApproved = false, // R1-51: the operator approved sending the medical terms of the question (once per session)
     } = requestBody;
 
     // R02-M3: the mode picks one of the app's own mode definitions. A value that is not one of them is
@@ -248,6 +254,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // R1-27: retrieved background is collected as separate blocks so an oversized prompt can be cut
     // safely (whole blocks, least important first) and reported. The base prompt is never cut.
     const promptBlocks: PromptBlock[] = [];
+    // R1-51: what, if anything, left this computer for the evidence search. Terms only; reported with the answer.
+    let research: { remote: boolean; terms: string[]; needsApproval: boolean } | null = null;
 
     let temperature = llmContext.temperature;
     let maxTokens = llmContext.maxTokens;
@@ -414,9 +422,14 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         let referenceResults: ClinicalReferenceItem[] = [];
 
         if (shouldIncludeEvidence) {
+          // R1-51 (D14): the question is cut down to medical terms and sent only after approval. Without approval, or if the check
+          // cannot run, the search uses the local records only.
+          const remote = researchMode ? decideRemote(query, researchApproved === true) : null;
+          if (remote) research = { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval };
           evidenceResults = await clinicalKnowledge.searchEvidence(query, {
             limit: researchMode ? 6 : 4,
-            includeRemote: Boolean(researchMode),
+            includeRemote: Boolean(remote?.send),
+            remoteQuery: remote?.remoteQuery,
             minEvidenceLevel: 'level-4'
           });
         }
@@ -504,6 +517,10 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         ]
       : [model];
     const requestContext = await getSmallestContext(callModels);
+    // R1-46: approved lessons go in as a labeled block of the retrieved context, never the system prompt. The answer records which.
+    const lessonBlock = buildLessonBlock(loadActiveLessons(), lastUserMessage?.content || '', requestContext?.tokens ?? null, loadLessonWeights());
+    if (lessonBlock.ids.length > 0) promptBlocks.push({ label: 'lessons', text: lessonBlock.text, priority: 50 });
+    let lessonsUsed: string[] = lessonBlock.ids;
     let history = prepareHistory<ChatCompletionMessageParam>(messages, 10); // last 10 messages, starting at a user message, alternating
     let contextNote: string | null = null;
     let contextText = '';
@@ -521,6 +538,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       contextText = fitted.contextText;
       history = fitted.history;
       contextNote = fitted.note;
+      if (fitted.droppedBlocks.includes('lessons')) lessonsUsed = []; // cut to fit: not used
       if (fitted.note) {
         logger.warn('Prompt cut to fit the model context', {
           model: requestContext.model,
@@ -650,6 +668,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           strategy: strategyDecision.strategyName,
           saveWarning,
           contextNote,
+          lessonsUsed,
+          research,
           workflowMetadata: workflowResult.workflowMetadata,
           decisionId: strategyDecision.id,
           modeInteractionId,
@@ -875,6 +895,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       decisionId?: string;
       modeInteractionId: string;
       contextNote?: string | null;
+      lessonsUsed?: string[];
+      research?: { remote: boolean; terms: string[]; needsApproval: boolean } | null;
       metadata?: {
         detectedTheme?: string;
         complexityScore: number;
@@ -891,6 +913,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       decisionId: strategyDecision ? strategyDecision.id : undefined,
       modeInteractionId,
       contextNote,
+      lessonsUsed,
+      research,
       metadata: strategyDecision ? {
         detectedTheme: strategyDecision.metadata?.detectedTheme as string | undefined,
         complexityScore: strategyDecision.complexityScore,
@@ -933,6 +957,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                 maxTokens,
                 modelUsed: strategyDecision?.selectedModel,
                 contextNote,
+                lessonsUsed,
+                research,
               });
 
               let payload: Record<string, unknown>;
@@ -1088,7 +1114,9 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                 temperature: temperature,
                 maxTokens: maxTokens,
                 modelUsed: model,
-                contextNote
+                contextNote,
+                lessonsUsed,
+                research
               };
               controller.enqueue(
                 new TextEncoder().encode(`data: ${JSON.stringify(metadataChunk)}\n\n`)

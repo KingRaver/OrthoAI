@@ -50,8 +50,10 @@ afterAll(() => {
 describe('R1-02: migration 018 owner backfill', () => {
   it('works on an empty database, and on data saved before it, without losing a row', () => {
     const files = migrationFiles();
-    const last = files[files.length - 1];
-    expect(last).toBe('018_conversation_owner.sql');
+    // 018 is the migration under test; later migrations (019 and on) apply after it, not instead of it.
+    const last = '018_conversation_owner.sql';
+    const at = files.indexOf(last);
+    expect(at).toBeGreaterThan(-1);
     const migrate = (db: Database.Database, names: string[]) =>
       names.forEach(name => db.exec(fs.readFileSync(path.join(migrationsDir(), name), 'utf-8')));
 
@@ -64,7 +66,7 @@ describe('R1-02: migration 018 owner backfill', () => {
     // Data saved before the migration.
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
-    migrate(db, files.slice(0, -1));
+    migrate(db, files.slice(0, at));
     db.exec(`
       INSERT INTO patient_cases (id, title) VALUES ('p1', 'Patient 1'), ('p2', 'Patient 2');
       INSERT INTO conversations (id, title, total_tokens) VALUES

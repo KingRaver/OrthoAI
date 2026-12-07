@@ -159,9 +159,9 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
         .run(id, caseId, findings);
     addStudy('study_doomed', doomed.id, 'Findings that mention Quetzalcoatl');
     addStudy('study_kept', kept.id, 'Findings for the other patient');
-    storage.logSearchQuery('search about Quetzalcoatl', 1, 0.9, 5, doomedChat.id);
+    storage.logSearchQuery(1, 0.9, 5, doomedChat.id);
     await patternRecognizer.recordThemeFeedback(
-      'clinical-consult', 'question about Quetzalcoatl', 'm', 0.9, 'positive', 50, doomedChat.id
+      'clinical-consult', 'm', 0.9, 'positive', 50, doomedChat.id
     );
 
     const result = await deleteCaseWithChats(doomed.id);

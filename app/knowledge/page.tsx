@@ -77,6 +77,9 @@ export default function KnowledgePage() {
   const [evidenceQuery, setEvidenceQuery] = useState('');
   const [evidenceRemote, setEvidenceRemote] = useState(false);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
+  // R1-51: a remote lookup sends only the medical terms of the query, after approval. Approval lasts for this browser session.
+  const [researchApproved, setResearchApproved] = useState(false);
+  const [researchNote, setResearchNote] = useState<{ remote: boolean; terms: string[]; needsApproval: boolean } | null>(null);
   const [evidenceResults, setEvidenceResults] = useState<EvidenceResult[]>([]);
   const [referenceQuery, setReferenceQuery] = useState('');
   const [referenceLoading, setReferenceLoading] = useState(false);
@@ -219,6 +222,7 @@ export default function KnowledgePage() {
         body: JSON.stringify({
           query: evidenceQuery,
           includeRemote: evidenceRemote,
+          approved: researchApproved || window.sessionStorage.getItem('orthoai.researchApproved') === '1',
           limit: 8,
           minEvidenceLevel: 'level-4'
         })
@@ -226,6 +230,7 @@ export default function KnowledgePage() {
 
       const data = await response.json();
       setEvidenceResults((data.results || []) as EvidenceResult[]);
+      setResearchNote(data.research || null);
     } finally {
       setEvidenceLoading(false);
     }
@@ -392,6 +397,24 @@ export default function KnowledgePage() {
               />
               Include remote lookup (PubMed/Cochrane)
             </label>
+            {researchNote?.needsApproval && researchNote.terms.length > 0 && (
+              <p className="mt-2 text-xs font-medium text-amber-800" data-testid="research-approval">
+                Nothing was sent to PubMed or Cochrane: it needs your approval. It would send only these terms: {researchNote.terms.join(', ')}.{' '}
+                <button
+                  className="underline"
+                  onClick={() => {
+                    window.sessionStorage.setItem('orthoai.researchApproved', '1');
+                    setResearchApproved(true);
+                  }}
+                >
+                  Allow for this session
+                </button>{' '}
+                and search again.
+              </p>
+            )}
+            {researchNote?.remote && (
+              <p className="mt-2 text-xs font-medium text-slate-600">Searched PubMed and Cochrane with only these terms: {researchNote.terms.join(', ')}.</p>
+            )}
             {evidenceResults.length > 0 && (
               <div className="mt-4 space-y-3">
                 {evidenceResults.map(result => (

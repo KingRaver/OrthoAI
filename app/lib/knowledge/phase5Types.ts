@@ -102,6 +102,11 @@ export interface EvidenceSearchOptions {
   limit?: number;
   sourceKey?: string;
   includeRemote?: boolean;
+  /**
+   * R1-51: the only text that may leave this computer, already cut down to medical terms and approved. `includeRemote` does nothing
+   * without it, so a caller can never send the question itself by mistake.
+   */
+  remoteQuery?: string;
   minEvidenceLevel?: EvidenceLevel;
 }
 

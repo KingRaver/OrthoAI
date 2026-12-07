@@ -471,6 +471,8 @@ export class SQLiteStorage {
         this.db.prepare(`DELETE FROM conversations WHERE id = ?`).run(conversationId);
       }
       this.db.prepare(`DELETE FROM imaging_studies WHERE case_id = ?`).run(id);
+      // R1-47 (D5): the patient's part of any lesson goes with them. Lessons that fall below the group size are retired afterwards.
+      this.db.prepare(`DELETE FROM lesson_sources WHERE case_id = ?`).run(id);
       this.db.prepare(`DELETE FROM patient_cases WHERE id = ?`).run(id);
       return { conversationIds };
     });
@@ -1463,10 +1465,11 @@ export class SQLiteStorage {
   }
 
   /**
-   * ANALYTICS: Log a search query
+   * ANALYTICS: Log that a search ran.
+   * R1-40: the question text is not saved here. It belongs to the patient's chat only; this row keeps
+   * the numbers the statistics need. The column `query` is NOT NULL in old databases, so it holds ''.
    */
   logSearchQuery(
-    query: string,
     retrievedCount: number,
     topSimilarity: number,
     responsTimeMs: number,
@@ -1476,12 +1479,11 @@ export class SQLiteStorage {
     const stmt = this.db.prepare(`
       INSERT INTO search_queries
       (id, query, retrieved_messages_count, top_similarity_score, created_at, response_time_ms, conversation_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, '', ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
       id,
-      query,
       retrievedCount,
       topSimilarity,
       new Date().toISOString(),

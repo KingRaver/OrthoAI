@@ -125,6 +125,24 @@ export default function CaseDetailPage() {
     }
   }, [caseId, requestCase]);
 
+  // R1-55 (D18, D27): whether this patient may feed learning, and whether they are marked as invented.
+  const [scopeMessage, setScopeMessage] = useState<string | null>(null);
+  const changeLearningScope = async (change: { made_up?: boolean; exclude_from_learning?: boolean }) => {
+    setScopeMessage(null);
+    try {
+      const response = await fetch(`/api/cases/${caseId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+      const body = await response.json();
+      if (!response.ok) {
+        setScopeMessage(body.error || 'That did not save.');
+        return;
+      }
+      setPatientCase(body.case);
+      if (body.lessonsRetired > 0) setScopeMessage(`${body.lessonsRetired} lesson(s) that depended on this patient were taken out of use.`);
+    } catch {
+      setScopeMessage('That did not save.');
+    }
+  };
+
   const handleCaseSaved = (updatedCase: PatientCase) => {
     setPatientCase(updatedCase);
     setIsEditing(false);
@@ -310,6 +328,32 @@ export default function CaseDetailPage() {
                       Updated {new Date(patientCase.updated_at).toLocaleDateString()}
                     </p>
                   </div>
+                </div>
+
+                {/* Learning: real patients are out of learning unless someone says otherwise (D18). */}
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700" data-testid="learning-scope">
+                  <div className="font-semibold text-slate-800">Learning</div>
+                  <label className="mt-2 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={patientCase.made_up === true}
+                      onChange={event => void changeLearningScope({ made_up: event.target.checked })}
+                    />
+                    This is a made-up patient (invented for testing)
+                  </label>
+                  <label className="mt-1 flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={patientCase.exclude_from_learning !== false}
+                      onChange={event => void changeLearningScope({ exclude_from_learning: event.target.checked })}
+                    />
+                    Keep this patient out of learning
+                  </label>
+                  <p className="mt-2 text-slate-500">
+                    A patient that is not marked made-up counts as real. Real patients are out of learning by default. When one is included, a lesson needs
+                    at least 7 different patients before it can be drawn from them. Taking a patient out removes their part of every lesson.
+                  </p>
+                  {scopeMessage && <p role="status" className="mt-2 font-medium text-amber-800">{scopeMessage}</p>}
                 </div>
 
                 {/* Demographics */}

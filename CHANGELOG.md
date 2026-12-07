@@ -1,5 +1,36 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 5: private learning)
+
+### Added
+- **Lesson store** (`app/lib/lessons/store.ts`, `.data/lessons.db`): general lessons, their checks and audit trail, with no column that can hold a patient ID or chat text. Lint rules and a test that follows every import keep it and the patient store from reaching each other (R1-41).
+- **Lesson format and privacy check** (`app/lib/lessons/`): one definition of the lesson that gives both the model server's JSON schema and the strict check, a small logged normaliser, a one-line reject record that holds no text (R1-42), and seven privacy layers: pattern rules, a name list (28,696 names), the local OpenMed detector, copied and rare words, and the group size (7 different patients, none above half; R1-43). The meaning-based layer is built but switched off: no limit separated rephrased rare facts from good lessons (Evidence M29).
+- **Local detector helper** (`scripts/privacy/`: `setup.sh`, `openmed_helper.py`, `requirements.txt`, `evaluate.ts`, M25's test set) and its client (`detectorClient.ts`). Setup: [SETUP step 9](guides/SETUP.md).
+- **Test check and drift guard** (`testCheck.ts`, `drift.ts`): each benchmark case is answered with and without a lesson and scored by the repo's scorer; a lesson that hurts red flags or diagnosis, or does not help, is refused; a lesson that makes any dimension fall by more than 0.2, or 0.5 in total, is undone (R1-44, D23).
+- **Approval screen and staged autonomy** (`/lessons`, `/api/lessons`, `approval.ts`): approve, edit (checked again), reject, undo; answers flagged by a "not helpful" vote are listed. Approval is a policy with levels 0 to 2 set by the operator; real patients default to 0 (R1-45, D28).
+- **Lessons in answers** (`promptBlock.ts`, `app/api/llm/route.ts`): approved lessons go in as a labeled block of the retrieved context, never the system prompt, at most 5 lessons, 1,200 characters and 10% of the context; each answer reports `lessonsUsed` and the chat shows it (R1-46).
+- **Forgetting and the exclude switch** (`migration 019`, `lesson_sources`, `forgetting.ts`, case page, new-patient form): a patient is real unless marked made-up, and a real patient starts out of learning. Deleting or excluding a patient removes their part of every lesson and retires any lesson that falls below its group size (R1-47, R1-55, D27).
+- **The learning loop** (`loop.ts`, `recipe.ts`, `rounds.ts`, `scheduler.ts`, `POST /api/lessons/run`): weekly while idle, at most 5 drafts per run, 200 pending, stop after 3 rejections in a row, a versioned writing recipe with a hidden-case gate (10 runs a week) and fixed rules the loop cannot change (R1-48, D17).
+- **Research mode approval** (`researchTerms.ts`): only approved medical terms go to PubMed and Cochrane; the evidence and sync routes and the knowledge base itself refuse anything else (R1-51, D14).
+- **Attack run** (`review01.lesson-attacks.test.ts`, 24 tests) and an end-to-end rehearsal on recreated patients (`review01.rehearsal-e2e.test.ts`). 195 new tests in all (403 pass; 208 before).
+
+### Changed
+- Question text is no longer saved in `search_queries`, `retrieval_metrics` or `theme_feedback` (the columns stay and hold `''`); shared tags need 7 patients; a debug log line no longer prints question text (R1-40). **The 175 old rows are still there** until the operator says to clear them.
+- `logSearchQuery`, `logRetrievalMetrics` and `recordThemeFeedback` lost their text parameters; the R1-02 migration test now targets migration 018 explicitly because it is no longer the newest.
+- Lesson drafting model decided: Qwen3.5-9B Q4 (`LLM_LESSON_DRAFT_MODEL`). Spec amended: staged approval (D28), rehearsal profile (D27), recreated cases before real data (D26), test-check rules (red-flag floor is a release-gate setting; gain measured on the cases a lesson applies to), meaning check not usable (M29).
+- `eslint.config.mjs`: lint ignores `.data/**` (local data, including the helper's Python environment).
+- `guides/CONFIGURATION.md` and `guides/SETUP.md`: new variables, the setup step, and the corrected Research mode note.
+
+### Not done / known gaps
+- **Real patients' text stays blocked:** 15 of 100 rephrased rare facts pass every privacy layer (M29). Made-up patients are not affected.
+- Nothing has run against the real Qwen or Gemma servers: the loop, the test check and the drift guard are tested with stand-in models. The two-model workflow (spec section 8.3) and a proposer that writes recipe candidates are not built.
+- The app's default model setting is still BioMistral, whose 2,048-token context leaves no room for lessons.
+- The 60-case draft set and its 18 fixes have not been reviewed with the operator.
+
+### Files Modified
+- New: `app/lib/lessons/`, `app/lib/learning/` (limits, forgetting, privacyContext, rounds, scheduler, researchTerms, draftModel, benchmarkAnswerer), `app/lib/clinical/lessonSources.ts`, `app/lib/memory/migrations/019_learning_scope.sql`, `app/api/lessons/`, `app/lessons/`, `scripts/privacy/`, 15 test files and a helper under `__tests__/`
+- Changed: `app/api/llm/route.ts`, `app/api/cases/`, `app/api/knowledge/evidence/route.ts`, `app/api/knowledge/sync/route.ts`, `app/lib/cases/`, `app/lib/clinical/learning.ts`, `app/lib/knowledge/`, `app/lib/llm/config.ts`, `app/lib/memory/` (metrics, storage, rag), `app/lib/learning/patternRecognition.ts`, `app/lib/domain/modeAnalytics.ts`, `components/` (Chat, CaseForm, TopNav), `app/cases/[id]/page.tsx`, `app/knowledge/page.tsx`, `instrumentation.ts`, `eslint.config.mjs`, `plans/REVIEW_01_REMEDIATION.md`, `specs/PRIVATE_LEARNING.md`, `guides/CONFIGURATION.md`, `guides/SETUP.md`, `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-06 (build-time review loop and case checks)
 
 ### Added

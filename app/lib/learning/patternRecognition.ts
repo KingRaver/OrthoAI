@@ -254,9 +254,10 @@ export class PatternRecognizer {
     };
   }
 
+  // R1-40: the question text is not saved. It stays in the patient's chat. This row keeps only the theme,
+  // model and scores. The column `user_message` is NOT NULL in old databases, so it holds ''.
   async recordThemeFeedback(
     theme: string,
-    userMessage: string,
     modelUsed: string,
     qualityScore: number,
     userFeedback?: 'positive' | 'negative' | 'neutral',
@@ -266,13 +267,12 @@ export class PatternRecognizer {
     const feedbackStmt = this.db.prepare(`
       INSERT INTO theme_feedback
       (id, theme, user_message, model_used, quality_score, user_feedback, complexity, created_at, conversation_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, '', ?, ?, ?, ?, ?, ?)
     `);
 
     feedbackStmt.run(
       `feedback_${Date.now()}_${Math.random().toString(36).slice(2)}`,
       theme,
-      userMessage.slice(0, 500),
       modelUsed,
       qualityScore,
       userFeedback || null,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { EvidenceLevel } from '@/app/lib/knowledge/phase5Types';
+import { decideRemote } from '@/app/lib/learning/researchTerms';
 
 export const runtime = 'nodejs';
 
@@ -24,15 +25,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'q query parameter is required' }, { status: 400 });
   }
 
+  // R1-51 (D14): a remote search sends only the medical terms of the query, and only after approval (`approved=1`).
+  const remote = includeRemote ? decideRemote(query, searchParams.get('approved') === '1') : null;
   const manager = getClinicalKnowledgeBase();
   const results = await manager.searchEvidence(query, {
     limit,
     sourceKey,
-    includeRemote,
+    includeRemote: Boolean(remote?.send),
+    remoteQuery: remote?.remoteQuery,
     minEvidenceLevel,
   });
 
-  return NextResponse.json({ results, count: results.length });
+  return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval } });
 }
 
 export async function POST(req: NextRequest) {
@@ -43,13 +47,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'query is required' }, { status: 400 });
   }
 
+  const remote = body?.includeRemote ? decideRemote(query, body?.approved === true) : null;
   const manager = getClinicalKnowledgeBase();
   const results = await manager.searchEvidence(query, {
     limit: typeof body?.limit === 'number' ? body.limit : undefined,
     sourceKey: typeof body?.sourceKey === 'string' ? body.sourceKey : undefined,
-    includeRemote: Boolean(body?.includeRemote),
+    includeRemote: Boolean(remote?.send),
+    remoteQuery: remote?.remoteQuery,
     minEvidenceLevel: normalizeLevel(body?.minEvidenceLevel),
   });
 
-  return NextResponse.json({ results, count: results.length });
+  return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval } });
 }

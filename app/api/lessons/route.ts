@@ -1,0 +1,84 @@
+/**
+ * The lessons screen's API (R1-45, D10, D16). GET lists lessons with their checks, how many patients support each (a count, never
+ * names), the answers flagged by a "not helpful" vote, and the autonomy policy (read only: no request here can raise a level).
+ * POST: approve, reject, undo, or edit one lesson. An edited lesson goes through every check again.
+ */
+import { NextRequest, NextResponse } from 'next/server';
+import { initializeStorage } from '@/app/lib/memory';
+import { correctionsForLesson, lessonSupport } from '@/app/lib/clinical/lessonSources';
+import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
+import { withLessonStore } from '@/app/lib/learning/forgetting';
+import { buildPrivacyContext, toDraftContext } from '@/app/lib/learning/privacyContext';
+import { driftAfterApproval } from '@/app/lib/learning/rounds';
+import { approveLesson, editLesson, policyFromEnv, rejectLesson, undoLesson } from '@/app/lib/lessons/approval';
+import { LessonStore, LessonStoreRefusal } from '@/app/lib/lessons/store';
+import { makePrivacyCheck } from '@/app/lib/lessons/privacyStack';
+
+export async function GET() {
+  await initializeStorage();
+  const support = new Map(lessonSupport().map(row => [row.lessonId, row]));
+  const body = withLessonStore(store => {
+    const present = (status: 'pending' | 'active' | 'retired') =>
+      store.listByStatus(status).map(lesson => ({
+        ...lesson,
+        checks: store.listChecks(lesson.id),
+        audit: store.listAudit(lesson.id),
+        supportingPatients: lesson.origin === 'patients' ? support.get(lesson.id)?.patients ?? 0 : null,
+      }));
+    return { pending: present('pending'), active: present('active'), retired: present('retired').slice(-20) };
+  });
+  let flagged: ReturnType<typeof modeAnalytics.listFlaggedAnswers> = [];
+  try {
+    flagged = modeAnalytics.listFlaggedAnswers(50);
+  } catch {
+    flagged = [];
+  }
+  return NextResponse.json({ ...body, flaggedAnswers: flagged, autonomy: policyFromEnv() });
+}
+
+export async function POST(req: NextRequest) {
+  await initializeStorage();
+  const body = (await req.json().catch(() => null)) as { action?: string; lessonId?: string; situation?: string; advice?: string; reason?: string } | null;
+  if (!body || typeof body.lessonId !== 'string' || typeof body.action !== 'string') {
+    return NextResponse.json({ error: 'action and lessonId are required' }, { status: 400 });
+  }
+  const { lessonId } = body;
+  try {
+    if (body.action === 'approve') {
+      withLessonStore(store => approveLesson(store, lessonId));
+      void driftAfterApproval(lessonId); // D23: runs in the background; undoes the lesson if the benchmark got worse
+    }
+    else if (body.action === 'reject') withLessonStore(store => rejectLesson(store, lessonId));
+    else if (body.action === 'undo') withLessonStore(store => undoLesson(store, lessonId));
+    else if (body.action === 'edit') {
+      if (![body.situation, body.advice, body.reason].every(value => typeof value === 'string')) {
+        return NextResponse.json({ error: 'situation, advice and reason are required' }, { status: 400 });
+      }
+      const old = withLessonStore(store => store.getLesson(lessonId));
+      if (!old) return NextResponse.json({ error: 'lesson not found' }, { status: 404 });
+      const sources = correctionsForLesson(lessonId);
+      const privacy = buildPrivacyContext({ sources, origin: old.origin === 'benchmark' ? 'benchmark' : 'patients' });
+      const open = new LessonStore();
+      let outcome: Awaited<ReturnType<typeof editLesson>>;
+      try {
+        outcome = await editLesson(
+          open,
+          lessonId,
+          { situation: body.situation!, advice: body.advice!, reason: body.reason! },
+          toDraftContext(old.sources, makePrivacyCheck(privacy))
+        );
+      } finally {
+        open.close();
+      }
+      if (!outcome.ok) return NextResponse.json({ error: 'The edited lesson did not pass the checks.', layer: outcome.layer, code: outcome.code }, { status: 422 });
+      return NextResponse.json({ success: true, id: outcome.id });
+    } else {
+      return NextResponse.json({ error: 'unknown action' }, { status: 400 });
+    }
+  } catch (error) {
+    const refused = error instanceof LessonStoreRefusal || (error instanceof Error && /cannot be approved|Only a/.test(error.message));
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'failed' }, { status: refused ? 409 : 500 });
+  }
+  return NextResponse.json({ success: true });
+}
+
