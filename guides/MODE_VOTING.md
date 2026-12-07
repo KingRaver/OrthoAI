@@ -30,8 +30,8 @@ Modes are tracked, but their prompts do not change based on votes.
 
 1. Pick a mode in the **toolbar** selector, or leave **Auto**.
 2. Send a message. [`/api/llm`](../app/api/llm/route.ts) creates a mode interaction ID (`mode_…`) and logs the interaction.
-3. Vote on the reply. The buttons appear when the message has a decision ID, and are disabled after one vote.
-4. The chat sends the vote to [`/api/feedback`](../app/api/feedback/route.ts).
+3. Vote on the reply. The buttons appear when the message has a decision ID, and are disabled after one vote. Answers restored from a saved chat have no buttons.
+4. The chat sends the vote to [`/api/feedback`](../app/api/feedback/route.ts). If nothing was saved, the chat puts the button back and shows the reason (R1-22).
 5. The dashboard reads the results through [`/api/analytics`](../app/api/analytics/route.ts).
 
 There is no switch for strategies. Every message goes through the combined workflow strategy.
@@ -44,7 +44,11 @@ There is no switch for strategies. Every message goes through the combined workf
 | `dec_…` | A strategy decision | `.data/strategy_analytics.db` |
 | `fallback_…` | The strategy manager, when a decision fails | Treated like `dec_` by the feedback route |
 
-When the reply has a detected theme, the vote also updates the learning databases (`learning_patterns.db`, `parameter_tuning.db`, `quality_predictions.db` in `.data/`). The theme record includes the text of your message.
+When the reply has a detected theme, the vote also updates the theme record in `learning_patterns.db`. The record holds the theme, model, quality score and the vote, not the text of your message (R1-40). Rows written before then still hold message text.
+
+A vote never changes a setting. It does not change temperature, token limit or tool use, and it no longer writes to `parameter_tuning.db` or `quality_predictions.db` (R1-50, D16). Old rows in those files stay as they are. A "not helpful" vote that was stored flags the answer for your review: the feedback reply has `flaggedForReview: true`, and the answer appears on the `/lessons` screen (R1-45).
+
+The feedback reply says which parts were saved (`strategyOutcome`, `themePattern`, `modeTracking`). When some were saved it is HTTP 200 with `partial: true` and the failures. When none was saved it is HTTP 422 if no record matched, or 500 if saving was tried and failed, both with `success: false` (R1-22).
 
 ## Database
 
@@ -63,7 +67,7 @@ CREATE TABLE IF NOT EXISTS mode_interactions (
 );
 ```
 
-`response_quality` starts as a predicted or default value. A vote replaces it: `0.95` for helpful, `0.3` for not helpful.
+`response_quality` starts as a predicted or default value. A vote replaces it: `0.95` for helpful, `0.3` for not helpful, `0.7` for neutral. If the interaction record is missing when the vote arrives, it is created from the mode and model sent with the vote, and its response time and token count stay empty (R1-21). A real quality of `0` is kept.
 
 ## Dashboard
 
@@ -72,15 +76,12 @@ Open it with the **📊 Analytics** link in the toolbar or the **🦴 OrthoAI** 
 For each mode:
 
 - **Interactions**: number logged
-- **Quality** and **Success**: both show the average `response_quality`
-- **Satisfaction**: average of helpful = 1, not helpful = 0, no vote = 0.5
+- **Quality** and **Success**: both show the average `response_quality` of the interactions that have a vote
+- **Satisfaction**: average of helpful = 1, not helpful = 0, neutral = 0.5, over the interactions that have a vote
 - **User Feedback**: counts of helpful, not helpful and no feedback
-- **Last 10 Interactions**: one bar each; green for helpful, gray otherwise
+- **Last 10 Interactions**: one bar each; green for helpful, red for not helpful, gray for no vote or neutral
 
-Two limits of the current code:
-
-- A satisfaction or quality of exactly 0 is shown as 80%.
-- Not-helpful votes show as gray bars, not red.
+A mode with no votes shows "No votes yet" instead of a percentage (R1-25). A score of exactly 0 is shown as 0% (R1-19, R1-20).
 
 **🔄 Refresh Data** reloads the numbers.
 
@@ -118,13 +119,14 @@ Stop the app, then delete `.data/mode_analytics.db` and its `-wal` and `-shm` fi
 ### A vote does not change the dashboard
 
 1. In the browser Network tab, check the `POST /api/feedback` request and its response. The mode is updated only when the request carries `mode` and an ID starting with `mode_`.
-2. Check the server log for:
+2. If the chat shows that the vote was not saved, the reason is in the message: no record matched (HTTP 422), or saving failed (HTTP 500).
+3. Check the server log for:
 
    ```
    [Feedback] Mode {mode} feedback: {feedback} (quality: {score}) via {modeInteractionId}
    ```
 
-3. Press **🔄 Refresh Data**.
+4. Press **🔄 Refresh Data**.
 
 ## Related Documentation
 

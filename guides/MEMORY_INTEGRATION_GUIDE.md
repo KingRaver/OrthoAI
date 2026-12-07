@@ -7,7 +7,7 @@ Last verified: 2026-12-01 at `531386f`
 
 > **Note 2026-12-01 (DA-05, DA-15): do not follow this guide.** The memory system is already wired into `app/api/llm/route.ts`, and replacing that route as described below would remove the clinical pipeline. The app uses llama.cpp, not Ollama. `hasRelevantMemories`, `getHealthStatus`, `exportConversation`, `shutdown`, `saveMessageBatch` and `cleanup` are not `MemoryManager` methods. Deleting a conversation removes only its SQLite rows; its Chroma vectors remain. See the [memory README](../app/lib/memory/README.md#data-deletion).
 
-This guide shows how to integrate the memory system into your existing Hacker Reign LLM API.
+This guide shows how to integrate the memory system into your existing OrthoAI LLM API.
 
 ## Quick Start
 
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     // ============================================================
     // MEMORY AUGMENTATION: Retrieve past context (NEW)
     // ============================================================
-    let systemPrompt = `You are Hacker Reign - a friendly coding expert. Respond in plain text only.
+    let systemPrompt = `You are OrthoAI - a friendly coding expert. Respond in plain text only.
 
 CRITICAL RULES:
 - NO markdown syntax (no *, #, \`, [], etc)

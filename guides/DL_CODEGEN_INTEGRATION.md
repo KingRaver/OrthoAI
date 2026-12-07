@@ -4,7 +4,7 @@ Type: guide
 Status: superseded-by app/lib/dl-codegen/README.md
 Last verified: 2026-12-01 at `531386f`
 
-> **Note 2026-12-01 (DA-22): this integration does not exist.** Both `/api/dl-codegen` routes return HTTP 410, `app/api/llm/route.ts` does not call the module, `ENABLE_DL_PREDICTIONS` is not read, and the `dl-server` and `dl-train` scripts are not in `package.json`. See the [module README](../app/lib/dl-codegen/README.md).
+> **Note 2026-12-01 (DA-22): this integration does not exist.** Both `/api/dl-codegen` routes return HTTP 410 unless `ENABLE_DL_CODEGEN=true` (R1-34, 2026-12-07; before that they always returned 410), `app/api/llm/route.ts` does not call the module, `ENABLE_DL_PREDICTIONS` is not read (the switch is `ENABLE_DL_CODEGEN`), and the `dl-server` and `dl-train` scripts are not in `package.json`. See the [module README](../app/lib/dl-codegen/README.md).
 
 This document describes how the deep learning neural network is integrated into the main LLM inference pipeline.
 
@@ -154,7 +154,7 @@ Example output:
 
 ### Enhanced System Prompt:
 ```
-You are Hacker Reign - a helpful, knowledgeable AI coding expert.
+You are OrthoAI - a helpful, knowledgeable AI coding expert.
 
 [Memory Context: Previous discussions about async patterns...]
 

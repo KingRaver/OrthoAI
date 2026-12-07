@@ -17,7 +17,7 @@ The OrthoAI memory system provides long-term memory for the local LLM:
 5. **Conversation Summaries**: Every 5 assistant messages by default, only with profile consent
 6. **User Profile**: Five fields, only with consent
 
-Memory data is stored on this machine, and text is sent to the model and embedding servers set by `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. Outside the memory system, Research mode sends the text of a chat message to PubMed. See [Security & Privacy](#security--privacy).
+Memory data is stored on this machine, and text is sent to the model and embedding servers set by `LLM_BASE_URL` and `EMBEDDING_BASE_URL`. Outside the memory system, Research mode sends medical terms taken from a chat message to PubMed and Cochrane, only after you approve them. See [Security & Privacy](#security--privacy).
 
 ## Architecture
 
@@ -144,9 +144,16 @@ const augmented = await memory.augmentWithMemory(
 systemPrompt += memory.buildMemoryContextBlock(augmented);
 ```
 
-Retrieval searches the given conversation first. It **searches all conversations** when no conversation ID is given, when that conversation has no earlier messages, or, with hybrid retrieval off, when nothing in it matches. Dense results below a similarity of 0.3 are dropped.
+Retrieval is limited to one owner's conversations (R1-06). The owner is found from the conversation ID, never from the question:
 
-Replies from the combined workflow carry no conversation ID, so chat turns often start a new conversation and search all of them ([REVIEW_02 C2](../../../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation)).
+- A conversation that belongs to a patient searches only that patient's conversations.
+- A conversation with no patient, or no conversation ID, searches only the conversations that have no patient and are not excluded from search.
+- An unknown conversation ID finds nothing.
+- There is no search across everything, and no fallback to one when the owner's conversations have no match.
+
+The saved profile (with consent) is a separate search. Dense results below a similarity of 0.3 are dropped.
+
+Every reply from `/api/llm`, including a combined workflow reply and an error reply, carries `conversationId` (R1-08), and the chat keeps a separate conversation for each patient (R1-07). A request whose patient and conversation do not match is refused before anything is saved or searched (R1-04). [REVIEW_02 C2](../../../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation) is addressed by R1-04, R1-06 and R1-08.
 
 ### 3. Strategy Analytics
 
@@ -356,7 +363,7 @@ where ||Vector|| = sqrt(sum(x_i^2))
 User: "How should I stage rehab after a rotator cuff repair?"
   │
   ├─► Memory augments the query
-  │   Searches the conversation, or all conversations
+  │   Searches only that owner's conversations (the patient's, or those with no patient)
   │   Finds: an earlier related message
   │
   ├─► Enhanced system prompt is created
@@ -596,14 +603,14 @@ const storage = usePostgres
 ### Data Sensitivity
 
 The memory system stores:
-- User queries (exact questions to the LLM), including in the metrics and search tables
+- User queries (exact questions to the LLM), in the conversation's messages. Since R1-40 the metrics and search tables no longer hold question text; rows written before then still do
 - LLM responses (full conversation history)
 - Metadata (topics, models used, timestamps)
 
 Storage is on this machine, in SQLite and ChromaDB. Text goes to the model and embedding servers you configure. Outside this module:
 
-- Research mode sends the text of a chat message to PubMed ([REVIEW_02 H3](../../../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches))
-- Feedback votes copy your message into `.data/learning_patterns.db`
+- Research mode sends at most 8 medical terms taken from the message, never the message itself, and only after you approve them once per browser session (R1-51). If the term check cannot run, nothing is sent. The date-cursor problem in [REVIEW_02 H3](../../../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches) is still open
+- Feedback votes no longer copy your message into `.data/learning_patterns.db` (R1-40); the theme record holds the theme, model, quality score and the vote. Rows written before then still hold message text
 - The app has no authentication, and the default run commands and `chroma-start` listen on every network interface; see [`guides/SETUP.md`](../../../guides/SETUP.md#7-start-chromadb-vector-store)
 
 Turning memory off stops retrieval. It does **not** stop messages being saved and embedded.
@@ -622,17 +629,17 @@ cp .data/orthoai.db .data/orthoai.db.backup
 
 ### Data Deletion
 
-**There is no complete way to delete a conversation** ([REVIEW_02 H2](../../../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data)).
+**A patient's chats are deleted with the patient (R1-38). There is still no way to delete one conversation on its own** ([REVIEW_02 H2](../../../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data) is partly done).
 
-`memory.deleteConversation(id)` deletes the conversation from SQLite, with its messages, chunks and summary. It leaves:
+`DELETE /api/cases/[id]?confirm=true` (`deleteCaseWithChats`, `app/lib/cases/deletion.ts`) deletes the patient, their conversations with the messages, chunks and summaries, the logged search text, and their imaging records in one transaction, then the logged question text in `theme_feedback` that is linked to those conversations. Without `confirm=true` nothing is deleted and the reply is a preview (HTTP 409). The ChromaDB copies are then removed through `removeConversationSearchCopies`; a copy that cannot be removed is queued in `pending_chroma_deletions`, retried when the memory system starts and before each memory search, and reported as a warning.
+
+`memory.deleteConversation(id)` itself deletes from SQLite only. No API route or screen calls it, and there is no export method on `MemoryManager`. It leaves:
 
 - The conversation's vectors and text in ChromaDB. Retrieval skips deleted whole messages, but can still return the conversation's chunks and summary, which carry their own text
-- Query text in `retrieval_metrics` and `search_queries`
+- Rows in `retrieval_metrics`, `search_queries` and `theme_feedback` that were written before R1-38 and R1-40. They have no link to a conversation, so they cannot be matched to a patient. New rows hold no question text (R1-40)
 - Copies in the other databases under `.data/`
 
-No API route or screen calls it, and there is no export method on `MemoryManager`. Deleting a patient case does not delete its conversations.
-
-The profile and its embedding can be removed from the toolbar, by clearing it or turning memory off. A failure to delete the embedding is only logged.
+The profile and its embedding can be removed from the toolbar, by clearing it or turning memory off. The saved profile is always deleted. If its embedding cannot be removed, the removal is queued and retried the same way, and `DELETE /api/profile` answers HTTP 502 with a message that the toolbar shows (R1-11).
 
 ## Troubleshooting
 

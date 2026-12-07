@@ -27,15 +27,17 @@ The toolbar sits beside the chat area. On narrow screens it becomes a compact ro
   - Off by default. The value is sent with each message and gates tools ([`api/llm/route.ts`](../app/api/llm/route.ts), R02-M3): with it off, no tools are offered or run. With it on, tools run only if the strategy also allows them and `ENABLE_GENERIC_TOOLS` is on. A tool the model names but was not offered is refused.
 
 - **Research Toggle**
-  - Off by default. When on, **the text of each message is sent to PubMed (NCBI)** as the search term, including any patient details in it. Cochrane results are searched through the same service.
+  - Off by default. When on, the message is cut down to at most 8 medical terms (R1-51). Only those terms can be sent to PubMed (NCBI), never the message. Cochrane results are searched through the same service.
+  - Nothing is sent until you approve. The first time, the reply says Research mode did not search remotely, lists the terms it would send, and offers **Allow for this session**. The approval lasts for the browser session. Until then, and whenever the term check cannot run or finds no terms, the search uses local evidence only.
+  - When terms were sent, the reply lists them.
   - Up to 6 evidence records are sent in the context message in front of your question.
   - Case details are not part of the search term.
-  - After one search, later searches can be limited to newer publication dates and return little or nothing ([REVIEW_02 H3](../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches)).
+  - After one search, later searches can be limited to newer publication dates and return little or nothing ([REVIEW_02 H3](../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches)). This part is still open.
 
 - **Memory Toggle (Consent)**
   - Off by default; the saved choice is loaded when the page opens.
   - On: retrieved memory is added to prompts, the profile can be used, and conversation summaries can be generated.
-  - Off: no memory is retrieved, and **the stored profile and its embedding are deleted at once**.
+  - Off: no memory is retrieved, and **the stored profile is deleted at once**. Its embedding is deleted too; if that fails, the removal is queued and retried (R1-11).
   - Off does **not** stop messages being saved and embedded, and does not delete them ([REVIEW_02 H2](../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data)).
 
 - **Memory Runtime**
@@ -72,13 +74,14 @@ Conversation memory stores chat history and embeddings for retrieval:
 
 - Stored in SQLite (messages, conversations).
 - Embedded in Chroma for semantic search.
-- Retrieval searches the current conversation. If that conversation has no earlier messages, it **searches all conversations**. With Hybrid off, it also searches all conversations when nothing in the current one matches.
+- Retrieval is limited to one owner's conversations (R1-06). A patient's chat searches only that patient's conversations. A chat with no patient searches only the conversations that have no patient. There is no search across everything.
+- Each patient has a separate chat, and the chat for no patient is separate again (R1-07). Selecting a patient loads their most recent saved chat (R1-10); restored answers have no vote buttons.
 - Used to augment prompts with relevant context blocks, only while Memory is on.
 
 **Key behavior:**
 - Message embeddings are added asynchronously after saving messages.
 - Memory context is sent in a delimited context message in front of the newest question, not in the system prompt (domain prompts are preserved). The message is marked as background, not instructions, and text inside it cannot close its own block.
-- Replies from the combined workflow, which handles most clinical questions, carry no conversation ID. The chat gets an ID only from a single-model reply; until then each message starts a new conversation, so retrieval searches all of them ([REVIEW_02 C2](../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation)).
+- Every reply, including a combined workflow reply and an error reply, carries the conversation ID (R1-08), so a follow-up and a retry stay in one conversation. A request whose patient and conversation do not match is refused (R1-04). See [REVIEW_02 C2](../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation).
 
 ### 2) Profile Memory (Consent-Gated)
 
@@ -126,11 +129,11 @@ Conversation summaries are designed for hierarchical memory:
 ## Privacy & Security Notes
 
 - Memory data is stored on this machine, and the profile is not sent anywhere else.
-- Research mode sends message text to PubMed. The "Offline" label under the chat stays on while it does.
+- Research mode sends at most 8 medical terms from the message to PubMed, and only after you approve (see Research Toggle). The "Offline" label under the chat stays on while it does.
 - Profile memory requires explicit consent.
 - Consent can be revoked any time; the profile is wiped immediately.
-- Conversation memory is **not** limited to one chat: text from one conversation can be added to another's prompt.
-- The interface has no way to delete conversations.
+- Conversation memory is limited to one owner: text from one patient's chats is not added to another patient's prompt. It is not limited to one chat: a patient's earlier chats can be added to that patient's prompt, and chats with no patient can be added to each other's.
+- The interface has no way to delete a single conversation. Deleting a patient on the case page, after a confirmation that shows what will go, deletes their chats with them (R1-38).
 - The app has no authentication; see the network exposure note in [`SETUP.md`](SETUP.md#7-start-chromadb-vector-store).
 
 ## Implementation Notes

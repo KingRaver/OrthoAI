@@ -6,6 +6,8 @@ Last verified: 2026-12-01 at `531386f`
 
 > **Note 2026-12-01 (DA-24): not every fix ticked below is on `main`.** [REVIEW_02 H1](REVIEW_02.md#r02-h1--review_01s-fixes-sit-in-an-unpushed-local-commit-while-its-checklist-reached-main-marked-done) and its [reconciliation table](REVIEW_02.md#review_01-reconciliation) record P02, P03, P05, P08 and P11 as missing and P10 as partial. Later states are tracked in [`plans/REVIEW_02_REMEDIATION.md`](../plans/REVIEW_02_REMEDIATION.md#review_01-reconciliation). The request timeout is limited to 10 to 20 minutes (`app/lib/llm/config.ts`), not the "10-120 min" in P09.
 
+> **Note 2026-12-07 (R1-37): the ticks below came from an uncommitted copy of the project, so they do not prove what is on `main`.** What `main` has for each patch, with its commit, is in the [patch status table](../plans/REVIEW_01_REMEDIATION.md#review_01-patch-status) of [`plans/REVIEW_01_REMEDIATION.md`](../plans/REVIEW_01_REMEDIATION.md), which replaces the states in the note above. The audit's own text is left as recorded.
+
 Date: 2026-02-12  
 Reviewer: Codex  
 Scope: Repository-wide code + docs deep dive (`app`, `components`, `scripts`, `__tests__`, `docs`)

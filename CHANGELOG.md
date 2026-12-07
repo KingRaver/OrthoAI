@@ -1,5 +1,25 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 7: records)
+
+Documents, one code comment and one new test file. No behavior changed.
+
+### Added
+- **Spoken-reply test** (`__tests__/review01.voice-ui.test.tsx`, 2 tests, R1-09): the answer is spoken when the chat that asked is on screen; after a patient switch speech is stopped and a late answer is neither shown in the other chat nor spoken. Removing either guard in `components/Chat.tsx` fails it. R1-09 is now ticked.
+
+### Changed
+- **REVIEW_02 plan corrected** (`plans/REVIEW_02_REMEDIATION.md`, R1-35). The reconciliation table was wrong about P04, P06, P09, P10 and P11, and named P12 as resolved although it has no commit. The original table is kept, with a corrected table after it that matches the new columns in `plans/REVIEW_01_REMEDIATION.md`. Dated notes on H1, C2, H2, H3, H5, H7, M4, M7, M8, M9 and L3 link to the REVIEW_01 tasks that overlap them. No box was ticked. H1 cannot close as written: P12 has no commit, and the note says what is needed.
+- **Other documents corrected against the code** (R1-36): `research/FEATURE_UPDATES_BRANCH.md` (a correction on P04 and P06, and an update on P02, P03, P05, P08, P11), `guides/MODE_VOTING.md` (votes, the dashboard, what a vote stores), `guides/TOOLBAR.md` (Research mode approval, owner-limited memory search, conversation IDs, deleting a patient), `app/lib/memory/README.md` (retrieval, deletion, what is stored, Research mode). "Hacker Reign" is gone from `app/lib/dl-codegen/index.ts` and two guides. Text that records history was left.
+- **Records finished** (R1-37): a dated note in `audits/REVIEW_01.md`, REVIEW_01 Remediation added to `plans/README.md`, and the Landed lines of Phase 5 (`0c1ea54`, PR #75) and Phase 6 (`f91c93e`, PR #76) stamped.
+
+### Not done / known gaps
+- The real voice panel (speech and microphone) is replaced in the new test, so a real speaker is still a manual check.
+- REVIEW_02 findings without a REVIEW_01 task behind them got no new note, and none was checked against the code.
+
+### Files Modified
+- New: `__tests__/review01.voice-ui.test.tsx`
+- Changed: `app/lib/dl-codegen/index.ts` (one comment), `app/lib/memory/README.md`, `audits/REVIEW_01.md`, `guides/` (DL_CODEGEN_INTEGRATION, MEMORY_INTEGRATION_GUIDE, MODE_VOTING, TOOLBAR), `plans/` (README, REVIEW_01_REMEDIATION, REVIEW_02_REMEDIATION), `research/FEATURE_UPDATES_BRANCH.md`, `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 6: code checks and tools)
 
 ### Added

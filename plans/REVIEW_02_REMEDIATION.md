@@ -12,7 +12,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 - Tasks and Done-when lines are copied from the audit. Short forms such as C1 and H4 refer to its finding numbers.
 - Line numbers in copied text refer to the audit's baseline, `9b3ae72`.
 - Tick a box only together with the SHA of the commit on `main` that lands it, for example `- [x] … (landed in abc1234)`.
-- Progress notes describe `main` at `647b381`. A finding without one has no progress recorded since the audit.
+- Progress notes describe `main` at `647b381`, except notes dated 2026-12-07, which describe `main` at `f91c93e`. A finding without one has no progress recorded since the audit.
 
 ## Phase 1 — Critical
 
@@ -37,6 +37,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - **Done when**:
     - A route test sends two turns that take the workflow branch, and both land in one conversation.
     - A retrieval test gets nothing from other conversations unless that is explicitly enabled.
+  - **Progress (2026-12-07)**: Built under REVIEW_01 ([R1-04, R1-06, R1-07 and R1-08](REVIEW_01_REMEDIATION.md)) and landed in `1757fc9` (PR #54, 2026-12-05). Every `/api/llm` reply, including a workflow reply and an error reply, carries `conversationId`, and two workflow questions share one conversation (E1, E2). Memory search is limited to one owner's conversations and there is no search across everything (E3, E3b, and a real-Chroma test). With no patient selected, the search covers only chats that have no patient. Not ticked: R1-35 records states, it does not close findings.
 
 ### R02-C3 — The app and Chroma listen on every network interface, with no authentication
 
@@ -74,6 +75,9 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - **Progress (2026-12-01)**: Open. The operator decided to delete `feature/updates` and not keep its code ([DOCS_REORG A7](DOCS_REORG.md#agreed-decisions-operator-2026-12-01)). What it held is recorded in [`research/FEATURE_UPDATES_BRANCH.md`](../research/FEATURE_UPDATES_BRANCH.md).
     - Under A7, the push and the port from `2e049a0`, including its four test files, no longer apply. P02, P03, P05, P08 and P11 are still missing from `main` and P10 is still partial (see the [reconciliation table](#review_01-reconciliation)). The record describes [what the branch did for each](../research/FEATURE_UPDATES_BRANCH.md#fixes-that-main-lacks).
     - `origin` no longer lists `feature/updates`. The local branch still exists at `2e049a0`; deleting it is an operator action.
+  - **Progress (2026-12-07)**: The note above is out of date. P02, P03, P05, P08 and P11 are all on `main`, written again under REVIEW_01 rather than ported from `2e049a0` (see the [corrected table](#review_01-reconciliation-corrected-2026-12-07)). P10 is finished by R1-36 on `feat/review-01-phase-7-records`, not yet on `main`.
+    - **H1 cannot close as written.** Its Done-when needs every row to name a commit on `main`, and P12 (`npm rebuild better-sqlite3`) has no commit: it changed `node_modules` on one computer. The only part of P12 that can be committed is the Node pin of R1-33 (`.nvmrc`, `engines`, CI reading `.nvmrc`), landed in `f91c93e` (PR #76, 2026-12-07). Either that commit is accepted as P12's row, or the Done-when is reworded; that is the operator's decision.
+    - The local `feature/updates` branch still exists at `2e049a0` (`git branch -vv` on 2026-12-07 shows its `origin` copy as gone). R1-36 corrected the one sentence in [`research/FEATURE_UPDATES_BRANCH.md`](../research/FEATURE_UPDATES_BRANCH.md) that overstated what `main` had, which had to be fixed before the branch is deleted.
 
 ### R02-H2 — The Memory toggle doesn't control what is stored, and there's no way to delete data
 
@@ -83,6 +87,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - **Done when**:
     - With Memory off, a chat turn adds no rows to messages, metrics or Chroma (route test).
     - A delete endpoint removes a conversation from both SQLite and Chroma.
+  - **Progress (2026-12-07)**: Partly done under REVIEW_01. [R1-38](REVIEW_01_REMEDIATION.md) (`1757fc9`, PR #54): deleting a patient, after a confirmation that shows what will go, deletes their chats, summaries, logged search text and Chroma copies, with a retry queue. [R1-40](REVIEW_01_REMEDIATION.md) (`0c1ea54`, PR #75, 2026-12-07): the three metrics and search tables no longer store question text. Still open: Memory off still saves messages (decision Q22 keeps chats but leaves them out of search and learning), there is no delete for a single conversation, and the rows written before R1-38 and R1-40 still hold text.
 
 ### R02-H3 — Research mode sends raw messages to PubMed, and a date cursor starves later searches
 
@@ -92,6 +97,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - **Done when**:
     - A unit test shows that a second, unrelated search isn't date-limited by the first.
     - The outgoing `term` contains no free-text narrative.
+  - **Progress (2026-12-07)**: The second Done-when line is covered by [R1-51](REVIEW_01_REMEDIATION.md) (`0c1ea54`, PR #75): Research mode sends at most 8 medical terms, only after the operator approves, and the knowledge sync route is held to the same rule. Still open: the sync cursor is still passed as `sinceDate` to ad-hoc searches (`clinicalKnowledgeBase.ts`, `searchEvidence`), so the first Done-when test does not exist.
 
 ### R02-H4 — Full-text search fails on uppercase "OR", "AND" and "NOT"
 
@@ -110,6 +116,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - Report agreement as unknown when fewer than two models answered.
   - Show the low-consensus flag in the UI.
   - **Done when**: with the Meditron server stopped, `/api/health` reports degraded, the response flags its agreement, and the UI shows low consensus.
+  - **Progress (2026-12-07)**: Meditron was removed from the app by [R1-56](REVIEW_01_REMEDIATION.md) (D24, `f9f637d`, PR #60), so the first bullet and the Meditron condition in the Done-when no longer apply as written. The other three bullets were not re-checked for this note.
 
 ### R02-H6 — A red-flag detector exists, but chat never runs it
 
@@ -126,6 +133,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 - [ ] **R02-H7** Measure latency on the server, learn quality only from explicit feedback, and remove the hard-coded quality scores.
   - **Done when**: stored latencies match server-side timings, and no quality constants remain on the request path.
+  - **Progress (2026-12-07)**: Partly done under REVIEW_01. [R1-23](REVIEW_01_REMEDIATION.md) (`1757fc9`, PR #54): the speed figures read the answer rows, which the server timed, and leave vote rows out because their times are unreliable. [R1-25](REVIEW_01_REMEDIATION.md) (`1757fc9`): scores come from votes only, and a score with no votes is not shown. [R1-50](REVIEW_01_REMEDIATION.md) (`fd24c17`, PR #58, 2026-12-05): votes no longer change temperature, token limit or tool use. Still open: the vote route still stores the response time the browser sends, and neither Done-when line has been checked against the code since.
 
 ### R02-H8 — The code-execution tool's "sandbox" is `node:vm`, and its Python path can't run
 
@@ -176,6 +184,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 - [ ] **R02-M4** Read each `llama-server`'s `n_ctx` from `/props`, size `max_tokens` and injected context to fit, and truncate knowledge chunks.
   - **Done when**: each request logs that prompt tokens plus `max_tokens` fit within that server's `n_ctx`.
+  - **Progress (2026-12-07)**: Built as [R1-27](REVIEW_01_REMEDIATION.md) and landed in `f9f637d` (PR #60, 2026-12-05): each model has its own trained and tested context length, the app uses the smaller of that and the server's size read from `/props`, and the prompt and reply are fitted inside it. Not ticked here.
 
 ### R02-M5 — Chroma's data is probably not persisted to `.data/chroma`, and there's no way to rebuild it
 
@@ -202,6 +211,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - the `analyze` and `test:coverage` scripts (fix or delete)
   - **Done when**: every feature in the README is reachable from the UI, and every `package.json` script runs.
   - **Operator decision (2026-12-01)**: `DicomViewer.tsx` will be wired in, not removed, so its `@cornerstonejs/core`, `@cornerstonejs/tools` and `dicom-parser` dependencies stay. This decision covers only the viewer.
+  - **Progress (2026-12-07)**: The dl-codegen module is kept, not removed (D6), and is off unless `ENABLE_DL_CODEGEN=true`; both `/api/dl-codegen` routes return HTTP 410 otherwise. [R1-34](REVIEW_01_REMEDIATION.md) landed in `f91c93e` (PR #76, 2026-12-07). It has no screen yet (Q31). The other items in this finding were not touched.
 
 ### R02-M8 — The setup can't be reproduced from the repo
 
@@ -217,6 +227,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - **Progress (2026-12-01)**: Open.
     - CI has run Node 24 since 7796477. There is no `.nvmrc`, `engines` field, `.env.example` or voice `requirements.txt`, `README.md` still says Node.js 18+, and the Meditron server setup is not in tracked docs.
     - The environment variables are now documented in [`guides/CONFIGURATION.md`](../guides/CONFIGURATION.md).
+  - **Progress (2026-12-07)**: The Node part is done by [R1-33](REVIEW_01_REMEDIATION.md), landed in `f91c93e` (PR #76): `.nvmrc` (`24`), `"engines": {"node": ">=24 <25"}` (narrower than the range proposed above), all four CI jobs read `.nvmrc`, and `README.md` now says Node.js 24. CI and CodeQL passed on `f91c93e`. Still open: `.env.example` (the file does not exist), the voice `requirements.txt`, and the Meditron setup in tracked docs (Meditron has since been removed, D24).
 
 ### R02-M9 — No error boundaries, errors are hidden, and requests can't be cancelled
 
@@ -224,6 +235,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 - [ ] **R02-M9** Add `app/error.tsx`, `app/global-error.tsx` and `app/not-found.tsx`. Show the server's error message in Chat ([Chat.tsx:308](../components/Chat.tsx#L308)). Add a Cancel button backed by `AbortController`, and pass `req.signal` through to model calls.
   - **Done when**: a thrown render error shows the boundary, and Cancel aborts the upstream `llama-server` request.
+  - **Progress (2026-12-07)**: The Cancel half is built as part of [R1-29](REVIEW_01_REMEDIATION.md) (`f9f637d`, PR #60): the client closes the connection, `req.signal` aborts one controller passed to every model fetch, and llama-server stops generating. The three boundary files (`app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx`) do not exist.
 
 ### R02-M10 — No tests at the API-route level
 
@@ -265,6 +277,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - persistence
 
   Remove Chat.tsx's dead streaming branch (P08, H1), and use the shared FTS builder (H4).
+  - **Progress (2026-12-07)**: The streaming branch is no longer dead. [R1-29](REVIEW_01_REMEDIATION.md) (`f9f637d`, PR #60) built the server side for it (D8), so removing it no longer applies. Splitting the handler and the shared FTS builder are not part of R1-29 and are still open.
 
 ### R02-L4 — Bring the streaming path up to parity
 
@@ -296,6 +309,8 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 ## REVIEW_01 reconciliation
 
+> **Corrected 2026-12-07 (R1-35).** The table below is wrong about P04, P06, P09, P10 and P11, and it names P12 as resolved although no commit holds it. It is left as recorded. The states on `main` are in [the corrected table](#review_01-reconciliation-corrected-2026-12-07) after it, which matches [REVIEW_01_REMEDIATION](REVIEW_01_REMEDIATION.md#review_01-patch-status).
+
 States at `647b381`. The audit's own table gives the states at `9b3ae72`.
 
 | Patch | State | Evidence |
@@ -312,3 +327,24 @@ States at `647b381`. The audit's own table gives the states at `9b3ae72`.
 | P10 — stale docs (R01-011) | **Partial** | [MODE_VOTING.md:86](../guides/MODE_VOTING.md#L86) and [voice/README.md:1](../app/lib/voice/README.md#L1) still say "Hacker Reign" |
 | P11 — DL codegen gate (R01-012) | **Missing** | No code on `main` reads `ENABLE_DL_CODEGEN` |
 | P12 — rebuild `better-sqlite3` (R01-013) | Resolved on the development machine | 91/91 tests pass under Node 24.18.0; local state, so no commit |
+
+### REVIEW_01 reconciliation, corrected 2026-12-07
+
+States on `main` at `f91c93e`, checked against the code and the tests on 2026-12-07. The same states are in [REVIEW_01_REMEDIATION](REVIEW_01_REMEDIATION.md#review_01-patch-status).
+
+| Patch | State | Task | Landed |
+|---|---|---|---|
+| P01 — route context signatures (R01-001) | Landed `4b4d866` (2026-02-27), and now guarded: `type-check` runs `next typegen` before `tsc` | [R1-31](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
+| P02 — workflow `conversationId` (R01-002) | Landed | [R1-08](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
+| P03 — `saveMessage` metadata (R01-003) | Landed | [R1-14](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
+| P04 — mode interaction logging (R01-004, R01-005) | Landed. REVIEW_02's "Landed" at `647b381` was wrong: a vote for a record that was missing was lost until R1-21 | [R1-21](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
+| P05 — workflow-only analytics (R01-006) | Landed | [R1-24](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
+| P06 — dashboard copy (R01-007) | Landed. REVIEW_02's "Landed" at `647b381` was wrong: the Strategy tab was blank with no data and the old "Enable adaptive mode" sentence remained until R1-26 | [R1-26](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
+| P07 — legacy scripts (R01-008) | Landed in a different form: the type-check exclusion is gone, and the scripts are repaired and type-checked | [R1-32](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
+| P08 — streaming client code (R01-009) | Resolved differently: streaming was built, so the client code is live and was not removed | [R1-29](REVIEW_01_REMEDIATION.md) | `f9f637d` (PR #60, 2026-12-05) |
+| P09 — time limit (R01-010) | Landed. REVIEW_02's "Landed" at `647b381` was wrong: the code capped the limit at 20 minutes and cut a 60-minute setting without saying so. The limit is now 30 minutes (D9) and a cut value is reported | [R1-30](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
+| P10 — stale docs (R01-011) | Partial on `main`: "Hacker Reign" is gone from `MODE_VOTING.md` and `voice/README.md` (REVIEW_02's note named them wrongly) but remained in a code comment and two guides. R1-36 removes it and corrects the guides that described old behavior; not yet on `main` | [R1-36](REVIEW_01_REMEDIATION.md) | not yet |
+| P11 — dl-codegen (R01-012) | Landed in a different form: `ENABLE_DL_CODEGEN` gates both routes (HTTP 410 unless `true`) and the trainer is fixed | [R1-34](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
+| P12 — `better-sqlite3` rebuild (R01-013) | No commit possible for the rebuild itself: it changed `node_modules` on one computer. Only the Node pin is committed: `.nvmrc`, `engines`, CI reads `.nvmrc` | [R1-35](REVIEW_01_REMEDIATION.md), pin: [R1-33](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
+
+P12 means [H1](#r02-h1--review_01s-fixes-sit-in-an-unpushed-local-commit-while-its-checklist-reached-main-marked-done) cannot close as written: its Done-when needs a commit for every row, and the rebuild has none. See the note under H1.
