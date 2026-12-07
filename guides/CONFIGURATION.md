@@ -195,6 +195,8 @@ Setting any of these can send data off the machine or run code on it.
 | `ENABLE_GENERIC_TOOLS` | off | Offer the weather and calculator tools to the model ([`tools/enabled.ts`](../app/lib/tools/enabled.ts)). A request uses tools only when the chat's Tools toggle is on and the workflow strategy allows them (R02-M3); a combined workflow reply returns before the tool loop. The executor runs only tools this list offers, so a tool the model names but was not offered is refused |
 | `ENABLE_CODE_EXEC` | off | Allow the code execution tool; it is offered only when generic tools are also on. It uses `node:vm`, which is not a security boundary ([REVIEW_02 H8](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)) |
 | `OPENWEATHER_API_KEY` | unset | Key for the weather tool, which sends the city name to OpenWeather ([`weather.ts`](../app/lib/tools/handlers/weather.ts)) |
+| `ENABLE_DL_CODEGEN` | off | Turn on the code-completion module's two API routes, `/api/dl-codegen/train` and `/api/dl-codegen/predict`; while off they return HTTP 410 ([`config.ts`](../app/lib/dl-codegen/config.ts), [module README](../app/lib/dl-codegen/README.md)). Training runs on this machine and writes `.data/dl-model.pt` |
+| `DL_SERVER_HOST` | `http://127.0.0.1:5001` | Where the module finds its PyTorch server (`python3 app/lib/dl-codegen/server.py`) |
 | `PUBMED_API_KEY` | unset | Optional key for PubMed and Cochrane searches ([`clinicalKnowledgeBase.ts`](../app/lib/knowledge/clinicalKnowledgeBase.ts)). Research mode sends only the medical terms of a question, and only after you approve them for the session ([`researchTerms.ts`](../app/lib/learning/researchTerms.ts)); it searches PubMed with or without a key |
 
 ## Voice
@@ -306,7 +308,6 @@ Do not set these.
 |----------|-----|
 | `BACKFILL_CHUNKS` | Loaded into the memory config; nothing uses it |
 | `DISABLE_RAM_CONSTRAINTS` | Changes a RAM estimate that the registered workflow strategy does not use |
-| `DL_SERVER_HOST` | Belongs to the code generation module (default `http://127.0.0.1:5001`). Its API routes return HTTP 410 |
 | `PYTHON_BIN` | Fallback interpreter in the worker client; both voice services always pass their own |
 
 ## Not read

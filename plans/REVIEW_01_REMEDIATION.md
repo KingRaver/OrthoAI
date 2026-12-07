@@ -898,29 +898,33 @@ For learning without retraining, the [ACE method](https://arxiv.org/html/2510.04
 
 ## Phase 6 — Code checks and tools
 
-- [ ] **R1-31** Guard the route types (P01).
+- [x] **R1-31** Guard the route types (P01).
   - **Why**: `npm run type-check` runs `tsc` only. In an earlier check, running `next typegen` first caught R01-001; plain `tsc` did not.
   - **Fix**: run `next typegen` before `tsc` in the `type-check` script.
   - **Done when**: the old wrong signature makes `npm run type-check` fail in a copy.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-07) `type-check` in `package.json` is now `next typegen && tsc --noEmit`. **Test, in a copy with no `.next` folder:** the old wrong signature (`params: { id: string }` in `app/api/cases/[id]/events/route.ts`) passes plain `tsc --noEmit` (exit 0), and fails the new script with TS2344 from `.next/types/validator.ts` ("Property 'id' is missing in type 'Promise<{ id: string; }>'"). The real tree passes the new script. The copy was deleted. CI already runs `npm run type-check`, so it now guards the route types with no workflow change.
+  - **Landed**: not yet
 
-- [ ] **R1-32** Repair the legacy scripts (P07).
+- [x] **R1-32** Repair the legacy scripts (P07).
   - **Why**: 9 imports fail with TS2307 when the scripts are type-checked (counted in the copy). The earlier check found one path change fixes all 9 and leaves 3 type errors.
   - **Fix**: correct the paths and the 3 type errors, then remove the exclusion in `tsconfig.json`.
   - **Done when**: `npm run type-check` passes with the scripts included.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-07) Removed `scripts/legacy/**/*` from `exclude` in `tsconfig.json`. That showed the 9 TS2307 errors; changing `'../app/` to `'../../app/` in the three scripts fixed all 9 and left the 3 type errors the plan predicted. `test-phase2-summaries.ts` read `stats.rag.chromaCount` and `stats.rag.totalEmbeddings`; they are now `stats.rag.chroma_stats.count` and, in place of the second (no such number exists any more), `stats.sqlite.pending_embeddings`, relabelled "Pending embeddings". `test-phase3-hybrid.ts` called `retrieveSimilarMessages` through a cast that listed only `retrieval.ftsSearch`; the cast now lists the real method. **Test:** `tsc --noEmit` and `npm run type-check` exit 0 with the scripts included. The scripts were type-checked only; they were not run (they need `tsx`, which the repo does not have, and a live memory system). `scripts/legacy/README.md` now says they are type-checked.
+  - **Landed**: not yet
 
-- [ ] **R1-33** Pin the Node version.
+- [x] **R1-33** Pin the Node version.
   - **Why**: CI uses Node 24 and this computer uses 24.18.0, but no `.nvmrc` or `engines` field says so.
   - **Fix**: add both. This is the Node part of [R02-M8](REVIEW_02_REMEDIATION.md), and it protects P12.
   - **Done when**: `npm ci` and the tests pass on the pinned version in CI.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-07) Added `.nvmrc` (`24`) and `"engines": {"node": ">=24 <25"}` to `package.json`; `package-lock.json` gained only the matching `engines` entry (3 lines). All four jobs in `.github/workflows/ci.yml` now use `node-version-file: .nvmrc` instead of `node-version: 24`, so CI cannot drift from the pin. README and SETUP say where the version is pinned. **Checked here, on Node 24.18.0 (inside the pin):** `npm ci --dry-run` passed and `test:run` passed. **Not yet checked:** the CI run itself (`npm ci` and the tests on the pinned version) happens when this branch is pushed; this task is ticked on the local check, so look at the PR's checks before treating it as closed.
+  - **Landed**: not yet
 
-- [ ] **R1-34** Keep dl-codegen and fix its training (P11, D6).
+- [x] **R1-34** Keep dl-codegen and fix its training (P11, D6).
   - **Why**: training uses random answers as the correct ones ([server.py:55](../app/lib/dl-codegen/server.py#L55)), so it cannot learn. No code reads `ENABLE_DL_CODEGEN`, and the API routes return 410.
   - **Fix**: train on real targets with a held-out test set, then turn it on through the setting.
   - **Done when**: it beats a fixed simple baseline on data it has not seen, and the setting turns it on and off.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-07) **Decided (operator-visible choices, not asked first):** the model predicts the next token of a line of code; the real examples come from this project's own source files (`app/`, `components/`, `scripts/`, `__tests__/`, not `legacy`), because the only data in the repo was 3 snippets; the baseline is "always answer the most common training answer"; the setting is `ENABLE_DL_CODEGEN` (the name this plan used; the old `ENABLE_DL_PREDICTIONS` in the guides was never read). **Trainer** (`server.py`): `/train` now takes the correct answers (`targets`) and a held-out set (`testDataset`, `testTargets`) and refuses a request without them or with an answer outside the vocabulary (HTTP 400); the random answers are gone. It also now uses the layer sizes and dropout it is sent (before, they were ignored), sets a seed, scores once in eval mode after training (before, "accuracy" was a running figure from training mode), and saves the layer shape and vocabulary size with the weights so `/predict` can rebuild the network. The startup line that created `../../.data` relative to the current folder (outside the project when started from the repo root) is gone. **App** (`dataset.ts`, `config.ts`, `train.ts`, `model.ts`, `index.ts`, both routes): examples are split by file name (about 1 file in 5 held out, so the held-out set is code the model never trained on); the vocabulary is built from the training set only (99 answers plus "other") and saved beside the model; `train()` returns held-out accuracy, the baseline and `beatsBaseline` (true only if strictly above); the routes return 410 unless `ENABLE_DL_CODEGEN=true`, and 502 with a message otherwise on failure (including "no trained model yet"). **Real run** (documented embedding server and the Flask trainer running, `next dev` with the setting on, `POST /api/dl-codegen/train`): **run 1**, 3,000 training and 3,000 held-out examples: held-out 29.7% against baseline 26.8% (train 95.0%, so it overfits). That cap was my own default, and 33,000 training and 8,000 held-out examples exist, so **run 2** raised the caps to 12,000 and 3,000 (a choice made after seeing run 1's held-out figure, so treat the gain with that in mind): **held-out 40.5% against baseline 26.6%**, train 84.0%, about 2 minutes. `predict` after training gave `import`→`{`, `export async`→`function`, `const result =`→`await`. **Switch:** the same app restarted with the setting unset returned 410 on both routes; with it on, both worked. **Found by the real run:** the tokenizer split emoji into lone surrogate halves and the embedding server rejected them (HTTP 400); fixed with the `u` flag and a test. **Tests** (`review01.dl-codegen.test.ts`, 18): the switch (off by default, only `true` turns it on, back off when removed), both routes on and off, file split with no file in both sets, vocabulary from training only, baseline, the request the trainer receives, and the failure paths; removing the `u` flag fails the emoji test, and breaking the file split fails two more. **Not covered by an automated test:** the Python trainer itself (CI has no PyTorch); it was exercised by the real run above. **Checks run:** `type-check` passed, `lint` 0 errors (6 older warnings), `test:run` 421 passed and 13 skipped (the 18 new included), `build` passed. **Not done, out of scope here:** a screen for it (Q31 still needs a design), and the other open dl-codegen items in the ROADMAP (a larger vocabulary, binary transport, batched embeddings). The model file and the generated `AGENTS.md` from the real run were deleted.
+  - **Landed**: not yet
 
 ## Phase 7 — Records
 

@@ -3,10 +3,10 @@
 // Phase 3: Hybrid Retrieval Testing Script
 // Tests FTS index, hybrid search, and reranking algorithm
 
-import { getMemoryManager } from '../app/lib/memory';
-import { getStorage } from '../app/lib/memory/storage';
-import { extractCodeIdentifiers, deduplicateAndRerank } from '../app/lib/memory/rag/rerank';
-import { RetrievalResult } from '../app/lib/memory/schemas';
+import { getMemoryManager } from '../../app/lib/memory';
+import { getStorage } from '../../app/lib/memory/storage';
+import { extractCodeIdentifiers, deduplicateAndRerank } from '../../app/lib/memory/rag/rerank';
+import { RetrievalResult } from '../../app/lib/memory/schemas';
 
 const CONVERSATION_ID = 'test_phase3_hybrid';
 
@@ -144,6 +144,12 @@ async function main() {
         retrieval: {
           ftsSearch(query: string, conversationId: string, limit: number): Promise<RetrievalResult[]>;
         };
+        retrieveSimilarMessages(
+          query: string,
+          topK?: number,
+          conversationId?: string,
+          includeProfile?: boolean
+        ): Promise<RetrievalResult[]>;
       };
     }).rag;
 

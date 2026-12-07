@@ -1,5 +1,32 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 6: code checks and tools)
+
+### Added
+- **dl-codegen trains on real answers** (`app/lib/dl-codegen/`, R1-34, D6). Examples come from this project's own source files; files are split by name so the held-out set is code the model never trained on. `train()` reports held-out accuracy, the accuracy of always answering the most common training answer, and `beatsBaseline`. Real run (embedding server, Flask trainer and the app running): 40.5% held-out against a 26.6% baseline with 12,000 training examples (29.7% against 26.8% with 3,000). The trainer now takes the correct answers and a held-out set (HTTP 400 without them), uses the layer sizes it is sent, scores once in eval mode, and saves the network's shape with the weights.
+- **`ENABLE_DL_CODEGEN`** (`app/lib/dl-codegen/config.ts`): both `/api/dl-codegen` routes return HTTP 410 unless it is `true`. No screen for it yet (Q31).
+- **Node version pinned** (R1-33): `.nvmrc` (`24`) and `engines` (`>=24 <25`). All four CI jobs read `.nvmrc`.
+- **18 tests** (`__tests__/review01.dl-codegen.test.ts`): the switch, both routes on and off, the file split, vocabulary, baseline, the request the trainer receives, and the failure paths.
+
+### Changed
+- `npm run type-check` runs `next typegen` before `tsc`, so a wrong route signature fails it even with no `.next` folder (R1-31).
+- The legacy scripts are type-checked with the rest of the project: the `tsconfig.json` exclusion is gone, their imports point at `../../app/`, and three stale stats and method calls are corrected (R1-32). They are not run.
+- Docs: `app/lib/dl-codegen/README.md`, `guides/CONFIGURATION.md` (`ENABLE_DL_CODEGEN`, `DL_SERVER_HOST`), `guides/SETUP.md`, `guides/TESTING.md`, `README.md`, `scripts/legacy/README.md`.
+
+### Fixed
+- The code-completion trainer used random numbers as the correct answers, so it could not learn (R1-34).
+- Training and prediction no longer fail on source text with emoji (the tokenizer split them into broken halves, and the embedding server rejected them).
+- `server.py` no longer creates a `.data` folder relative to the folder it was started from.
+
+### Not done / known gaps
+- Nothing in R1-33 has run in CI yet: `npm ci` and the tests passed on Node 24.18.0 here; the first CI run is on this PR.
+- The Python trainer has no automated test (CI has no PyTorch); it was exercised by the real run above.
+- The other dl-codegen ROADMAP items are open: a vocabulary beyond 100 tokens, binary transport, batched embeddings.
+
+### Files Modified
+- New: `.nvmrc`, `app/lib/dl-codegen/config.ts`, `app/lib/dl-codegen/dataset.ts`, `__tests__/review01.dl-codegen.test.ts`
+- Changed: `package.json`, `package-lock.json`, `tsconfig.json`, `.github/workflows/ci.yml`, `app/api/dl-codegen/`, `app/lib/dl-codegen/` (index, model, train, types, server.py, README), `scripts/legacy/`, `README.md`, `guides/` (CONFIGURATION, SETUP, TESTING), `plans/REVIEW_01_REMEDIATION.md`, `CHANGELOG.md`
+
 ## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 Phase 5: private learning)
 
 ### Added

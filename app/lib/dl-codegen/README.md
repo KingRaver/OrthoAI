@@ -2,13 +2,14 @@
 
 Type: spec
 Status: complete
-Last verified: 2026-12-01 at `531386f`
+Last verified: 2026-12-07 at `0c1ea54`
 
 A neural network module for code completion, built on PyTorch and Flask.
 
-> **This module is disabled in OrthoAI.**
-> - Both API routes, `/api/dl-codegen/train` and `/api/dl-codegen/predict`, return HTTP 410.
-> - Nothing outside this folder calls the module, and `ENABLE_DL_PREDICTIONS` is not read.
+> **This module is off by default in OrthoAI (R1-34).**
+> - Set `ENABLE_DL_CODEGEN=true` to turn it on. Anything else, or no value, leaves both API routes, `/api/dl-codegen/train` and `/api/dl-codegen/predict`, returning HTTP 410.
+> - Nothing outside this folder calls the module. It has no screen in the app.
+> - It needs two servers running: the PyTorch server (`python3 app/lib/dl-codegen/server.py`, port 5001) and the embedding server ([SETUP step 4](../../../guides/SETUP.md#4-download-and-run-the-embedding-server-nomic-embed-text)).
 > - `package.json` has no `dl-setup`, `dl-server`, `dl-server-prod` or `dl-train` script.
 > - Embeddings come from the shared embedding server (`EMBEDDING_BASE_URL`), not Ollama, and the `OLLAMA_*` variables are not read.
 >
@@ -25,8 +26,8 @@ A neural network module for code completion, built on PyTorch and Flask.
                          ▼
 ┌─────────────────────────────────────────────────────────┐
 │              Next.js API Routes (Port 3000)              │
-│  • /api/dl-codegen/train   - Disabled (HTTP 410)         │
-│  • /api/dl-codegen/predict - Disabled (HTTP 410)         │
+│  • /api/dl-codegen/train   - HTTP 410 unless enabled     │
+│  • /api/dl-codegen/predict - HTTP 410 unless enabled     │
 └────────────────────────┬────────────────────────────────┘
                          │
                          ▼
@@ -55,6 +56,8 @@ A neural network module for code completion, built on PyTorch and Flask.
 app/lib/dl-codegen/
 ├── README.md                    # This file
 ├── index.ts                     # Main orchestrator (DLCodeGen class)
+├── config.ts                    # ENABLE_DL_CODEGEN switch
+├── dataset.ts                   # Training data from this project's source files, vocabulary, baseline
 ├── types.ts                     # TypeScript interfaces
 │
 ├── preprocess.ts                # Feature extraction pipeline
@@ -85,8 +88,8 @@ app/lib/dl-codegen/
 └── start-server.sh              # Gunicorn startup script
 
 app/api/dl-codegen/
-├── train/route.ts               # Returns HTTP 410
-└── predict/route.ts             # Returns HTTP 410
+├── train/route.ts               # HTTP 410 unless ENABLE_DL_CODEGEN=true
+└── predict/route.ts             # HTTP 410 unless ENABLE_DL_CODEGEN=true
 ```
 
 ## Feature Extraction Pipeline
@@ -192,47 +195,39 @@ python3 app/lib/dl-codegen/server.py
 
 Starting the server does not enable the app's API routes.
 
-### 4. Prepare Training Data
-Create `public/codesnippets.json`:
-```json
-{
-  "inputs": [
-    "def async fetch_data(url):",
-    "function useAsyncData() {",
-    "import React from 'react';"
-  ],
-  "targets": [
-    "    async with aiohttp.ClientSession() as session:",
-    "  const [data, setData] = useState(null);",
-    "export default function Component() {}"
-  ]
-}
-```
+### 4. Training data
+Nothing to prepare. Training builds its own examples from this project's source files (`app/`, `components/`, `scripts/`, `__tests__/`; `.ts`, `.tsx`, `.py`, `.mjs`):
 
-**Format Requirements:**
-- Single object (not an array)
-- `inputs` and `targets` are parallel arrays
-- Each `inputs[i]` corresponds to `targets[i]`
+- Each example is the previous line plus the first few tokens of a line, and the next token is the correct answer.
+- Files are split by file name: about one in five is held out. The model never trains on a held-out file, so the held-out score is on code it has not seen.
+- The vocabulary is the 99 most common answers in the training set, plus one "other" entry. It is saved next to the model as `.data/dl-model.pt.vocab.json`.
+- A run uses at most 12,000 training examples and 3,000 held-out examples, picked by a fixed hash so a run can be repeated.
 
 ## Usage
 
 ### Training the Model
 
-There is no npm script, and the API route returns HTTP 410. The only entry point is the class:
+With `ENABLE_DL_CODEGEN=true` and both servers running:
+
+```bash
+curl -X POST http://localhost:3000/api/dl-codegen/train
+# {"loss":0.57,"accuracy":0.84,"testLoss":2.62,"testAccuracy":0.405,
+#  "baselineAccuracy":0.266,"beatsBaseline":true,"trainExamples":12000,"testExamples":3000,"vocabSize":100}
+```
+
+`testAccuracy` is the score on held-out files. `baselineAccuracy` is the score of always answering the most common training answer. `beatsBaseline` is true only when the first is above the second. Numbers above are from the run on 2026-12-07 (50 epochs, the defaults in `index.ts`). Training takes about two minutes, most of it embedding the examples.
+
+From code:
 
 ```typescript
 import DLCodeGen from '@/app/lib/dl-codegen';
 
-const dl = DLCodeGen.getInstance();
-const metrics = await dl.train('public/codesnippets.json');
-
-console.log('Training complete:', metrics);
-// { loss: 0.234, accuracy: 0.87 }
+const result = await DLCodeGen.getInstance().train(); // or train({ train, test }) with your own CodeDataset pair
 ```
 
 ### Making Predictions
 
-**Via API:** disabled; the route returns HTTP 410.
+**Via API:** `POST /api/dl-codegen/predict` with `{"prompt": "...", "context": ["..."]}`; returns `{completion, confidence}`. HTTP 410 while the module is off; HTTP 502 with a message when no model has been trained yet.
 
 **Programmatically:**
 ```typescript
@@ -261,11 +256,8 @@ class DLCodeGen {
   // Singleton instance
   static getInstance(): DLCodeGen
 
-  // Train model on dataset
-  async train(datasetPath: string): Promise<{
-    loss: number;
-    accuracy: number;
-  }>
+  // Train on real answers and score on held-out files (no argument: this project's source files)
+  async train(data?: { train: CodeDataset; test: CodeDataset }): Promise<TrainResult>
 
   // Predict code completion (with caching)
   async predict(
@@ -312,6 +304,10 @@ Train the neural network.
 ```json
 {
   "dataset": [[0.1, 0.2, ...], [0.3, 0.4, ...]],  // Feature vectors
+  "targets": [3, 17],                             // Correct answer (vocabulary index) for each
+  "testDataset": [[...]],                         // Held-out feature vectors
+  "testTargets": [5],
+  "vocabSize": 100,
   "modelPath": ".data/dl-model.pt",
   "config": {
     "batchSize": 64,
@@ -326,10 +322,12 @@ Train the neural network.
 **Response:**
 ```json
 {
-  "loss": 0.234,
-  "accuracy": 0.87
+  "loss": 0.57, "accuracy": 0.84,
+  "testLoss": 2.62, "testAccuracy": 0.405,
+  "trainExamples": 12000, "testExamples": 3000
 }
 ```
+A request missing `targets`, or with an answer outside the vocabulary, gets HTTP 400.
 
 ### POST /predict
 Get code completion prediction.
@@ -515,7 +513,8 @@ python3 -m py_compile server.py
 curl -X POST http://127.0.0.1:5001/train \
   -H "Content-Type: application/json" \
   -d '{
-    "dataset": [[0.1, 0.2], [0.3, 0.4]],
+    "dataset": [[0.1, 0.2], [0.3, 0.4]], "targets": [0, 1],
+    "testDataset": [[0.2, 0.3]], "testTargets": [1], "vocabSize": 2,
     "modelPath": ".data/test-model.pt",
     "config": {"batchSize": 2, "epochs": 1, "lr": 0.001}
   }'
@@ -630,6 +629,6 @@ Look for `[DL-Performance]` logs showing cache hits/misses and latency breakdown
 
 ---
 
-**Last Updated**: January 2026
+**Last Updated**: January 2026; training and switch changed 2026-12-07 (R1-34)
 **Version**: 1.0.0
-**Status**: Disabled in OrthoAI
+**Status**: Off by default in OrthoAI (ENABLE_DL_CODEGEN)

@@ -18,7 +18,7 @@ After switching Node versions, run `npm rebuild better-sqlite3`.
 |---------|--------------|
 | `npm run test:run` | Run the Vitest suite once |
 | `npm run test` | Run Vitest in watch mode |
-| `npm run type-check` | `tsc --noEmit` |
+| `npm run type-check` | `next typegen`, then `tsc --noEmit`; the first step makes the route types the check compares each API route against (R1-31) |
 | `npx eslint .` | Lint without changing files |
 | `npm run lint` | Lint **and rewrite files**: the script passes `--fix` |
 | `npm run build` | Production build (`next build --webpack`) |

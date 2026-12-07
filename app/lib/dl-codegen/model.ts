@@ -1,5 +1,6 @@
 // lib/dl-codegen/model.ts
 // PyTorch deep NN via Flask server - multi-layer feedforward for code completion
+import fs from 'fs/promises';
 import type { Prediction } from './types';
 
 const FLASK_HOST = process.env.DL_SERVER_HOST || 'http://127.0.0.1:5001';
@@ -24,6 +25,9 @@ export async function predictCodeCompletion(
       })
     });
 
+    if (response.status === 404) {
+      throw new Error('No trained model yet. Train one first (POST /api/dl-codegen/train).');
+    }
     if (!response.ok) {
       throw new Error(`Prediction failed: ${response.status} ${response.statusText}`);
     }
@@ -31,7 +35,7 @@ export async function predictCodeCompletion(
     const result = await response.json();
 
     // Flask returns: { completion_idx: number, confidence: number }
-    const completion = decodePrediction(result.completion_idx);
+    const completion = await decodePrediction(modelPath, result.completion_idx);
 
     return {
       completion,
@@ -44,8 +48,18 @@ export async function predictCodeCompletion(
   }
 }
 
-function decodePrediction(idx: number): string {
-  // Production: vocab mapping (train vocab.json)
-  const vocab = ['def ', 'async ', 'function ', 'import ', 'class ', 'return', 'if ', 'for ', 'while'];
-  return vocab[idx] || '';
+export function vocabularyPath(modelPath: string): string {
+  return `${modelPath}.vocab.json`;
+}
+
+/** The answers the model was trained on, saved next to it by training (R1-34). */
+export async function saveVocabulary(modelPath: string, vocab: string[]): Promise<void> {
+  await fs.writeFile(vocabularyPath(modelPath), JSON.stringify(vocab), 'utf-8');
+}
+
+async function decodePrediction(modelPath: string, idx: number): Promise<string> {
+  const vocab: string[] = JSON.parse(await fs.readFile(vocabularyPath(modelPath), 'utf-8'));
+  const token = vocab[idx];
+  // The last entry stands for every answer outside the vocabulary; it is not a completion.
+  return token === undefined || idx === vocab.length - 1 ? '' : token;
 }

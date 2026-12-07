@@ -6,7 +6,7 @@ Last verified: 2026-12-01 at `531386f`
 
 This guide documents the exact setup flow used for local development.
 
-You need Node.js 24, the version CI uses.
+You need Node.js 24. It is pinned in `.nvmrc` and the `engines` field of `package.json`, and CI reads `.nvmrc`.
 
 ## 0) Create a Hugging Face account (required for BioMistral)
 
