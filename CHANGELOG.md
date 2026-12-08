@@ -1,5 +1,10 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (OrthoAI social share card)
+
+### Added
+- A share page with a distinct preview title and description, a knee illustration, and a direct link to the project README.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 11: scoring, privacy and lesson drift)
 
 ### Changed
