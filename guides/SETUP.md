@@ -139,41 +139,47 @@ Start Docker Desktop before running ChromaDB.
 
 > **Network exposure (changed 2026-12-07, R02-C3, R1-52):** `npm run dev` and `npm run start`
 > listen on `127.0.0.1` only, and every page and API route needs a signed-in user
-> ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](ACCOUNTS_AND_ENCRYPTED_DATA.md)). A ChromaDB
-> container made before this change was published on every interface: remove and
-> recreate it once (`docker stop chromadb && docker rm chromadb && npm run chroma-start`).
-> The commands below listen on this machine only.
+> ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](ACCOUNTS_AND_ENCRYPTED_DATA.md)).
 
-Create the container, published on `127.0.0.1` only:
+Mount the encrypted data image first (`npm run data:mount`), then:
 
 ```zsh
-docker run -d --name chromadb -p 127.0.0.1:8000:8000 -v "$(pwd)/.data/chroma:/chroma/chroma" chromadb/chroma:latest
+npm run chroma-start
 ```
 
-Afterwards `npm run chroma-start` restarts this container with the same port
-setting, and `npm run chroma-stop` stops it.
+If there is no `chromadb` container, this creates one from the pinned image
+`chromadb/chroma:1.4.1`, published on `127.0.0.1:8000` only, with `.data/chroma`
+mounted at `/data` and `CHROMA_PERSIST_PATH=/data`. `npm run chroma-stop` stops it.
 
-### If a `chromadb` container already exists
+If a `chromadb` container already exists, `chroma-start` does **not** reuse it until
+it checks the container (R1-60). It refuses, and says why, if any of these differ:
 
-A container keeps the port setting it was created with. Check it:
+- the image is not `chromadb/chroma:1.4.1`
+- there is not exactly one writable bind mount, at `/data`, whose source is this
+  computer's `.data/chroma` on the encrypted image
+- `CHROMA_PERSIST_PATH` is not `/data`
+- the port is not published only on `127.0.0.1:8000`
+- the container uses host networking or privileged mode, or has a changed command or entrypoint
 
-```zsh
-docker inspect chromadb --format '{{json .HostConfig.PortBindings}}'
-```
+A refusal changes nothing: the container is not started and no new database is created.
 
-An empty `HostIp` means every interface. **Do not remove that container.** Its
-vectors may exist only inside it, and nothing rebuilds them
-([REVIEW_02 M5](../audits/REVIEW_02.md#r02-m5--chromas-data-is-probably-not-persisted-to-datachroma-and-theres-no-way-to-rebuild-it)).
-To keep it and use a new one:
+### Replacing a container that was refused
 
-```zsh
-docker stop chromadb
-docker rename chromadb chromadb-exposed
-```
+Containers made by older instructions (`chromadb/chroma:latest`, mounted at
+`/chroma/chroma`, or published on every interface) will be refused. **Do not remove
+one until its data is backed up and the backup is checked.** REVIEW_02 M5 found that
+Chroma 1.x stores its data under `/data`, so an old container's vectors may exist
+only inside it ([audit](../audits/REVIEW_02.md#r02-m5--chromas-data-is-probably-not-persisted-to-datachroma-and-theres-no-way-to-rebuild-it)).
 
-Then run the `docker run` command above. The new container starts with no
-vectors, so memory search does not find earlier messages. Starting
-`chromadb-exposed` again exposes it again.
+1. Stop it: `docker stop chromadb`
+2. Back up its data to a folder on the encrypted image: `docker cp chromadb:/data "$(pwd)/.data/chroma-backup"`
+3. Check the backup is not empty (`ls .data/chroma-backup`). If it is empty, stop here and do not remove the container.
+4. Keep the old container: `docker rename chromadb chromadb-old`
+5. Start the new one: `npm run chroma-start`
+6. Restore the backup into the new container's folder: `docker stop chromadb`, copy the contents of `.data/chroma-backup` into `.data/chroma`, then `npm run chroma-start` again.
+7. Check that search finds an earlier message in a chat. Remove `chromadb-old` and `.data/chroma-backup` only after that.
+
+`chromadb-old` is still published as it was created. Keep it stopped.
 
 ## 8) Install dependencies and run the app
 

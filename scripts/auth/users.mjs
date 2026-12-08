@@ -13,6 +13,7 @@
 // when the input is not a terminal (a pipe, a test) the first line of standard input is the password.
 // Options: --db <file> (default: MEMORY_DB_PATH or .data/orthoai.db), --lessons-db <file> (default: LESSONS_DB_PATH or .data/lessons.db)
 
+import { assertEncryptedPath } from '../../app/lib/system/encryptedPaths.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -151,8 +152,9 @@ async function main() {
   const { positional, flags } = parseArgs(process.argv.slice(2));
   const [command, name] = positional;
   if (!command) fail('Usage: auth:users -- create|reset-password|disable|enable|delete|list ...');
-  const dbPath = path.resolve(flags.db || process.env.MEMORY_DB_PATH || path.join(process.cwd(), '.data', 'orthoai.db'));
-  const lessonsDbPath = path.resolve(flags.lessonsDb || process.env.LESSONS_DB_PATH || path.join(process.cwd(), '.data', 'lessons.db'));
+  const guard = { env: { ...process.env, ORTHOAI_REQUIRE_ENCRYPTED_DATA: process.env.ORTHOAI_REQUIRE_ENCRYPTED_DATA ?? 'true' } };
+  const dbPath = assertEncryptedPath(path.resolve(flags.db || process.env.MEMORY_DB_PATH || path.join(process.cwd(), '.data', 'orthoai.db')), guard);
+  const lessonsDbPath = assertEncryptedPath(path.resolve(flags.lessonsDb || process.env.LESSONS_DB_PATH || path.join(process.cwd(), '.data', 'lessons.db')), guard);
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');

@@ -127,7 +127,9 @@ export async function processDraft(
     return { ok: false, layer: result.layer, code: result.code };
   }
   try {
-    return { ok: true, id: store.insertPendingLesson(result.lesson, now) };
+    const id = store.insertPendingLesson(result.lesson, now);
+    for (const name of ['format', 'sources', 'privacy']) store.recordCheck(id, name, true, null, now);
+    return { ok: true, id };
   } catch {
     store.recordReject('format', 'store_refused', now);
     return { ok: false, layer: 'format', code: 'store_refused' };

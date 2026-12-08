@@ -45,6 +45,7 @@ import {
 import { fitPromptToContext, type PromptBlock } from '@/app/lib/llm/promptFit';
 import { CONTEXT_FRAME_TEXT, CONTEXT_NOTICE, placeContextMessage } from '@/app/lib/llm/contextMessage';
 import { buildLessonBlock } from '@/app/lib/lessons/promptBlock';
+import { lessonHasEligibleSources } from '@/app/lib/learning/lessonEligibility';
 import { loadActiveLessons, loadLessonWeights } from '@/app/lib/lessons/read';
 import { noteChatActivity } from '@/app/lib/learning/scheduler';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
@@ -523,7 +524,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       : [model];
     const requestContext = await getSmallestContext(callModels);
     // R1-46: approved lessons go in as a labeled block of the retrieved context, never the system prompt. The answer records which.
-    const lessonBlock = buildLessonBlock(loadActiveLessons(auth.user.id), lastUserMessage?.content || '', requestContext?.tokens ?? null, loadLessonWeights());
+    const lessonBlock = buildLessonBlock(loadActiveLessons(auth.user.id, lessonHasEligibleSources), lastUserMessage?.content || '', requestContext?.tokens ?? null, loadLessonWeights());
     if (lessonBlock.ids.length > 0) promptBlocks.push({ label: 'lessons', text: lessonBlock.text, priority: 50 });
     let lessonsUsed: string[] = lessonBlock.ids;
     let history = prepareHistory<ChatCompletionMessageParam>(messages, 10); // last 10 messages, starting at a user message, alternating

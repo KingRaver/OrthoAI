@@ -1,3 +1,4 @@
+import { checkedLesson } from './helpers/checked-lesson';
 // @vitest-environment node
 //
 // REVIEW_01 Phase 5 (R1-55, R1-47, D18, D27): the made-up mark, the per-patient exclude switch, and forgetting.
@@ -75,7 +76,7 @@ function patient(title: string, madeUp = false) {
 function activeLesson(store: InstanceType<typeof LessonStoreClass>, from: Array<{ correctionId: string }>, over: Partial<NewLesson> = {}) {
   const id = store.insertPendingLesson(lesson(over));
   sources.recordLessonSources(id, from.map(f => f.correctionId));
-  store.setStatus(id, 'active', 'operator', 'test');
+  store.setStatus(checkedLesson(store, id), 'active', 'operator', 'test');
   return id;
 }
 
@@ -197,8 +198,8 @@ describe('REVIEW_01 R1-47: forgetting', () => {
     withStore(store => {
       const ruleId = store.insertPendingLesson(lesson({ kind: 'operator-rule', origin: 'operator', sources: [] }));
       const benchmarkId = store.insertPendingLesson(lesson({ origin: 'benchmark' }));
-      store.setStatus(ruleId, 'active', 'operator', 'test');
-      store.setStatus(benchmarkId, 'active', 'operator', 'test');
+      store.setStatus(checkedLesson(store, ruleId), 'active', 'operator', 'test');
+      store.setStatus(checkedLesson(store, benchmarkId), 'active', 'operator', 'test');
       expect(forgetting.retireLessonsBelowMinimum(store)).toEqual([]);
       expect(store.getLesson(ruleId)?.status).toBe('active');
       expect(store.getLesson(benchmarkId)?.status).toBe('active');
@@ -208,7 +209,7 @@ describe('REVIEW_01 R1-47: forgetting', () => {
   it('a lesson drawn from patients with no source rows left is retired: no support means no lesson', () => {
     withStore(store => {
       const id = store.insertPendingLesson(lesson());
-      store.setStatus(id, 'active', 'operator', 'test');
+      store.setStatus(checkedLesson(store, id), 'active', 'operator', 'test');
       expect(forgetting.retireLessonsBelowMinimum(store)).toContain(id);
     });
   });
@@ -218,11 +219,11 @@ describe('REVIEW_01 R1-47: forgetting', () => {
       const id = store.insertPendingLesson(lesson({ origin: 'benchmark' }));
       expect(() => store.setStatus(id, 'pending', 'operator', 'x')).toThrow();
       store.setStatus(id, 'retired', 'operator', 'reject');
-      expect(() => store.setStatus(id, 'active', 'operator', 'x')).toThrow(/cannot become/);
+      expect(() => store.setStatus(checkedLesson(store, id), 'active', 'operator', 'x')).toThrow(/cannot become/);
       const active = store.listByStatus('active').length;
-      for (let i = active; i < 50; i += 1) store.setStatus(store.insertPendingLesson(lesson({ origin: 'benchmark' })), 'active', 'operator', 'fill');
+      for (let i = active; i < 50; i += 1) store.setStatus(checkedLesson(store, store.insertPendingLesson(lesson({ origin: 'benchmark' }))), 'active', 'operator', 'fill');
       expect(store.listByStatus('active')).toHaveLength(50);
-      expect(() => store.setStatus(store.insertPendingLesson(lesson({ origin: 'benchmark' })), 'active', 'operator', 'one too many')).toThrow(/already 50/);
+      expect(() => store.setStatus(checkedLesson(store, store.insertPendingLesson(lesson({ origin: 'benchmark' }))), 'active', 'operator', 'one too many')).toThrow(/already 50/);
     });
   });
 });

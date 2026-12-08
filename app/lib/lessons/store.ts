@@ -15,8 +15,9 @@
  * place the finished lessons live, and a last guard against anything else being stored.
  */
 
+import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
 import Database from 'better-sqlite3';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { LESSON_LIMITS } from '@/app/lib/learning/limits';
@@ -49,6 +50,7 @@ export interface StoredLesson extends NewLesson {
    * Empty for a benchmark or operator lesson, which applies to everyone. A user id is not a patient id.
    */
   ownerUserId?: string | null;
+  replacesId?: string | null;
   status: LessonStatus;
   createdAt: string;
   updatedAt: string;
@@ -182,10 +184,13 @@ const SCHEMA = `
   );
 `;
 
+export const REQUIRED_LESSON_CHECKS = ['format', 'sources', 'privacy', 'test_check'] as const;
+
 export class LessonStore {
   private readonly db: Database.Database;
 
   constructor(filePath: string = lessonDbPath()) {
+    filePath = assertEncryptedPath(filePath);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     this.db = new Database(filePath);
     this.db.pragma('journal_mode = WAL');
@@ -196,10 +201,39 @@ export class LessonStore {
     if (!columns.some(column => column.name === 'origin')) {
       this.db.exec(`ALTER TABLE lessons ADD COLUMN origin TEXT NOT NULL DEFAULT 'patients' CHECK (origin IN ('patients', 'benchmark', 'operator'))`);
     }
+    const checkColumns = this.db.prepare('PRAGMA table_info(lesson_checks)').all() as Array<{ name: string }>;
+    if (!checkColumns.some(column => column.name === 'version')) this.db.exec('ALTER TABLE lesson_checks ADD COLUMN version TEXT');
+    if (!columns.some(column => column.name === 'replaces_id')) this.db.exec('ALTER TABLE lessons ADD COLUMN replaces_id TEXT REFERENCES lessons(id)');
     // R1-53: a file made before login gets the owner column, empty (shared) until the operator claims it.
     if (!columns.some(column => column.name === 'owner_user_id')) {
       this.db.exec(`ALTER TABLE lessons ADD COLUMN owner_user_id TEXT`);
     }
+  }
+
+  /** Checks are bound to immutable content, not a timestamp or a previous version's verdicts. */
+  lessonVersion(id: string): string {
+    const lesson = this.getLesson(id);
+    if (!lesson) throw new LessonStoreRefusal('There is no such lesson.');
+    const { kind, origin, bodyArea, subspecialty, situation, advice, reason, sources } = lesson;
+    return createHash('sha256').update(JSON.stringify({ id, kind, origin, bodyArea, subspecialty, situation, advice, reason, sources })).digest('hex');
+  }
+
+  assertChecksComplete(id: string): void {
+    const version = this.lessonVersion(id);
+    const checks = this.listChecks(id);
+    if (checks.some(check => check.version === version && !check.passed && check.detailCode !== 'running')) {
+      throw new LessonStoreRefusal('This lesson failed a check and cannot be approved. Create a checked replacement.');
+    }
+    for (const name of REQUIRED_LESSON_CHECKS) {
+      const check = checks.filter(check => check.checkName === name).at(-1);
+      const reason = !check ? 'missing' : check.version !== version ? 'stale' : check.detailCode === 'running' ? 'running' : !check.passed ? 'failed' : null;
+      if (reason) throw new LessonStoreRefusal(`This lesson cannot be approved: ${name} check is ${reason}.`);
+    }
+  }
+
+  /** A replacement stays pending until activation atomically retires its predecessor. */
+  setReplacement(id: string, oldId: string): void {
+    this.db.prepare('UPDATE lessons SET replaces_id = ? WHERE id = ? AND status = ?').run(oldId, id, 'pending');
   }
 
   /** R1-53, D19: tie a patient-origin lesson to the one user whose patients support it. */
@@ -278,6 +312,7 @@ export class LessonStore {
       reason: row.reason,
       sources: JSON.parse(row.sources) as string[],
       ownerUserId: row.owner_user_id ?? null,
+      replacesId: row.replaces_id ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));
@@ -298,11 +333,17 @@ export class LessonStore {
     if (!lesson) throw new LessonStoreRefusal('There is no such lesson.');
     const allowed: Record<LessonStatus, LessonStatus[]> = { pending: ['active', 'retired'], active: ['retired'], retired: ['pending'] };
     if (!allowed[lesson.status].includes(to)) throw new LessonStoreRefusal(`A ${lesson.status} lesson cannot become ${to}.`);
-    if (to === 'active' && this.listByStatus('active').length >= LESSON_LIMITS.activeMax) {
+    if (to === 'active') this.assertChecksComplete(id);
+    const previous = lesson.replacesId ? this.getLesson(lesson.replacesId) : null;
+    if (to === 'active' && lesson.replacesId && (!previous || previous.status === 'retired')) {
+      throw new LessonStoreRefusal('This replacement cannot be approved: its predecessor was retired.');
+    }
+    if (to === 'active' && this.listByStatus('active').length - (previous?.status === 'active' ? 1 : 0) >= LESSON_LIMITS.activeMax) {
       throw new LessonStoreRefusal(`There are already ${LESSON_LIMITS.activeMax} active lessons.`);
     }
     const stamp = now.toISOString();
     const tx = this.db.transaction(() => {
+      if (to === 'active' && previous) this.setStatus(previous.id, 'retired', actor, 'replaced_by_edit', now);
       this.db.prepare(`UPDATE lessons SET status = ?, updated_at = ? WHERE id = ?`).run(to, stamp, id);
       this.db
         .prepare(`INSERT INTO lesson_audit (lesson_id, action, actor, reason_code, created_at) VALUES (?, ?, ?, ?, ?)`)
@@ -312,20 +353,21 @@ export class LessonStore {
   }
 
   /** Save one check result for a lesson (a short code, never text). */
-  recordCheck(lessonId: string, checkName: string, passed: boolean, detailCode: string | null, now: Date = new Date()): void {
+  recordCheck(lessonId: string, checkName: string, passed: boolean, detailCode: string | null, now: Date = new Date(), version: string = this.lessonVersion(lessonId)): void {
     this.db
-      .prepare(`INSERT INTO lesson_checks (lesson_id, check_name, passed, detail_code, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .run(lessonId, checkName, passed ? 1 : 0, detailCode, now.toISOString());
+      .prepare(`INSERT INTO lesson_checks (lesson_id, check_name, passed, detail_code, created_at, version) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(lessonId, checkName, passed ? 1 : 0, detailCode, now.toISOString(), version);
   }
 
-  listChecks(lessonId: string): Array<{ checkName: string; passed: boolean; detailCode: string | null }> {
+  listChecks(lessonId: string): Array<{ checkName: string; passed: boolean; detailCode: string | null; version: string | null }> {
     return (
-      this.db.prepare(`SELECT check_name, passed, detail_code FROM lesson_checks WHERE lesson_id = ? ORDER BY id`).all(lessonId) as Array<{
+      this.db.prepare(`SELECT check_name, passed, detail_code, version FROM lesson_checks WHERE lesson_id = ? ORDER BY id`).all(lessonId) as Array<{
+        version: string | null;
         check_name: string;
         passed: number;
         detail_code: string | null;
       }>
-    ).map(row => ({ checkName: row.check_name, passed: row.passed === 1, detailCode: row.detail_code }));
+    ).map(row => ({ checkName: row.check_name, passed: row.passed === 1, detailCode: row.detail_code, version: row.version }));
   }
 
   listAudit(lessonId: string): Array<{ action: string; actor: string; reasonCode: string | null }> {

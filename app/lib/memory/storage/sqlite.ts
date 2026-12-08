@@ -2,7 +2,7 @@
 // Production-grade SQLite wrapper using better-sqlite3
 
 import Database from 'better-sqlite3';
-import { assertEncryptedData } from '../../system/dataGuard';
+import { assertEncryptedData, assertEncryptedPath } from '../../system/dataGuard';
 import fs from 'fs';
 import path from 'path';
 import {
@@ -179,6 +179,7 @@ export class SQLiteStorage {
   private initialized: boolean = false;
 
   constructor(dbPath: string) {
+    dbPath = assertEncryptedPath(dbPath);
     // Ensure directory exists
     const dir = path.dirname(dbPath);
     if (!fs.existsSync(dir)) {

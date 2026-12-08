@@ -80,11 +80,7 @@ rm -rf .data.unencrypted-old
 
 Deleting the old folder on an SSD does not securely erase it. FileVault protects it at rest, as before.
 
-**Vector database.** `npm run chroma-start` now publishes `127.0.0.1:8000` only and refuses to run unless `.data` is on the image. A container made before this change was published on every interface and stays that way. Stop and remove it once, then start it again (its data is in `.data/chroma`, not in the container):
-
-```bash
-docker stop chromadb && docker rm chromadb && npm run chroma-start
-```
+**Vector database.** `npm run chroma-start` publishes `127.0.0.1:8000` only and refuses to run unless `.data` is on the image. It also checks an existing `chromadb` container before starting it (R1-60) and refuses one made by older instructions: a different image, a mount other than `.data/chroma` at `/data`, or a port published on every interface. Nothing is started or created when it refuses. Back up the old container's data, check the backup, and only then replace it: the steps are in [SETUP.md](SETUP.md#replacing-a-container-that-was-refused).
 
 Check with `lsof -nP -iTCP -sTCP:LISTEN`: the app's port and `8000` must show `127.0.0.1`.
 

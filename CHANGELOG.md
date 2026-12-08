@@ -1,5 +1,22 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 9: lesson approval, ownership, encrypted storage)
+
+Tasks R1-57 to R1-60 of the [follow-up plan](plans/REVIEW_01_REMEDIATION.md#follow-up-remediation--2026-12-07). R1-60 is built but its live check has not run (Docker was paused), so its box stays open.
+
+### Fixed
+- **A lesson cannot start without complete checks (R1-57).** The lesson store itself refuses to activate a lesson unless `format`, `sources`, `privacy` and `test_check` are present, passed, finished, and recorded for the lesson's exact content. This applies to manual approval, automatic approval and the schedule. Before, manual approval looked only for recorded failures, so a lesson with no checks at all could be approved. An edit makes a pending replacement that runs the paired benchmark; the old lesson stays in use until the checked replacement takes over in one step.
+- **An edited lesson keeps its owner and sources (R1-58).** Before, an edit made an ownerless row that chat treated as shared. The replacement now copies the owner, origin and source links, and a patient-derived lesson with a missing owner, missing sources, mixed owners or too little support stays out of every prompt. Shared benchmark and operator lessons are unchanged.
+- **The encrypted-data check covers the files that are actually opened (R1-59).** One guard resolves links and the parent of a new file, then refuses any database, journal or WAL path outside the encrypted data folder, before anything is created. The patient store, the lesson store, the five analytics and learning databases, `npm run auth:users`, and the FTS and benchmark scripts use it.
+- **`npm run chroma-start` checks an existing container before starting it (R1-60).** It refuses a container whose image, mount, data path or port is not the expected one, and starts nothing. A new container is made from the pinned `chromadb/chroma:1.4.1`, published on `127.0.0.1` only, with `.data/chroma` at `/data`.
+
+### Changed
+- `chroma-start` runs `scripts/data/chroma.mjs` instead of an inline Docker command. A container made from the old instructions (`chroma:latest`, mounted at `/chroma/chroma`) is refused. [guides/SETUP.md](guides/SETUP.md#replacing-a-container-that-was-refused) has the back-up, check and restore steps; the README and [accounts guide](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md) match.
+- Lessons made before this change have no checks recorded for their exact content, so they stay out of chat until they are checked again.
+
+### Tests
+- `review01.phase9` (6), `review01.phase9-provenance` (3), `review01.chroma-start` (1, plus 1 live test that is skipped unless `PHASE9_CHROMA_LIVE=1`), and `review01.encrypted-data` extended to 14.
+
 ## [Beta Testing Ongoing] - 2026-12-07 (REVIEW_01 follow-up plan)
 
 ### Added

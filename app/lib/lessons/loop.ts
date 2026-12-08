@@ -149,6 +149,8 @@ export async function runRound(store: LessonStore, deps: RoundDeps, policy: Auto
     deps.recordSources(result.id, group.corrections.map(c => c.correctionId));
     store.setOwner(result.id, group.ownerUserId); // R1-53: the lesson belongs to the user whose patients support it
     const lesson = store.getLesson(result.id) as StoredLesson;
+    const version = store.lessonVersion(result.id);
+    store.recordCheck(result.id, 'test_check', false, 'running', now, version);
     let verdict: TestCheckVerdict | null = null;
     try {
       verdict = await deps.testCheck(lesson);
@@ -156,8 +158,7 @@ export async function runRound(store: LessonStore, deps: RoundDeps, policy: Auto
       verdict = null; // the test could not run: the lesson is not approved
     }
     const checks = [
-      { name: 'format_and_privacy', passed: true },
-      { name: 'test_check', passed: verdict?.passed === true, code: verdict ? (verdict.reasons[0] ?? 'ok') : 'failed_to_run' },
+      { name: 'test_check', version, passed: verdict?.passed === true, code: verdict ? (verdict.reasons[0] ?? 'ok') : 'failed_to_run' },
     ];
     const outcome = submitForReview(store, result.id, checks, group.allMadeUp, policy, now);
     if (outcome.outcome === 'rejected') {

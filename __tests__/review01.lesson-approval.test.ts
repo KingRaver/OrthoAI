@@ -1,3 +1,4 @@
+import { checkedLesson } from './helpers/checked-lesson';
 // @vitest-environment node
 //
 // REVIEW_01 Phase 5 (R1-45, D10, D16): approval, edit, undo, and the staged autonomy policy.
@@ -26,7 +27,7 @@ let env: Review01Env;
 let store: LessonStore;
 let memoryModule: typeof import('@/app/lib/memory');
 
-const PASS = [{ name: 'privacy', passed: true }, { name: 'test_check', passed: true, code: 'mean+0.2' }];
+const PASS = [{ name: 'format', passed: true }, { name: 'sources', passed: true }, { name: 'privacy', passed: true }, { name: 'test_check', passed: true, code: 'mean+0.2' }];
 const lesson = (over: Partial<NewLesson> = {}): NewLesson => ({
   kind: 'clinical',
   origin: 'patients',
@@ -102,7 +103,7 @@ describe('REVIEW_01 R1-45: what happens to a lesson that was checked', () => {
     const id = pending();
     expect(submitForReview(store, id, PASS, false, policy(0, 0))).toEqual({ outcome: 'pending' });
     expect(store.listActiveLessons().some(l => l.id === id)).toBe(false);
-    approveLesson(store, id);
+    approveLesson(store, checkedLesson(store, id));
     expect(store.getLesson(id)?.status).toBe('active');
     expect(store.listAudit(id).at(-1)).toMatchObject({ action: 'pending_to_active', actor: 'operator', reasonCode: 'approved' });
   });
@@ -131,7 +132,7 @@ describe('REVIEW_01 R1-45: what happens to a lesson that was checked', () => {
 
   it('a full library leaves the lesson waiting, not lost', () => {
     const active = store.listByStatus('active').length;
-    for (let i = active; i < 50; i += 1) store.setStatus(pending({ origin: 'benchmark' }), 'active', 'operator', 'fill');
+    for (let i = active; i < 50; i += 1) store.setStatus(checkedLesson(store, pending({ origin: 'benchmark' })), 'active', 'operator', 'fill');
     const id = pending();
     expect(submitForReview(store, id, PASS, false, policy(2, 2))).toEqual({ outcome: 'pending' });
     expect(store.getLesson(id)?.status).toBe('pending');
@@ -140,7 +141,7 @@ describe('REVIEW_01 R1-45: what happens to a lesson that was checked', () => {
 
   it('undo and reject take a lesson out of use, and the audit says who and why', () => {
     const id = pending();
-    approveLesson(store, id);
+    approveLesson(store, checkedLesson(store, id));
     undoLesson(store, id);
     expect(store.getLesson(id)?.status).toBe('retired');
     expect(store.listActiveLessons().some(l => l.id === id)).toBe(false);
@@ -153,14 +154,14 @@ describe('REVIEW_01 R1-45: what happens to a lesson that was checked', () => {
 
 describe('REVIEW_01 R1-45: an edit goes through every check again', () => {
   const context: DraftContext = { offeredSources: ['pmid_1'], sourceExists: id => id === 'pmid_1', privacyCheck: rulesPrivacyCheck };
+  const editContext = { ...context, copySources: () => undefined, testCheck: async () => ({ passed: true, reasons: [] }) };
   const clean = { situation: 'A young athlete with a pivoting injury.', advice: 'Image the knee within days.', reason: 'A tear can block extension.' };
 
-  it('a clean edit becomes a new pending lesson and the old one is retired', async () => {
+  it('a clean edit stays pending and preserves the old lesson until approval', async () => {
     const old = pending();
-    const result = await editLesson(store, old, clean, context);
+    const result = await editLesson(store, old, clean, editContext);
     expect(result.ok).toBe(true);
-    expect(store.getLesson(old)?.status).toBe('retired');
-    expect(store.listAudit(old).at(-1)).toMatchObject({ reasonCode: 'replaced_by_edit' });
+    expect(store.getLesson(old)?.status).toBe('pending');
     const created = store.getLesson((result as { id: string }).id);
     expect(created).toMatchObject({ status: 'pending', advice: clean.advice, sources: ['pmid_1'] });
   });
@@ -193,7 +194,7 @@ describe('REVIEW_01 R1-45: an edit goes through every check again', () => {
       }),
     };
     expect(await editLesson(store, old, { ...clean, advice: 'Ask Maria about the earlier fall.' }, stackContext)).toMatchObject({ ok: false, code: 'L2_name_list' });
-    expect((await editLesson(store, old, clean, stackContext)).ok).toBe(true);
+    expect((await editLesson(store, old, clean, { ...editContext, ...stackContext })).ok).toBe(true);
   });
 });
 
@@ -223,7 +224,7 @@ describe('REVIEW_01 R1-45: the routes', () => {
   });
 
   it('approve, undo and reject work through the route; a bad request or an illegal change is refused', async () => {
-    const id = pending();
+    const id = checkedLesson(store, pending({ origin: 'benchmark' }));
     expect((await call('POST', { action: 'approve', lessonId: id })).status).toBe(200);
     expect(store.getLesson(id)?.status).toBe('active');
     expect((await call('POST', { action: 'approve', lessonId: id })).status).toBe(409); // already active

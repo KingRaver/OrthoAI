@@ -1,3 +1,4 @@
+import { checkedLesson } from './helpers/checked-lesson';
 // @vitest-environment node
 //
 // REVIEW_01 R1-53: user A cannot list, open, search or learn from user B's patients, including through
@@ -324,15 +325,15 @@ describe('R1-53: lessons', () => {
     const make = (advice: string, origin: 'patients' | 'benchmark', owner: string | null) => {
       const id = store.insertPendingLesson({ kind: 'clinical', bodyArea: 'knee', subspecialty: 'sports', situation: 'sit', advice, reason: 'why', sources: ['pmid_1'], origin });
       store.setOwner(id, owner);
-      store.setStatus(id, 'active', 'operator', 'test');
+      store.setStatus(checkedLesson(store, id), 'active', 'operator', 'test');
       return id;
     };
     const forA = make('advice for A', 'patients', A.user.id);
     const forB = make('advice for B', 'patients', B.user.id);
     const forAll = make('advice for all', 'benchmark', null);
     store.close();
-    expect(loadActiveLessons(A.user.id).map(l => l.id).sort()).toEqual([forA, forAll].sort());
-    expect(loadActiveLessons(B.user.id).map(l => l.id).sort()).toEqual([forB, forAll].sort());
+    expect(loadActiveLessons(A.user.id, () => true).map(l => l.id).sort()).toEqual([forA, forAll].sort());
+    expect(loadActiveLessons(B.user.id, () => true).map(l => l.id).sort()).toEqual([forB, forAll].sort());
     expect(loadActiveLessons('someone-new').map(l => l.id)).toEqual([forAll]);
   });
 

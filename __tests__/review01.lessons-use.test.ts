@@ -1,3 +1,4 @@
+import { checkedLesson } from './helpers/checked-lesson';
 // @vitest-environment node
 //
 // REVIEW_01 Phase 5 (R1-46): using lessons safely (specs/PRIVATE_LEARNING.md section 9).
@@ -205,7 +206,7 @@ describe('REVIEW_01 R1-46: through the real chat route', () => {
       );
       const shoulder = store.insertPendingLesson(lessonInput({ bodyArea: 'shoulder', advice: 'Shoulder only note QUILLFEATHER.' }));
       const pending = store.insertPendingLesson(lessonInput({ advice: 'Never approved note PENDINGWORD.' }));
-      for (const id of [good, hostile, shoulder]) store.setStatus(id, 'active', 'operator', 'test');
+      for (const id of [good, hostile, shoulder]) store.setStatus(checkedLesson(store, id), 'active', 'operator', 'test');
       return { good, hostile, shoulder, pending };
     });
 
@@ -236,7 +237,7 @@ describe('REVIEW_01 R1-46: through the real chat route', () => {
   it('undo takes effect on the next question', async () => {
     const id = withLessons(store => {
       const lesson = store.insertPendingLesson(lessonInput({ advice: 'Undoable note ZEBRAWORD.' }));
-      store.setStatus(lesson, 'active', 'operator', 'test');
+      store.setStatus(checkedLesson(store, lesson), 'active', 'operator', 'test');
       return lesson;
     });
     const before = await ask('Knee pain after a fall.');
