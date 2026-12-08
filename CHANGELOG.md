@@ -1,5 +1,10 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (Encrypted storage and Chroma restore guide)
+
+### Changed
+- Updated the accounts guide with the encrypted-image setup order, database path guards, and Chroma backup, migration and restore steps. Documents only.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 10: search, forgetting and research)
 
 ### Fixed
