@@ -55,9 +55,10 @@ export interface ContextOptions {
 
 /** The privacy stack's inputs for one lesson. */
 export function buildPrivacyContext(options: ContextOptions): PrivacyStackContext {
+  if (options.sources.some(source => !source.madeUp)) throw new Error('Learning requires recreated cases.');
   // How many different patients use each word, over every correction that may feed learning.
   const patientsByWord = new Map<string, Set<string>>();
-  for (const correction of listLearningCorrections()) {
+  for (const correction of listLearningCorrections({ recreatedOnly: true })) {
     for (const word of new Set(wordsOf(correction.text))) {
       let set = patientsByWord.get(word);
       if (!set) patientsByWord.set(word, (set = new Set()));

@@ -10,7 +10,7 @@
  */
 
 import { LESSON_LIMITS, minPatientsFor } from '@/app/lib/learning/limits';
-import { submitForReview, type AutonomyPolicy } from './approval';
+import { submitForReview, type AutonomyLevel, type AutonomyPolicy } from './approval';
 import { lessonJsonSchema } from './format';
 import { activeOrSeedRecipe, assertLoopMayChange } from './recipe';
 import type { LessonStore, StoredLesson, StoredRecipe } from './store';
@@ -56,6 +56,7 @@ export interface RoundDeps {
   /** Record which corrections a lesson was drawn from (the patient store keeps this). */
   recordSources: (lessonId: string, correctionIds: readonly string[]) => void;
   testCheck: (lesson: StoredLesson) => Promise<TestCheckVerdict>;
+  activate?: (lessonId: string, level: AutonomyLevel) => Promise<boolean>;
   rehearsalMinPatients?: number;
 }
 
@@ -167,7 +168,7 @@ export async function runRound(store: LessonStore, deps: RoundDeps, policy: Auto
     } else {
       accepted += 1;
       inARow = 0;
-      if (outcome.outcome === 'auto_approved') {
+      if (outcome.outcome === 'auto_requested' && await deps.activate?.(result.id, outcome.level)) {
         autoApproved += 1;
         autoApprovedIds.push(result.id);
       }

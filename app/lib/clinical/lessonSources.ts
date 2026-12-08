@@ -34,17 +34,17 @@ const db = () => getStorage().getDatabase();
  * Every correction a lesson may be drafted from. An excluded patient's corrections are not returned, so they cannot
  * reach a draft or the count. The correction is the reviewer's corrected recommendation and the answer it fixes.
  */
-export function listLearningCorrections(): LearningCorrection[] {
+export function listLearningCorrections({ recreatedOnly = false }: { recreatedOnly?: boolean } = {}): LearningCorrection[] {
   const rows = db()
     .prepare(
       `SELECT c.id AS id, c.case_id AS case_id, c.source_message AS source_message, c.corrected_recommendation AS corrected,
               c.subspecialty AS subspecialty, c.diagnosis_tag AS diagnosis_tag, p.made_up AS made_up, p.owner_user_id AS owner_user_id
        FROM clinical_learning_corrections c
        JOIN patient_cases p ON p.id = c.case_id
-       WHERE p.exclude_from_learning = 0
+       WHERE p.exclude_from_learning = 0 AND (? = 0 OR p.made_up = 1)
        ORDER BY c.created_at`
     )
-    .all() as Array<{ id: string; case_id: string; source_message: string; corrected: string; subspecialty: string | null; diagnosis_tag: string | null; made_up: number; owner_user_id: string | null }>;
+    .all(recreatedOnly ? 1 : 0) as Array<{ id: string; case_id: string; source_message: string; corrected: string; subspecialty: string | null; diagnosis_tag: string | null; made_up: number; owner_user_id: string | null }>;
   return rows.map(row => ({
     correctionId: row.id,
     caseId: row.case_id,

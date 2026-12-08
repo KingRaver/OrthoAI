@@ -49,7 +49,7 @@ export interface CheckResult {
   version?: string;
 }
 
-export type ReviewOutcome = { outcome: 'rejected'; failed: string } | { outcome: 'pending' } | { outcome: 'auto_approved'; level: AutonomyLevel };
+export type ReviewOutcome = { outcome: 'rejected'; failed: string } | { outcome: 'pending' } | { outcome: 'auto_requested'; level: AutonomyLevel };
 
 /** The level that applies: the rehearsal level only when the lesson is made-up all the way through. */
 export function levelFor(lesson: Pick<StoredLesson, 'origin'>, allSourcesMadeUp: boolean, policy: AutonomyPolicy): AutonomyLevel {
@@ -58,7 +58,7 @@ export function levelFor(lesson: Pick<StoredLesson, 'origin'>, allSourcesMadeUp:
 
 /**
  * Record the check results of a pending lesson and act on them: a failed check retires it, otherwise the policy decides
- * whether it starts now or waits for the operator. The 50-lesson ceiling still holds: a full library leaves the lesson waiting.
+ * whether to request automatic activation or wait for the operator. Both paths use the drift gate.
  */
 export function submitForReview(
   store: LessonStore,
@@ -77,16 +77,10 @@ export function submitForReview(
     store.setStatus(lessonId, 'retired', 'system', `check_failed_${failed?.name ?? 'none_ran'}`, now);
     return { outcome: 'rejected', failed: failed?.name ?? 'none_ran' };
   }
-  try { store.assertChecksComplete(lessonId); } catch { return { outcome: 'pending' }; }
+  try { store.assertActivatable(lesson); } catch { return { outcome: 'pending' }; }
   const level = levelFor(lesson, allSourcesMadeUp, policy);
   const auto = level === 2 || (level === 1 && !isHighRisk(lesson));
-  if (!auto) return { outcome: 'pending' };
-  try {
-    store.setStatus(lessonId, 'active', 'schedule', `auto_approved_level_${level}`, now);
-  } catch {
-    return { outcome: 'pending' }; // the library is full
-  }
-  return { outcome: 'auto_approved', level };
+  return auto ? { outcome: 'auto_requested', level } : { outcome: 'pending' };
 }
 
 /** The operator approves a pending lesson. Refused if any recorded check failed. */

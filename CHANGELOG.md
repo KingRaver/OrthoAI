@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 11: scoring, privacy and lesson drift)
+
+### Changed
+- Clinical scoring uses whole terms and recognizes negated statements. Case 18 gives separate credit for gout and pseudogout (R1-64).
+- Lesson drafting uses recreated-case corrections and local model endpoints (R1-65).
+- Manual and automatic approvals keep lessons pending until both model checks pass against the active library. Lesson records show the drift result (R1-66).
+
+### Validation
+- The live clinical benchmark is deferred. The experimental privacy check blocked all 100 identifying paraphrases and rejected 50 of 100 clean drafts. The release evidence remains open in the [Phase 11 tracker](plans/REVIEW_01_REMEDIATION.md#phase-11--reliable-checks-before-learning-from-real-corrections).
+
 ## [Beta Testing Ongoing] - 2026-12-08 (Encrypted storage and Chroma restore guide)
 
 ### Changed

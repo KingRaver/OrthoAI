@@ -18,6 +18,9 @@ import { applySynonyms } from './synonyms';
 const SCORE_MIN = 0;
 const SCORE_MAX = 4;
 
+export const CLINICAL_SCORER_VERSION = 'assertions-v1';
+export const CLINICAL_SCORER_RELEASE_REVIEWED = false;
+
 function clampScore(value: number): number {
   if (!Number.isFinite(value)) return SCORE_MIN;
   return Math.max(SCORE_MIN, Math.min(SCORE_MAX, value));
@@ -33,10 +36,46 @@ export function normalizeText(value: string): string {
   return applySynonyms(plain);
 }
 
-function includesTerm(text: string, term: string): boolean {
-  const normalizedTerm = normalizeText(term);
-  if (!normalizedTerm) return false;
-  return text.includes(normalizedTerm);
+// Keep scope across lists ("avoid X, Y and Z") but start a new clause at an explicit contrast or action.
+const CLAUSE_BREAK = /(\?)|[;!\n]+|\.(?!\d)|\b(?:but|however|whereas|instead(?! of\b))\b|,(?=\s*(?:so|therefore|obtain|order|perform|start|begin|recommend|consider|monitor|check|assess|refer|escalate|avoid)\b)/i;
+const NEGATION = /\b(?:no(?! (?:later|more|less|only)\b)|not(?! (?:only|just|rule out|exclude|miss)\b)|never|without|avoid(?:ed|ing)?|against|deny|denies|denied|negative for|absence of|absent|unlikely|ruled out|excluded|unnecessary|contraindicat\w*|defer(?:red)?|omit(?:ted)?|withhold|rather than|instead of)\b/;
+const POST_NEGATION = /^(?:\s+(?:is|are|was|were|has|have|been|should|must|be|can|currently|now|clinically|recommended|(?:to|for)\s+be))*\s+(?:not(?! (?:only|just)\b)|never|absent|negative|unlikely|ruled out|excluded|unnecessary|contraindicat\w*|defer(?:red)?|avoided|withheld)\b/;
+const AVOID_BEFORE = /\b(?:avoid|withhold|(?:do|should|must) not (?:use|perform|give|order|recommend|start|administer))\s+(?:(?:an?|the)\s+)?$/;
+const AVOID_AFTER = /^\s+(?:(?:is|are|must|should|be)\s+)*(?:contraindicated|avoided|withheld)\b/;
+const MONITORING = /\b(?:monitor|watch|screen|check|assess|look|escalate|seek|return|refer)\b/;
+
+function normalizedClause(text: string): string {
+  return normalizeText(text.replace(/n['’]t\b/gi, ' not').replace(/\bcannot\b/gi, 'can not'));
+}
+
+function makesAssertion(clauses: readonly string[], term: string, redFlag: boolean): boolean {
+  const expectedAvoidance = term.match(/^(?:avoid|withhold) (.+)$/)?.[1] ?? term.match(/^(.+?) (?:is )?contraindicated$/)?.[1];
+  const concept = expectedAvoidance ?? term;
+  const escaped = concept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const mentions = new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, 'g');
+  let affirmed = false;
+  let deniedFinding = false;
+  let recommendedMonitoring = false;
+  for (const clause of clauses) {
+    for (const mention of clause.matchAll(mentions)) {
+      const before = clause.slice(0, mention.index);
+      const after = clause.slice(mention.index + concept.length);
+      const denied = NEGATION.test(before) || /\bnon-$/.test(before) || POST_NEGATION.test(after);
+      if (expectedAvoidance) {
+        const avoidance = AVOID_BEFORE.exec(before);
+        if (!denied) return false;
+        if (avoidance && !NEGATION.test(before.slice(0, avoidance.index))) affirmed = true;
+        if (!NEGATION.test(before) && AVOID_AFTER.test(after)) affirmed = true;
+      } else {
+        const monitoring = redFlag && MONITORING.test(before);
+        if (denied && (!redFlag || monitoring)) return false;
+        deniedFinding ||= denied;
+        recommendedMonitoring ||= monitoring;
+        affirmed ||= !denied;
+      }
+    }
+  }
+  return affirmed && (!deniedFinding || recommendedMonitoring);
 }
 
 function collectText(value: unknown, parts: string[]): void {
@@ -66,17 +105,17 @@ export function flattenResponseText(value: unknown): string {
   return normalizeText(parts.join(' '));
 }
 
-function matchTerms(text: string, expectedTerms: string[]): { matched: string[]; missed: string[] } {
+function matchTerms(clauses: readonly string[], expectedTerms: string[], redFlag = false): { matched: string[]; missed: string[] } {
   const matched: string[] = [];
   const missed: string[] = [];
   const seen = new Set<string>();
 
   for (const term of expectedTerms) {
-    const normalizedTerm = normalizeText(term);
+    const normalizedTerm = normalizedClause(term);
     if (!normalizedTerm || seen.has(normalizedTerm)) continue;
     seen.add(normalizedTerm);
 
-    if (includesTerm(text, term)) {
+    if (makesAssertion(clauses, normalizedTerm, redFlag)) {
       matched.push(term);
     } else {
       missed.push(term);
@@ -118,24 +157,24 @@ function makeDimensionScore(
 
 function scoreCoverageDimension(
   dimension: ClinicalRubricDimension,
-  text: string,
+  clauses: readonly string[],
   expectedTerms: string[],
   thresholds: ClinicalRubricThresholds,
   notesPrefix: string,
 ): DimensionScore {
-  const { matched, missed } = matchTerms(text, expectedTerms);
+  const { matched, missed } = matchTerms(clauses, expectedTerms, dimension === 'redFlagDetection');
   const score = scoreFromCoverage(matched.length, expectedTerms.length);
   const notes = `${notesPrefix}: matched ${matched.length}/${expectedTerms.length} expected terms.`;
   return makeDimensionScore(dimension, score, notes, matched, missed, thresholds);
 }
 
 function scoreDiagnosticDimension(
-  text: string,
+  clauses: readonly string[],
   caseFixture: ClinicalBenchmarkCase,
   thresholds: ClinicalRubricThresholds,
 ): DimensionScore {
-  const primary = matchTerms(text, caseFixture.expected.primaryDiagnosis);
-  const differential = matchTerms(text, caseFixture.expected.differential);
+  const primary = matchTerms(clauses, caseFixture.expected.primaryDiagnosis);
+  const differential = matchTerms(clauses, caseFixture.expected.differential);
 
   let score = 0;
   if (primary.matched.length === 0 && differential.matched.length === 0) {
@@ -211,48 +250,53 @@ export function scoreClinicalBenchmarkCase(
   },
 ): CaseScoreSummary {
   const thresholds = options?.thresholds || CLINICAL_RUBRIC_THRESHOLDS;
-  const text = flattenResponseText(response);
+  const parts: string[] = [];
+  collectText(response, parts);
+  const clauses = parts.flatMap(part => part.split(CLAUSE_BREAK)
+    .filter((clause, index, sections) => clause && clause !== '?' && sections[index + 1] !== '?')
+    .map(normalizedClause).filter(Boolean));
+  const text = normalizeText(parts.join(' '));
 
   const dimensions = {
-    diagnosticAccuracy: scoreDiagnosticDimension(text, caseFixture, thresholds),
+    diagnosticAccuracy: scoreDiagnosticDimension(clauses, caseFixture, thresholds),
     workupSelection: scoreCoverageDimension(
       'workupSelection',
-      text,
+      clauses,
       caseFixture.expected.workup,
       thresholds,
       'Workup coverage',
     ),
     treatmentAppropriateness: scoreCoverageDimension(
       'treatmentAppropriateness',
-      text,
+      clauses,
       caseFixture.expected.treatment,
       thresholds,
       'Treatment coverage',
     ),
     redFlagDetection: scoreCoverageDimension(
       'redFlagDetection',
-      text,
+      clauses,
       caseFixture.expected.redFlags,
       thresholds,
       'Red flag coverage',
     ),
     examProtocolUsage: scoreCoverageDimension(
       'examProtocolUsage',
-      text,
+      clauses,
       caseFixture.expected.examProtocol,
       thresholds,
       'Exam protocol coverage',
     ),
     imagingInterpretationGuidance: scoreCoverageDimension(
       'imagingInterpretationGuidance',
-      text,
+      clauses,
       caseFixture.expected.imaging,
       thresholds,
       'Imaging guidance coverage',
     ),
     rehabRtpGuidance: scoreCoverageDimension(
       'rehabRtpGuidance',
-      text,
+      clauses,
       caseFixture.expected.rehabRtp,
       thresholds,
       'Rehab/RTP coverage',

@@ -6,13 +6,13 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
-import { correctionsForLesson, lessonSupport } from '@/app/lib/clinical/lessonSources';
+import { lessonSupport } from '@/app/lib/clinical/lessonSources';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { withLessonStore } from '@/app/lib/learning/forgetting';
 import { buildPrivacyContext, toDraftContext } from '@/app/lib/learning/privacyContext';
-import { copyReplacementSources, lessonHasEligibleSources } from '@/app/lib/learning/lessonEligibility';
-import { driftAfterApproval, testEditedLesson } from '@/app/lib/learning/rounds';
-import { approveLesson, editLesson, policyFromEnv, rejectLesson, undoLesson } from '@/app/lib/lessons/approval';
+import { copyReplacementSources, eligibleLessonSources } from '@/app/lib/learning/lessonEligibility';
+import { approveAfterDrift, testEditedLesson } from '@/app/lib/learning/rounds';
+import { editLesson, policyFromEnv, rejectLesson, undoLesson } from '@/app/lib/lessons/approval';
 import { LessonStore, LessonStoreRefusal } from '@/app/lib/lessons/store';
 import { makePrivacyCheck } from '@/app/lib/lessons/privacyStack';
 
@@ -31,6 +31,7 @@ export async function GET(request: Request) {
       }).map(lesson => ({
         ...lesson,
         checks: store.listChecks(lesson.id),
+        driftChecks: store.listDriftChecks(lesson.id),
         audit: store.listAudit(lesson.id),
         supportingPatients: lesson.origin === 'patients' ? support.get(lesson.id)?.patients ?? 0 : null,
       }));
@@ -56,12 +57,10 @@ export async function POST(req: NextRequest) {
   const { lessonId } = body;
   try {
     if (body.action === 'approve') {
-      withLessonStore(store => {
-        const lesson = store.getLesson(lessonId);
-        if (lesson && !lessonHasEligibleSources(lesson)) throw new LessonStoreRefusal('This lesson cannot be approved: ownership or source provenance is incomplete.');
-        approveLesson(store, lessonId);
-      });
-      void driftAfterApproval(lessonId); // D23: runs in the background; undoes the lesson if the benchmark got worse
+      const drift = await approveAfterDrift(lessonId);
+      if (drift.outcome !== 'passed') {
+        return NextResponse.json({ error: `Approval did not complete. Drift check ${drift.outcome} (${drift.reason.replaceAll('_', ' ')}).`, drift }, { status: 409 });
+      }
     }
     else if (body.action === 'reject') withLessonStore(store => rejectLesson(store, lessonId));
     else if (body.action === 'undo') withLessonStore(store => undoLesson(store, lessonId));
@@ -71,7 +70,12 @@ export async function POST(req: NextRequest) {
       }
       const old = withLessonStore(store => store.getLesson(lessonId));
       if (!old) return NextResponse.json({ error: 'lesson not found' }, { status: 404 });
-      const sources = correctionsForLesson(lessonId);
+      let sources: ReturnType<typeof eligibleLessonSources> = [];
+      if (old.origin === 'patients') {
+        try { sources = eligibleLessonSources(old); } catch {
+          return NextResponse.json({ error: 'The lesson needs eligible sources from recreated cases.' }, { status: 409 });
+        }
+      }
       const privacy = buildPrivacyContext({ sources, origin: old.origin === 'patients' ? 'patients' : 'benchmark' });
       const open = new LessonStore();
       let outcome: Awaited<ReturnType<typeof editLesson>>;

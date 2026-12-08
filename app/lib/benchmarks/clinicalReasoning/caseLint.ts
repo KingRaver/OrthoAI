@@ -134,16 +134,19 @@ export function lintCases(file: CaseFileLike, options: CaseLintOptions = DEFAULT
         if (seen.has(norm)) add(c, { code: 'term-duplicate', itemId: id, path, message: `"${term}" is repeated in ${list}` });
         seen.add(norm);
         if (GENERIC_TERMS.has(norm)) add(c, { code: 'term-generic', severity: 'warn', itemId: id, path, message: `"${term}" is too generic` });
-        // a short bare term matches inside longer words, because the scorer matches substrings
+        // Flag short terms with near matches for case review even though scoring now uses word boundaries.
         if (!norm.includes(' ') && norm.length <= 4) {
           const inside = [...corpus].find((w) => w !== norm && w.includes(norm));
           if (inside) {
+            // The operator reviewed these as separate differential entries on 2026-12-08.
+            const reviewed = id === 'case-18' && list === 'differential' && norm === 'gout' && terms.includes('pseudogout');
             add(c, {
               code: 'term-bare-short',
+              severity: reviewed ? 'warn' : 'error',
               itemId: id,
               path,
-              message: `"${term}" is a short bare term that also matches inside longer words`,
-              detail: `for example "${inside}"`,
+              message: `"${term}" is a short bare term that occurs inside longer words`,
+              detail: reviewed ? 'Operator reviewed gout and pseudogout as separate whole terms.' : `For example, "${inside}". Review the short term in context.`,
             });
           }
         }

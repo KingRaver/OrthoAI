@@ -91,6 +91,8 @@ The method and rubric are in [`specs/CLINICAL_REASONING_BENCHMARK.md`](../specs/
 | `npm run benchmark:clinical:all` | Both | Yes, to [`audits/reports/`](../audits/reports/README.md) |
 | `npm run benchmark:clinical:gate` | Both, with `--enforce-gates --fail-on-regression` | Yes |
 
+Phase 11 defers the live clinical release benchmark. The gate requires clinician-reviewed contrast cases and a fresh baseline with the updated scorer. The [Phase 11 tracker](../plans/REVIEW_01_REMEDIATION.md#phase-11--reliable-checks-before-learning-from-real-corrections) records the remaining validation.
+
 Before running:
 
 - Start the app. The LLM target also needs the model servers.

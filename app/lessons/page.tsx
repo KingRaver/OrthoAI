@@ -10,6 +10,7 @@ import SessionBadge from '@/components/SessionBadge';
 
 interface Check { checkName: string; passed: boolean; detailCode: string | null }
 interface Audit { action: string; actor: string; reasonCode: string | null }
+interface DriftCheck { outcome: 'passed' | 'failed' | 'skipped'; reason: string }
 interface Lesson {
   id: string;
   status: 'pending' | 'active' | 'retired';
@@ -21,6 +22,7 @@ interface Lesson {
   advice: string;
   reason: string;
   checks: Check[];
+  driftChecks: DriftCheck[];
   audit: Audit[];
   supportingPatients: number | null;
 }
@@ -39,6 +41,7 @@ export default function LessonsPage() {
   const [data, setData] = useState<Payload | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; situation: string; advice: string; reason: string } | null>(null);
+  const [approving, setApproving] = useState<string | null>(null);
 
   const [reloads, setReloads] = useState(0);
 
@@ -59,11 +62,18 @@ export default function LessonsPage() {
 
   async function act(action: string, lessonId: string, extra: Record<string, string> = {}) {
     setMessage(null);
-    const response = await fetch('/api/lessons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, lessonId, ...extra }) });
-    const body = await response.json();
-    if (!response.ok) setMessage(body.layer ? `The edit did not pass the checks (${body.layer}: ${body.code}).` : body.error || 'That did not work.');
-    else if (action === 'edit') setEditing(null);
-    setReloads(count => count + 1);
+    if (action === 'approve') setApproving(lessonId);
+    try {
+      const response = await fetch('/api/lessons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, lessonId, ...extra }) });
+      const body = await response.json();
+      if (!response.ok) setMessage(body.layer ? `The edit did not pass the checks (${body.layer}: ${body.code}).` : body.error || 'That did not work.');
+      else if (action === 'edit') setEditing(null);
+    } catch {
+      setMessage('The lesson request could not be completed.');
+    } finally {
+      if (action === 'approve') setApproving(null);
+      setReloads(count => count + 1);
+    }
   }
 
   const card = (lesson: Lesson, buttons: React.ReactNode) => (
@@ -98,6 +108,11 @@ export default function LessonsPage() {
             {check.checkName}: {check.passed ? 'passed' : 'failed'}{check.detailCode ? ` (${check.detailCode})` : ''}
           </li>
         ))}
+        {lesson.driftChecks.slice(-1).map(check => (
+          <li key="drift" className={`rounded px-2 py-0.5 ${check.outcome === 'passed' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>
+            Drift check {check.outcome} ({check.reason.replaceAll('_', ' ')}).
+          </li>
+        ))}
         {lesson.audit.length > 0 && <li className="text-slate-500">last: {lesson.audit[lesson.audit.length - 1].action.replace(/_/g, ' ')} by {lesson.audit[lesson.audit.length - 1].actor}</li>}
       </ul>
       <div className="mt-3 flex gap-2">{buttons}</div>
@@ -118,15 +133,16 @@ export default function LessonsPage() {
         {!data ? <p className="text-sm text-slate-500">Loading…</p> : (
           <div className="grid gap-8">
             <p className="text-xs text-slate-600">
-              Approval level for real patients: {LEVELS[data.autonomy.real]}. For made-up patients: {LEVELS[data.autonomy.rehearsal]}. This is set outside the app.
-              Both lesson files are unencrypted until login and roles exist; FileVault is the only protection.
+              Rehearsal approval level {LEVELS[data.autonomy.rehearsal]}. Learning uses recreated cases. The approval level is set outside the app.
             </p>
             <section>
               <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Waiting for you ({data.pending.length})</h2>
               <ul className="grid gap-3">
                 {data.pending.length === 0 && <li className="text-sm text-slate-500">Nothing is waiting.</li>}
                 {data.pending.map(lesson => card(lesson, <>
-                  <button className="rounded bg-teal-600 px-3 py-1 text-sm text-white" onClick={() => act('approve', lesson.id)}>Approve</button>
+                  <button className="rounded bg-teal-600 px-3 py-1 text-sm text-white disabled:opacity-60" disabled={approving !== null} onClick={() => act('approve', lesson.id)}>
+                    {approving === lesson.id ? 'Checking drift…' : 'Approve'}
+                  </button>
                   <button className="rounded border border-slate-300 px-3 py-1 text-sm" onClick={() => setEditing({ id: lesson.id, situation: lesson.situation, advice: lesson.advice, reason: lesson.reason })}>Edit</button>
                   <button className="rounded border border-red-300 px-3 py-1 text-sm text-red-700" onClick={() => act('reject', lesson.id)}>Reject</button>
                 </>))}

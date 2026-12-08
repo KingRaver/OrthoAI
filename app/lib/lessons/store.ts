@@ -21,6 +21,7 @@ import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { LESSON_LIMITS } from '@/app/lib/learning/limits';
+import type { DriftOutcome } from './drift';
 
 export type LessonKind = 'clinical' | 'operator-rule';
 export type LessonStatus = 'pending' | 'active' | 'retired';
@@ -175,6 +176,13 @@ const SCHEMA = `
     created_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS lesson_drift_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lesson_id TEXT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+    result TEXT NOT NULL CHECK (json_valid(result)),
+    created_at TEXT NOT NULL
+  );
+
   -- A draft that failed a check is kept as a one-line reason and nothing else (section 6).
   CREATE TABLE IF NOT EXISTS lesson_rejects (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -243,6 +251,10 @@ export class LessonStore {
 
   close(): void {
     this.db.close();
+  }
+
+  transaction<T>(work: () => T): T {
+    return this.db.transaction(work).immediate();
   }
 
   /**
@@ -323,6 +335,17 @@ export class LessonStore {
     return rows.find(lesson => lesson.id === id) ?? null;
   }
 
+  assertActivatable(lesson: StoredLesson): void {
+    this.assertChecksComplete(lesson.id);
+    const previous = lesson.replacesId ? this.getLesson(lesson.replacesId) : null;
+    if (lesson.replacesId && (!previous || previous.status === 'retired')) {
+      throw new LessonStoreRefusal('This replacement cannot be approved: its predecessor was retired.');
+    }
+    if (this.listActiveLessons().length - (previous?.status === 'active' ? 1 : 0) >= LESSON_LIMITS.activeMax) {
+      throw new LessonStoreRefusal(`There are already ${LESSON_LIMITS.activeMax} active lessons.`);
+    }
+  }
+
   /**
    * Move a lesson between states and write the audit row, in one step. Allowed: pending to active or retired (approve or
    * reject), active to retired (undo, forgetting, drift), retired to pending (checked again). Anything else, an unknown
@@ -333,14 +356,8 @@ export class LessonStore {
     if (!lesson) throw new LessonStoreRefusal('There is no such lesson.');
     const allowed: Record<LessonStatus, LessonStatus[]> = { pending: ['active', 'retired'], active: ['retired'], retired: ['pending'] };
     if (!allowed[lesson.status].includes(to)) throw new LessonStoreRefusal(`A ${lesson.status} lesson cannot become ${to}.`);
-    if (to === 'active') this.assertChecksComplete(id);
+    if (to === 'active') this.assertActivatable(lesson);
     const previous = lesson.replacesId ? this.getLesson(lesson.replacesId) : null;
-    if (to === 'active' && lesson.replacesId && (!previous || previous.status === 'retired')) {
-      throw new LessonStoreRefusal('This replacement cannot be approved: its predecessor was retired.');
-    }
-    if (to === 'active' && this.listByStatus('active').length - (previous?.status === 'active' ? 1 : 0) >= LESSON_LIMITS.activeMax) {
-      throw new LessonStoreRefusal(`There are already ${LESSON_LIMITS.activeMax} active lessons.`);
-    }
     const stamp = now.toISOString();
     const tx = this.db.transaction(() => {
       if (to === 'active' && previous) this.setStatus(previous.id, 'retired', actor, 'replaced_by_edit', now);
@@ -449,6 +466,16 @@ export class LessonStore {
   lastBaseline(model: string): Record<string, number> | null {
     const row = this.db.prepare(`SELECT means FROM drift_baselines WHERE model = ? ORDER BY id DESC LIMIT 1`).get(model) as { means: string } | undefined;
     return row ? (JSON.parse(row.means) as Record<string, number>) : null;
+  }
+
+  recordDriftCheck(lessonId: string, result: DriftOutcome, now: Date): void {
+    this.db.prepare(`INSERT INTO lesson_drift_checks (lesson_id, result, created_at) VALUES (?, ?, ?)`)
+      .run(lessonId, JSON.stringify(result), now.toISOString());
+  }
+
+  listDriftChecks(lessonId: string): Array<DriftOutcome & { createdAt: string }> {
+    const rows = this.db.prepare(`SELECT result, created_at FROM lesson_drift_checks WHERE lesson_id = ? ORDER BY id`).all(lessonId) as Array<{ result: string; created_at: string }>;
+    return rows.map(row => ({ ...JSON.parse(row.result) as DriftOutcome, createdAt: row.created_at }));
   }
 
   getState(key: string): string | null {

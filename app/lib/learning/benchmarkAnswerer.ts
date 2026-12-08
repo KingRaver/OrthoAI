@@ -6,8 +6,9 @@
  */
 import type { ClinicalBenchmarkCase } from '@/app/lib/benchmarks/clinicalReasoning/types';
 import { buildContextForLLMCall } from '@/app/lib/domain/contextBuilder';
-import { getLlmApiKey, getLlmChatUrlForModel } from '@/app/lib/llm/config';
+import { getLlmApiKey } from '@/app/lib/llm/config';
 import { CONTEXT_NOTICE, placeContextMessage } from '@/app/lib/llm/contextMessage';
+import { getLocalLearningChatUrl } from './draftModel';
 
 /** The text the chat route adds after the mode's system prompt (kept equal to `app/api/llm/route.ts` by a test). */
 export const ANSWER_STYLE_SUFFIX = `
@@ -55,8 +56,14 @@ export function buildBenchmarkUserPrompt(caseFixture: ClinicalBenchmarkCase): st
 }
 
 export type BenchmarkAnswerer = (benchmarkCase: ClinicalBenchmarkCase, lessonBlock: string) => Promise<string>;
+export type VersionedBenchmarkAnswerer = (benchmarkCase: ClinicalBenchmarkCase, lessonBlock: string) => Promise<{ text: string; version: string | null }>;
 
 export function makeBenchmarkAnswerer(model: string, fetchImpl: typeof fetch = fetch, timeoutMs = 15 * 60 * 1000): BenchmarkAnswerer {
+  const answer = makeVersionedBenchmarkAnswerer(model, fetchImpl, timeoutMs);
+  return async (benchmarkCase, lessonBlock) => (await answer(benchmarkCase, lessonBlock)).text;
+}
+
+export function makeVersionedBenchmarkAnswerer(model: string, fetchImpl: typeof fetch = fetch, timeoutMs = 15 * 60 * 1000): VersionedBenchmarkAnswerer {
   return async (benchmarkCase, lessonBlock) => {
     const user = buildBenchmarkUserPrompt(benchmarkCase);
     const context = await buildContextForLLMCall(user, undefined, benchmarkCase.llmMode);
@@ -65,8 +72,9 @@ export function makeBenchmarkAnswerer(model: string, fetchImpl: typeof fetch = f
       { role: 'system', content: context.systemPrompt + ANSWER_STYLE_SUFFIX + (hasContext ? CONTEXT_NOTICE : '') },
       ...placeContextMessage([{ role: 'user', content: user }], lessonBlock),
     ];
-    const response = await fetchImpl(getLlmChatUrlForModel(model), {
+    const response = await fetchImpl(getLocalLearningChatUrl(model), {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getLlmApiKey()}` },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
@@ -80,9 +88,16 @@ export function makeBenchmarkAnswerer(model: string, fetchImpl: typeof fetch = f
       }),
     });
     if (!response.ok) throw new Error(`The answering model answered ${response.status}.`);
-    const body = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const body = (await response.json()) as {
+      model?: string;
+      system_fingerprint?: string;
+      choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
+    };
     const content = body.choices?.[0]?.message?.content;
     if (typeof content !== 'string') throw new Error('The answering model gave no text.');
-    return content;
+    const version = body.choices?.[0]?.finish_reason === 'stop' && body.model === model
+      ? [body.model, body.system_fingerprint].filter(Boolean).join(' / ')
+      : null;
+    return { text: content, version };
   };
 }

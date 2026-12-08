@@ -16,6 +16,8 @@ const {
   aggregateClinicalBenchmarkScores,
   buildHybridCaseSummary,
   evaluateGate,
+  CLINICAL_SCORER_VERSION,
+  CLINICAL_SCORER_RELEASE_REVIEWED,
 } = jiti('../../app/lib/benchmarks/clinicalReasoning/scorer.ts');
 
 const DEFAULT_BASE_URL = process.env.BENCHMARK_BASE_URL || 'http://127.0.0.1:3000';
@@ -537,18 +539,18 @@ function buildLlmPrompt(caseFixture) {
     .join('\n');
 }
 
-function getLatestCompletedRun(db, benchmarkType, excludeRunId = null) {
+function getLatestCompletedRun(db, benchmarkType, fixtureVersion) {
   const row = db
     .prepare(`
       SELECT id, benchmark_type, fixture_version, started_at, finished_at, automatic_gate_passed, notes
       FROM clinical_benchmark_runs
       WHERE benchmark_type = ?
         AND status = 'completed'
-        ${excludeRunId ? 'AND id != ?' : ''}
+        AND fixture_version = ?
       ORDER BY started_at DESC
       LIMIT 1
     `)
-    .get(...(excludeRunId ? [benchmarkType, excludeRunId] : [benchmarkType]));
+    .get(benchmarkType, fixtureVersion);
 
   if (!row) return null;
 
@@ -666,11 +668,12 @@ async function runTargetBenchmark({
   clinicianReviews,
   regressionThreshold = 0.2,
 }) {
-  const baseline = getLatestCompletedRun(db, target);
+  const fixtureVersion = `${fixtures.version}/${CLINICAL_SCORER_VERSION}`;
+  const baseline = getLatestCompletedRun(db, target, fixtureVersion);
 
   const run = createRun(db, {
     benchmarkType: target,
-    fixtureVersion: fixtures.version,
+    fixtureVersion,
     baselineRunId: baseline?.id || null,
     notes: {
       target,
@@ -860,11 +863,12 @@ export function createCombinedRun(db, {
   llmRunId,
   regressionThreshold,
 }) {
-  const baseline = getLatestCompletedRun(db, 'all');
+  const scoredFixtureVersion = `${fixtureVersion}/${CLINICAL_SCORER_VERSION}`;
+  const baseline = getLatestCompletedRun(db, 'all', scoredFixtureVersion);
 
   const run = createRun(db, {
     benchmarkType: 'all',
-    fixtureVersion,
+    fixtureVersion: scoredFixtureVersion,
     baselineRunId: baseline?.id || null,
     notes: {
       decisionSupportRunId,
@@ -1091,6 +1095,9 @@ export function summarizeOutcome({
 }
 
 export function createExecutionContext(args) {
+  if (args.enforceGates && !CLINICAL_SCORER_RELEASE_REVIEWED) {
+    throw new Error('The scorer requires clinician-reviewed contrast cases and a fresh baseline before release gating (R1-64).');
+  }
   const fixtures = loadFixtures(args.fixturePath);
   const clinicianReviews = loadClinicianReviews(args.reviewFile);
   const db = openBenchmarkDb(args.dbPath);

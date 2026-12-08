@@ -115,10 +115,10 @@ describe('REVIEW_01 R1-45: what happens to a lesson that was checked', () => {
     expect(store.getLesson(id)?.status).toBe('pending');
   });
 
-  it('level 1 starts a low-risk lesson on its own, logged with the level, and leaves a high-risk one waiting', () => {
+  it('level 1 requests activation for a low-risk lesson and leaves a high-risk one waiting', () => {
     const low = pending();
-    expect(submitForReview(store, low, PASS, false, policy(1, 0))).toEqual({ outcome: 'auto_approved', level: 1 });
-    expect(store.listAudit(low).at(-1)).toMatchObject({ action: 'pending_to_active', actor: 'schedule', reasonCode: 'auto_approved_level_1' });
+    expect(submitForReview(store, low, PASS, false, policy(1, 0))).toEqual({ outcome: 'auto_requested', level: 1 });
+    expect(store.getLesson(low)?.status).toBe('pending');
     const high = pending({ advice: 'Consider surgery early for a displaced tear.' });
     expect(submitForReview(store, high, PASS, false, policy(1, 0))).toEqual({ outcome: 'pending' });
   });
@@ -127,7 +127,7 @@ describe('REVIEW_01 R1-45: what happens to a lesson that was checked', () => {
     const real = pending();
     expect(submitForReview(store, real, PASS, false, policy(0, 2))).toEqual({ outcome: 'pending' });
     const made = pending({ advice: 'Consider surgery early for a displaced tear.' });
-    expect(submitForReview(store, made, PASS, true, policy(0, 2))).toEqual({ outcome: 'auto_approved', level: 2 });
+    expect(submitForReview(store, made, PASS, true, policy(0, 2))).toEqual({ outcome: 'auto_requested', level: 2 });
   });
 
   it('a full library leaves the lesson waiting, not lost', () => {
@@ -223,10 +223,12 @@ describe('REVIEW_01 R1-45: the routes', () => {
     expect(json.autonomy).toEqual({ real: 0, rehearsal: 2 });
   });
 
-  it('approve, undo and reject work through the route; a bad request or an illegal change is refused', async () => {
+  it('records a skipped drift check without approving; undo, reject and invalid requests still work', async () => {
     const id = checkedLesson(store, pending({ origin: 'benchmark' }));
-    expect((await call('POST', { action: 'approve', lessonId: id })).status).toBe(200);
-    expect(store.getLesson(id)?.status).toBe('active');
+    expect(await call('POST', { action: 'approve', lessonId: id })).toMatchObject({ status: 409, json: { drift: { outcome: 'skipped', reason: 'drift_disabled' } } });
+    expect(store.getLesson(id)?.status).toBe('pending');
+    expect(store.listDriftChecks(id)).toMatchObject([{ outcome: 'skipped', reason: 'drift_disabled' }]);
+    approveLesson(store, id);
     expect((await call('POST', { action: 'approve', lessonId: id })).status).toBe(409); // already active
     expect((await call('POST', { action: 'undo', lessonId: id })).status).toBe(200);
     expect(store.getLesson(id)?.status).toBe('retired');
@@ -237,6 +239,32 @@ describe('REVIEW_01 R1-45: the routes', () => {
     expect((await call('POST', { action: 'approve', lessonId: 'lesson_missing' })).status).toBe(409);
   });
 
+  it('approves through the route only after both models finish', async () => {
+    const id = checkedLesson(store, pending({ origin: 'benchmark' }));
+    vi.stubEnv('LESSON_DRIFT_ON_APPROVE', 'on');
+    vi.stubEnv('LLM_DEFAULT_MODEL', 'writer-test');
+    vi.stubEnv('LLM_SECOND_MODEL', 'checker-test');
+    vi.stubEnv('LLM_BASE_URL', 'http://127.0.0.1:8080/v1');
+    const fetched = new Set<string>();
+    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
+      expect(store.getLesson(id)?.status).toBe('pending');
+      const { model } = JSON.parse(String(init.body)) as { model: string };
+      fetched.add(model);
+      return Response.json({ model, system_fingerprint: 'fixture-v1', choices: [{ finish_reason: 'stop', message: { content: 'Assessment. Obtain MRI.' } }] });
+    }));
+    try {
+      expect(await call('POST', { action: 'approve', lessonId: id })).toMatchObject({ status: 200 });
+      expect(fetched).toEqual(new Set(['writer-test', 'checker-test']));
+      expect(store.getLesson(id)?.status).toBe('active');
+      expect(store.listDriftChecks(id)).toMatchObject([{ outcome: 'passed', scores: [
+        { model: 'writer-test', version: 'writer-test / fixture-v1' }, { model: 'checker-test', version: 'checker-test / fixture-v1' },
+      ] }]);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('no request can set the autonomy level, and an edit through the route fails closed when the detector is not installed', async () => {
     const before = (await call('GET')).json.autonomy;
     await call('POST', { action: 'approve', lessonId: pending(), autonomy: { real: 2, rehearsal: 2 }, LESSON_AUTONOMY_LEVEL: '2' });
@@ -245,7 +273,7 @@ describe('REVIEW_01 R1-45: the routes', () => {
     memoryModule.getStorage().getDatabase().prepare(
       `INSERT OR IGNORE INTO knowledge_evidence (id, source_key, external_id, title, abstract_text) VALUES ('ev_test1', 'pubmed', '1', 'Meniscal tears and locked knee', 'Imaging within days of a locked knee.')`
     ).run();
-    const id = pending({ sources: ['ev_test1'] });
+    const id = pending({ sources: ['ev_test1'], origin: 'benchmark' });
     const edited = await call('POST', { action: 'edit', lessonId: id, ...clean2 });
     expect(edited.status).toBe(422); // no OpenMed helper in this temporary folder: the privacy check cannot run, so nothing passes
     expect(edited.json).toMatchObject({ layer: 'privacy', code: 'L3_detector_failed_to_run' });
