@@ -1,5 +1,10 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (.gitignore: encrypted data layout)
+
+### Fixed
+- `.gitignore` now ignores `.data` without a trailing slash, because with the encrypted disk image (R1-54) `.data` is a symlink and a pattern ending in a slash does not match a symlink. It also ignores `.data.unencrypted-old/`, the unencrypted copy that `data:setup` tells the operator to move aside. Before, both showed as untracked, so a careless `git add -A` could stage patient data.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 9: Landed lines)
 
 ### Changed

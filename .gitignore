@@ -55,7 +55,11 @@ env/
 ENV/
 
 # data directories
-.data/
+# `.data` has no trailing slash on purpose: with the encrypted disk image (R1-54) it is a symlink,
+# and a pattern ending in a slash does not match a symlink.
+.data
+# the unencrypted copy that `data:setup` tells the operator to move aside
+.data.unencrypted-old/
 data/*.db
 *.db-shm
 *.db-wal
