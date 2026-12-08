@@ -115,7 +115,7 @@ The findings above describe the code as it was audited. This section records wha
 
 **Phase 9 is merged.** PR #81 (`66fa5d4`) carried R1-57 to R1-60. All six GitHub checks passed: Lint, Type check, Test, Build, CodeQL and Analyze. Before the PR the type error in `review01.chroma-start.test.ts` was fixed (`embeddingFunction: undefined` in `getCollection`, the way the app already calls it), so type-check, eslint, `test:run` (587 passed, 14 skipped) and `build` all passed locally. PR #82 (`c2ace9e`) stamped R1-57, R1-58 and R1-59 as landed and left R1-60 open.
 
-**R1-60 is still not verified live.** Docker was started and the opt-in test (`PHASE9_CHROMA_LIVE=1`) was run twice, once with its temp folder in `/var/folders` and once under the home folder. Both runs failed at the same step, before any Chroma code ran: Docker Desktop refused to bind-mount a folder on the freshly mounted throwaway encrypted image, with `invalid mount config for type "bind": stat /host_mnt/.../mount/.data/chroma: not a directory`. The refusal logic itself worked: the first wrong-configuration case was refused correctly. Four probes, each on its own throwaway image, did not find the cause:
+**R1-60: the opt-in test failed, and the acceptance was shown later on the real setup.** Docker was started and the opt-in test (`PHASE9_CHROMA_LIVE=1`) was run twice, once with its temp folder in `/var/folders` and once under the home folder. Both runs failed at the same step, before any Chroma code ran: Docker Desktop refused to bind-mount a folder on the freshly mounted throwaway encrypted image, with `invalid mount config for type "bind": stat /host_mnt/.../mount/.data/chroma: not a directory`. The refusal logic itself worked: the first wrong-configuration case was refused correctly. Four probes, each on its own throwaway image, did not find the cause:
 
 | Probe | Result |
 |-------|--------|
@@ -124,7 +124,9 @@ The findings above describe the code as it was audited. This section records wha
 | `.data/chroma` made right before the first `docker create`, then a new folder, then a remount | All refused |
 | Depth 1, depth 2, depth 3, with and without a leading dot | All refused |
 
-The name, the leading dot and the depth do not explain it, and the first-folder result did not repeat, so the cause is **undetermined**. What it means: whether `npm run chroma-start` works against the real image at `~/OrthoAIData` on this Docker Desktop is **not known**. R1-60's "Done when" needs a container that starts, keeps its data across a restart, and restores from a backup, and none of that has been shown. The next step is to run the real command against the real image and the real (stopped) `chromadb` container, which needs the operator's approval because it touches their data. The pinned image `chromadb/chroma:1.4.1` was downloaded for this and is still in Docker.
+The name, the leading dot and the depth do not explain it, and the first-folder result did not repeat, so the cause of those throwaway-image failures is **undetermined**. The opt-in test is therefore not a passing check in this environment.
+
+**Resolved on the real setup (later the same day, PR #84).** The operator ran `data:setup` and `data:mount`, backed up the old container's vectors (they were inside the container, because `.data/chroma` was empty), and ran `npm run chroma-start`. Docker accepted the bind mount from the real image: the pinned container started on `127.0.0.1:8000` only with its data on the encrypted image. After restoring the backup the collection showed 24 embeddings, a stop and start kept them, and the project's check refused the real old container without starting it. So the product path works on this machine; what is not shown is the throwaway-image test, and the live refusal covers one real container (the other kinds of drift are covered by the unit test). R1-60 is ticked in PR #84 on that basis. The pinned image `chromadb/chroma:1.4.1` is now in use, not a leftover.
 
 **Still open from this audit**
 
@@ -135,6 +137,8 @@ The name, the leading dot and the depth do not explain it, and the first-folder 
 | R1-06 and R1-38 | Tracked as R1-61 and R1-62 (Phase 10), not built |
 | R1-43 meaning layer off | Tracked as R1-65, not built |
 | R1-52 to R1-54 "Landed: not yet" | Still stale on `main`: PR #79 is merged |
+| `data:setup` skips symlinks | It copied everything except three links in `.data/privacy-venv/bin`; the operator re-created them by hand. Not yet a plan task |
+| `.gitignore` and the new layout | `.data` is now a symlink and `.data.unencrypted-old/` holds unencrypted patient data; both show as untracked, so a careless `git add -A` could stage them. Not yet a plan task |
 | R1-43 "in progress, box left open" with a ticked box | Unchanged |
 | Closing checks for phases 0 to 7 | Still blank |
 
