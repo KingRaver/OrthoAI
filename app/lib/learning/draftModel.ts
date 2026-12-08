@@ -7,10 +7,23 @@ import { getLessonDraftingModel, getLlmApiKey, getLlmChatUrlForModel } from '@/a
 
 export type DraftCaller = (prompt: string, schema: Record<string, unknown>) => Promise<string>;
 
+export function getLocalLearningChatUrl(model: string): URL {
+  const url = new URL(getLlmChatUrlForModel(model));
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('Invalid learning model endpoint.');
+  }
+  if (url.hostname === 'localhost') url.hostname = '127.0.0.1';
+  if (url.hostname !== '127.0.0.1' && url.hostname !== '[::1]') {
+    throw new Error('The learning model endpoint must use loopback.');
+  }
+  return url;
+}
+
 export function makeDraftCaller(model: string = getLessonDraftingModel(), fetchImpl: typeof fetch = fetch, timeoutMs = 10 * 60 * 1000): DraftCaller {
   return async (prompt, schema) => {
-    const response = await fetchImpl(getLlmChatUrlForModel(model), {
+    const response = await fetchImpl(getLocalLearningChatUrl(model), {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getLlmApiKey()}` },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({

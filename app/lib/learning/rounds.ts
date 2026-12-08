@@ -6,17 +6,18 @@
 
 import { loadClinicalBenchmarkFixtures } from '@/app/lib/benchmarks/clinicalReasoning';
 import { listLearningCorrections, recordLessonSources } from '@/app/lib/clinical/lessonSources';
-import { getDefaultModel } from '@/app/lib/llm/config';
+import { getDefaultModel, getSecondModel } from '@/app/lib/llm/config';
 import { policyFromEnv, type AutonomyPolicy } from '@/app/lib/lessons/approval';
-import { runDriftGuard, type DriftOutcome } from '@/app/lib/lessons/drift';
+import { runDriftGuard, type DriftModel, type DriftOutcome } from '@/app/lib/lessons/drift';
 import type { LocalDetector } from '@/app/lib/lessons/detector';
-import { runRound, type LoopCorrection, type PublishedRecord, type RoundResult, type TopicGroup } from '@/app/lib/lessons/loop';
+import { runRound, type PublishedRecord, type RoundResult, type TopicGroup } from '@/app/lib/lessons/loop';
 import { makePrivacyCheck } from '@/app/lib/lessons/privacyStack';
 import { DEFAULT_TEST_CHECK, evaluateLessonTestCheck, runLessonOnBenchmark, type BenchmarkCase, type TestCheckConfig } from '@/app/lib/lessons/testCheck';
 import { wordsOf } from '@/app/lib/lessons/wordLists';
-import { makeBenchmarkAnswerer, type BenchmarkAnswerer } from './benchmarkAnswerer';
+import { makeBenchmarkAnswerer, makeVersionedBenchmarkAnswerer, type BenchmarkAnswerer } from './benchmarkAnswerer';
 import { makeDraftCaller, type DraftCaller } from './draftModel';
 import { buildPrivacyContext, publishedRecords, toDraftContext } from './privacyContext';
+import { lessonHasEligibleSources } from './lessonEligibility';
 import { lastChatActivity } from './scheduler';
 
 export interface LearningRoundOptions {
@@ -34,12 +35,31 @@ export interface LearningRoundOptions {
   answer?: BenchmarkAnswerer;
   detector?: LocalDetector;
   cases?: BenchmarkCase[];
-  /** The model whose answers the test check and the drift guard measure. Default: the app's default model. */
+  /** The model for the paired test check. Default: the app's default model. */
   answerModel?: string;
 }
 
 let running = false;
 const IDLE_MS = 10 * 60 * 1000;
+
+const benchmarkCases = () => loadClinicalBenchmarkFixtures(`${process.cwd()}/app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json`).cases as BenchmarkCase[];
+
+function configuredDriftModels(): DriftModel[] {
+  return [getDefaultModel(), getSecondModel()].flatMap(name => name ? [{ name, answer: makeVersionedBenchmarkAnswerer(name) }] : []);
+}
+
+function driftOptions(store: import('@/app/lib/lessons/store').LessonStore, cases: BenchmarkCase[], redFlagFloor: number | null) {
+  return {
+    cases,
+    redFlagFloor,
+    models: configuredDriftModels(),
+    disabled: process.env.LESSON_DRIFT_ON_APPROVE === 'off',
+    eligible: (lesson: import('@/app/lib/lessons/store').StoredLesson) => {
+      try { store.assertChecksComplete(lesson.id); } catch { return false; }
+      return lessonHasEligibleSources(lesson);
+    },
+  };
+}
 
 /** Keep the 2 to 1 mix of visible and hidden cases when using only some of them, and always at least one hidden case. */
 export function selectCases(cases: readonly BenchmarkCase[], limit?: number): BenchmarkCase[] {
@@ -67,19 +87,19 @@ export async function runLearningRound(options: LearningRoundOptions): Promise<(
   try {
     const policy = options.policy ?? policyFromEnv();
     const records = publishedRecords();
-    const cases = selectCases(
-      options.cases ?? (loadClinicalBenchmarkFixtures(`${process.cwd()}/app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json`).cases as BenchmarkCase[]),
-      options.caseLimit
-    );
+    const suite = options.cases ?? benchmarkCases();
+    const cases = selectCases(suite, options.caseLimit);
+    const testConfig = options.testConfig ?? DEFAULT_TEST_CHECK;
     const answerModel = options.answerModel ?? getDefaultModel();
     const answer = options.answer ?? makeBenchmarkAnswerer(answerModel);
     const draft = options.draft ?? makeDraftCaller();
     return await withLessonStoreAsync(async store => {
+      const drift: Array<{ lessonId: string; outcome: DriftOutcome }> = [];
       const result = await runRound(
         store,
         {
           isIdle: () => !options.scheduled || Date.now() - lastChatActivity() >= IDLE_MS,
-          corrections: () => listLearningCorrections() as LoopCorrection[],
+          corrections: () => listLearningCorrections({ recreatedOnly: true }),
           publishedFor: group => publishedFor(group, records),
           draft,
           draftContext: (group, offered) =>
@@ -89,19 +109,17 @@ export async function runLearningRound(options: LearningRoundOptions): Promise<(
             ),
           recordSources: (lessonId, ids) => recordLessonSources(lessonId, ids),
           testCheck: async lesson =>
-            evaluateLessonTestCheck(await runLessonOnBenchmark(lesson, { cases, answer, runs: options.testRuns ?? 3 }), options.testConfig ?? DEFAULT_TEST_CHECK),
+            evaluateLessonTestCheck(await runLessonOnBenchmark(lesson, { cases, answer, runs: options.testRuns ?? 3 }), testConfig),
+          activate: async (lessonId, autoLevel) => {
+            const outcome = await runDriftGuard(store, lessonId, { ...driftOptions(store, suite, testConfig.redFlagFloor), autoLevel, now: options.now });
+            drift.push({ lessonId, outcome });
+            return outcome.outcome === 'passed';
+          },
           rehearsalMinPatients: options.rehearsalMinPatients,
         },
         policy,
         { scheduled: options.scheduled, now: options.now }
       );
-      // D23: every lesson that started on its own is followed by a drift run; a lesson that made things worse is undone.
-      const drift: Array<{ lessonId: string; outcome: DriftOutcome }> = [];
-      if (result.ran) {
-        for (const lessonId of result.autoApprovedIds) {
-          drift.push({ lessonId, outcome: await runDriftGuard(store, lessonId, answerModel, { cases, answer, runs: 1 }, (options.testConfig ?? DEFAULT_TEST_CHECK).redFlagFloor, options.now) });
-        }
-      }
       return result.ran ? { ...result, drift } : result;
     });
   } finally {
@@ -120,26 +138,12 @@ async function withLessonStoreAsync<T>(work: (store: import('@/app/lib/lessons/s
 }
 
 
-/**
- * The drift run after the operator approves a lesson by hand (D23). It runs in the background so the screen is not held up, and a run
- * that cannot complete is simply not a good result: nothing is undone and nothing is recorded as good. `LESSON_DRIFT_ON_APPROVE=off`
- * switches it off.
- */
-export function driftAfterApproval(lessonId: string, options: Pick<LearningRoundOptions, 'caseLimit' | 'cases' | 'answer' | 'testConfig' | 'answerModel'> = {}): Promise<DriftOutcome> | null {
-  if (process.env.LESSON_DRIFT_ON_APPROVE === 'off') return null;
-  const cases = selectCases(
-    options.cases ?? (loadClinicalBenchmarkFixtures(`${process.cwd()}/app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json`).cases as BenchmarkCase[]),
-    options.caseLimit
-  );
-  const answerModel = options.answerModel ?? getDefaultModel();
-  const answer = options.answer ?? makeBenchmarkAnswerer(answerModel);
-  return withLessonStoreAsync(store => runDriftGuard(store, lessonId, answerModel, { cases, answer, runs: 1 }, (options.testConfig ?? DEFAULT_TEST_CHECK).redFlagFloor)).catch(
-    () => ({ outcome: 'could_not_run' }) as DriftOutcome
-  );
+/** Approval waits for the full benchmark. Disabled or unavailable checks leave the lesson staged. */
+export function approveAfterDrift(lessonId: string): Promise<DriftOutcome> {
+  return withLessonStoreAsync(store => runDriftGuard(store, lessonId, driftOptions(store, benchmarkCases(), DEFAULT_TEST_CHECK.redFlagFloor)));
 }
 
 /** The paired with/without-lesson benchmark used for edited drafts as well as loop drafts. */
 export async function testEditedLesson(lesson: import('@/app/lib/lessons/store').StoredLesson) {
-  const cases = loadClinicalBenchmarkFixtures(`${process.cwd()}/app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json`).cases as BenchmarkCase[];
-  return evaluateLessonTestCheck(await runLessonOnBenchmark(lesson, { cases, answer: makeBenchmarkAnswerer(getDefaultModel()), runs: 3 }), DEFAULT_TEST_CHECK);
+  return evaluateLessonTestCheck(await runLessonOnBenchmark(lesson, { cases: benchmarkCases(), answer: makeBenchmarkAnswerer(getDefaultModel()), runs: 3 }), DEFAULT_TEST_CHECK);
 }

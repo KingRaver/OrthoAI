@@ -141,21 +141,19 @@ No independent i2b2 or n2c2 comparison was found, so the 95% to 99% figures are 
 ## 3. What the learning is
 
 ```
- Your correction ->  Lesson draft  -> Privacy check -> Test check -> You approve -> AI uses it
- (per patient)       (general rule)   (5 layers)       (harm filter)  (or reject)    (undoable)
-       ^                                                                                |
-       +---------------------- new answers, new corrections -----------------------------+
+ Recreated-case correction -> Lesson draft -> Privacy and paired test checks
+                               -> Approval request -> Two-model drift check -> Active lesson
 ```
 
 Inputs, and nothing else:
-- **Corrections** you write on a patient (`clinical_learning_corrections`).
+- **Corrections** you write on a recreated case (`clinical_learning_corrections`).
 - **Test results** from the clinical benchmark ([spec](CLINICAL_REASONING_BENCHMARK.md)). A benchmark failure is a signal that a lesson area is weak.
 - **Votes** (D16): a vote only adds the answer to a "flagged" list for you to review. A flagged answer is not training data. You may write a correction from it.
 - **Disagreements** (D21): when the two models disagree in a real chat, the answer goes on the same flagged list, under the same rule.
 
-**Per-patient exclude switch (D18).** Each patient has a switch, "exclude from learning". It is on by default **for real patients** until the legal advice is received, and the schedule treats an excluded patient as if they did not exist: their corrections are not read, and they do not count toward 7. Turning it on later removes their `lesson_sources` rows (section 10). Made-up patients are marked as such and are always allowed. This is task R1-55.
+**Per-patient exclude switch (D18, D26).** The learning loop reads corrections only from patients marked as made up with the exclude switch off. Turning the switch on removes the patient's `lesson_sources` rows (section 10). Real corrections stay outside drafting even if someone clears their exclude switch.
 
-Today there is 1 patient and 0 corrections, so no lesson can be drafted from chats until at least 7 patients have corrections. The schedule runs, finds nothing, and records that.
+The schedule records the run even when there are too few eligible corrections to draft a lesson.
 
 ## 4. Where text lives today (every copy)
 
@@ -270,13 +268,13 @@ The existing 8-case benchmark is too small to prove a lesson helps. The proposal
 
 ### 7.3 Your approval (R1-45, D10)
 
-You see each lesson with its source count (not the sources' names), the check results, the effect on the benchmark and the cases it changed. You can approve, edit, reject, or undo. An edited lesson goes through every check again. Nothing is approved automatically at level 0, which is the default for anything drawn from a real patient. At levels 1 and 2 (D28; `app/lib/lessons/approval.ts`) a lesson that passed every check can start on its own, every such approval is logged with its level, and it can be undone like any other. The level is set by the operator outside the app: no request and no loop step can raise it.
+You see each lesson with its source count, check results, and latest drift status. You can request approval, edit, reject, or undo. An edited lesson goes through the checks again. At level 0 the operator requests each approval. At levels 1 and 2 (D28), the policy can request approval automatically for eligible drafts. Both paths use the drift check before activation. Automatic approvals record the policy level. The operator sets the level outside the app.
 
 ## 8. Running it
 
-- **Schedule (Q30):** weekly, only while the app is running and idle. At most 1 run in 24 hours. A run only drafts and checks; it never approves.
-- **Drift guard:** after each approval, the full benchmark reruns on both models (D23). The change is undone automatically and you are told if, on either model, any dimension falls by more than **0.2** from that model's last good result, or red-flag detection drops below 3.5. A scheduled run stops after **3 rejected drafts in a row**.
-- **Models:** drafting uses a local model only. No outside service sees patient or lesson text, apart from section 4 row 12 after approval.
+- **Schedule (Q30).** The scheduled round runs weekly while the app is running and idle. A manual run also respects the 24-hour minimum interval. A round stops after **3 rejected drafts in a row**.
+- **Drift guard (D23, R1-66).** The full benchmark measures the active library and the proposed change on the default model and `LLM_SECOND_MODEL`. The candidate stays pending if either model is missing, a run is incomplete, a dimension drops by more than **0.2** from the fresh comparison or last passing result, or a dimension drops by more than **0.5** from the original baseline. The red-flag floor also applies when configured. The lesson record reports passed, failed and skipped results. `LESSON_DRIFT_ON_APPROVE=off` skips the check and leaves the candidate pending.
+- **Models.** Drafting and lesson benchmarks use loopback model endpoints. Model redirects are refused.
 
 ### 8.1 What the loop may change (D17)
 

@@ -115,12 +115,19 @@ describe('REVIEW_01 R1-48: one run of the loop', () => {
     expect(store.listRuns()).toHaveLength(1);
   });
 
-  it('the rehearsal level lets a made-up lesson start on its own; a real one waits', async () => {
-    const d = deps({ corrections: [...topic('acl', 7), ...topic('oa', 3, true)] });
+  it('the rehearsal level requests activation for a made-up lesson and waits for the gate', async () => {
+    const attempted: string[] = [];
+    const d = deps({ corrections: [...topic('acl', 7), ...topic('oa', 3, true)], activate: async (id, level) => {
+      expect(level).toBe(2);
+      attempted.push(id);
+      expect(store.getLesson(id)?.status).toBe('pending');
+      return false;
+    } });
     const result = await runRound(store, d, policy(0, 2), { scheduled: false, now: T0 });
-    expect(result).toMatchObject({ drafted: 2, accepted: 2, autoApproved: 1 });
-    expect(store.listByStatus('active')).toHaveLength(1);
-    expect(store.listByStatus('pending')).toHaveLength(1);
+    expect(result).toMatchObject({ drafted: 2, accepted: 2, autoApproved: 0 });
+    expect(attempted).toHaveLength(1);
+    expect(store.listByStatus('active')).toHaveLength(0);
+    expect(store.listByStatus('pending')).toHaveLength(2);
   });
 
   it('a lesson that fails the test check, or whose test cannot run, is never approved, whatever the level', async () => {

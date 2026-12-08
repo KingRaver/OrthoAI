@@ -177,12 +177,20 @@ export function evaluateDrift(
  * The drift run (D23): answer every case once with ALL the active lessons in place, and return the mean per dimension.
  * `answer` is given the block each case would get in a chat. Compare the result with the last good one (`evaluateDrift`).
  */
-export async function runDriftBenchmark(active: readonly StoredLesson[], deps: TestRunDeps): Promise<DimensionScores> {
+export async function runDriftBenchmark(active: readonly StoredLesson[], deps: TestRunDeps, weights?: Readonly<Record<string, number>>): Promise<DimensionScores> {
+  const runs = deps.runs ?? 1;
+  if (!Number.isInteger(runs) || runs < 1 || deps.cases.length === 0 || new Set(deps.cases.map(item => item.id)).size !== deps.cases.length) {
+    throw new Error('The drift benchmark is incomplete.');
+  }
   const rows: DimensionScores[] = [];
   for (const benchmarkCase of deps.cases) {
     const question = [benchmarkCase.input.complaint, benchmarkCase.input.history ?? ''].join(' ');
-    const block = buildLessonBlock(active, question, null).text;
-    for (let i = 0; i < (deps.runs ?? 1); i += 1) rows.push(scoresOf(benchmarkCase, await deps.answer(benchmarkCase, block)));
+    const block = buildLessonBlock(active, question, null, weights).text;
+    for (let i = 0; i < runs; i += 1) {
+      const answer = await deps.answer(benchmarkCase, block);
+      if (!answer.trim()) throw new Error('The drift benchmark received an empty answer.');
+      rows.push(scoresOf(benchmarkCase, answer));
+    }
   }
   const out = {} as DimensionScores;
   for (const dimension of CLINICAL_RUBRIC_DIMENSIONS) out[dimension] = mean(rows.map(row => row[dimension]));

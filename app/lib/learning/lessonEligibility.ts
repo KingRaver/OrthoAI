@@ -9,6 +9,7 @@ export function eligibleLessonSources(lesson: StoredLesson) {
   if (!lesson.ownerUserId || sources.length === 0 || sources.some(source => source.ownerUserId !== lesson.ownerUserId)) {
     throw new Error('Lesson ownership or source provenance is incomplete.');
   }
+  if (sources.some(source => !source.madeUp)) throw new Error('Learning requires recreated cases.');
   const count = new Set(sources.map(source => source.caseId)).size;
   if (count < minPatientsFor(sources.every(source => source.madeUp))) throw new Error('Lesson source support is below the required minimum.');
   return sources;

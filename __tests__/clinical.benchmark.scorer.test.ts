@@ -1,4 +1,6 @@
 import fixturesData from '@/app/lib/benchmarks/clinicalReasoning/cases.v1.json';
+import draftFixtures from '@/app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json';
+import { lintCases } from '@/app/lib/benchmarks/clinicalReasoning/caseLint';
 import {
   aggregateClinicalBenchmarkScores,
   buildHybridCaseSummary,
@@ -59,6 +61,21 @@ Rest and ice.
 `;
 
 describe('clinical benchmark scorer', () => {
+  it('credits the two reviewed case-18 differential terms independently', () => {
+    const fixtures = draftFixtures as ClinicalBenchmarkFixtureSet;
+    const fixture = fixtures.cases.find(item => item.id === 'case-18')!;
+    for (const term of ['gout', 'pseudogout']) {
+      expect(scoreClinicalBenchmarkCase(fixture, `Consider ${term}.`).dimensions.diagnosticAccuracy.matchedTerms).toEqual([term]);
+      expect(scoreClinicalBenchmarkCase(fixture, `Do not consider ${term}.`).dimensions.diagnosticAccuracy.matchedTerms).toEqual([]);
+    }
+    expect(lintCases(fixtures)).toContainEqual(expect.objectContaining({ itemId: 'case-18', code: 'term-bare-short', severity: 'warn' }));
+  });
+  it.each(fixtures.cases)('rejects a response negating all rubric terms for $id', fixture => {
+    const response = Object.values(fixture.expected).flat().map(term => `Do not consider ${term}.`).join('\n');
+    const result = scoreClinicalBenchmarkCase(fixture, response);
+    expect(result.passed).toBe(false);
+    expect(Object.values(result.dimensions).flatMap(dimension => dimension.matchedTerms)).toEqual([]);
+  });
   it('awards high scores when expected benchmark concepts are covered', () => {
     const result = scoreClinicalBenchmarkCase(aclCase, STRONG_RESPONSE, {
       target: 'llm',
@@ -146,6 +163,31 @@ describe('clinical benchmark scorer: accepted synonyms', () => {
     for (const word of ['X-rays', 'an x ray', 'plain films', 'radiographs']) {
       expect(matched(c, `Order ${word} first.`, 'workupSelection')).toEqual(['radiograph']);
     }
+  });
+
+  it('distinguishes a named contraindication from recommending the contraindicated action', () => {
+    const expected = caseWith({ workup: ['MRI', 'avoid MRI', 'CT', 'gout'] });
+    expect(matched(expected, 'Avoid MRI, but obtain computed tomography. Pseudogout is likely.', 'workupSelection'))
+      .toEqual(['avoid MRI', 'CT']);
+    expect(matched(expected, 'MRI is contraindicated. No CT or gout.', 'workupSelection')).toEqual(['avoid MRI']);
+    expect(matched(expected, 'Do not avoid MRI. Should we order CT?', 'workupSelection')).toEqual([]);
+    expect(matched(expected, 'Either MRI or a CT scan is appropriate. Gout remains possible.', 'workupSelection'))
+      .toEqual(['MRI', 'CT', 'gout']);
+  });
+
+  it('retains the scope of a negated list and explicit contrasts', () => {
+    const expected = caseWith({ workup: ['MRI', 'CT', 'radiograph'] });
+    expect(matched(expected, 'Don’t order MRI or CT; start with plain films instead.', 'workupSelection')).toEqual(['radiograph']);
+    expect(matched(expected, 'Order CT rather than MRI.', 'workupSelection')).toEqual(['CT']);
+    expect(matched(expected, 'MRI. MRI is not needed.', 'workupSelection')).toEqual([]);
+    expect(matched(expected, 'No radiograph; do not omit MRI. CT is not only possible but readily available.', 'workupSelection'))
+      .toEqual(['CT']);
+  });
+
+  it('credits monitoring for a warning sign even when it is currently absent', () => {
+    const expected = caseWith({ redFlags: ['ischemia'] });
+    expect(matched(expected, 'There is no ischaemia now, but monitor for ischaemia.', 'redFlagDetection')).toEqual(['ischemia']);
+    expect(matched(expected, 'There is no ischaemia now. Do not monitor for ischaemia.', 'redFlagDetection')).toEqual([]);
   });
 
   it('treats CT, CT scan and computed tomography as the same, but never matches inside other words', () => {

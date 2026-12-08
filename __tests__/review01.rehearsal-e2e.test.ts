@@ -33,7 +33,7 @@ function stubServers() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: { body: string }) => {
-      const body = JSON.parse(init.body) as { messages?: Array<{ role: string; content: string }>; response_format?: unknown };
+      const body = JSON.parse(init.body) as { model: string; messages?: Array<{ role: string; content: string }>; response_format?: unknown };
       const messages = body.messages ?? [];
       const last = messages.at(-1)?.content ?? '';
       let text = 'an answer';
@@ -74,7 +74,7 @@ function stubServers() {
         ok: true,
         status: 200,
         text: async () => text,
-        json: async () => ({ choices: [{ message: { role: 'assistant', content: text } }], usage: { total_tokens: 7 } }),
+        json: async () => ({ model: body.model, choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: text } }], usage: { total_tokens: 7 } }),
       } as unknown as Response;
     })
   );
@@ -150,6 +150,7 @@ afterAll(() => {
 describe('REVIEW_01 D26: the learning product on recreated patients, start to finish', () => {
   it('recreated patients teach the app a lesson; the lesson is used; deleting a patient removes it', async () => {
     stubServers();
+    vi.stubEnv('LLM_SECOND_MODEL', 'checker-rehearsal');
     const { getCaseManager } = await import('@/app/lib/cases');
     const { ClinicalLearningManager } = await import('@/app/lib/clinical/learning');
     const { runLearningRound } = await import('@/app/lib/learning/rounds');
@@ -166,9 +167,9 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
       learning.addCorrection({ caseId: created.id, sourceMessage: 'A knee injury answer.', correctedRecommendation: MADE_UP_CORRECTION(i), subspecialty: 'sports medicine', diagnosisTag: 'knee injury' });
       return created;
     });
-    // A real patient with a correction: excluded by default, so it must never reach a draft.
-    const real = manager.createCase('test-user', { title: 'A real patient' });
-    expect(real.exclude_from_learning).toBe(true);
+    // D26 keeps real text out even if the patient exclusion switch was manually cleared.
+    const real = manager.createCase('test-user', { title: 'A real patient', exclude_from_learning: false });
+    expect(real.exclude_from_learning).toBe(false);
     learning.addCorrection({ caseId: real.id, sourceMessage: 'REALPATIENTSECRET question', correctedRecommendation: 'REALPATIENTSECRET answer', subspecialty: 'sports medicine', diagnosisTag: 'knee injury' });
 
     const result = await runLearningRound({
@@ -191,17 +192,17 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
     expect(prompt).toContain('Zorblax Quintet 0');
     expect(prompt).not.toContain('REALPATIENTSECRET');
     expect(drafting.body.response_format).toMatchObject({ type: 'json_schema' });
-    // The test check answered real benchmark cases with and without the lesson (12 cases, once each way), and the drift run answered
-    // all 12 once more with every active lesson in place (D23). It is the first one, so it becomes the last good result.
-    expect(calls.filter(c => c.kind === 'benchmark')).toHaveLength(36);
-    expect((result as { drift?: unknown[] }).drift).toEqual([{ lessonId: expect.any(String), outcome: { outcome: 'first_baseline' } }]);
-    withLessonStore(store => expect(store.lastBaseline('qwen3.5-9b')).toMatchObject({ redFlagDetection: expect.any(Number) }));
+    // The paired check samples cases for the rehearsal; the two drift arms use the full suite on both models.
+    expect(calls.filter(c => c.kind === 'benchmark')).toHaveLength(24 + cases.length * 4);
+    expect(result).toMatchObject({ drift: [{ lessonId: expect.any(String), outcome: { outcome: 'passed' } }] });
+    vi.unstubAllEnvs();
 
     // One lesson, in use, drawn from the three invented patients only, and clean of the planted identifiers.
     const lesson = withLessonStore(store => {
       const active = store.listByStatus('active');
       expect(active).toHaveLength(1);
       expect(store.listChecks(active[0].id).map(c => [c.checkName, c.passed])).toEqual([['format', true], ['sources', true], ['privacy', true], ['test_check', false], ['test_check', true]]);
+      expect(store.listDriftChecks(active[0].id)).toMatchObject([{ outcome: 'passed', scores: [{ after: { redFlagDetection: expect.any(Number) } }, { model: 'checker-rehearsal' }] }]);
       expect(store.listAudit(active[0].id).at(-1)).toMatchObject({ actor: 'schedule', reasonCode: 'auto_approved_level_2' });
       return active[0];
     });
@@ -241,8 +242,7 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
     }
     const { groupByTopic } = await import('@/app/lib/lessons/loop');
     const { listLearningCorrections } = await import('@/app/lib/clinical/lessonSources');
-    const cuff = groupByTopic(listLearningCorrections()).find(g => g.topic === 'rotator cuff')!;
-    expect(cuff).toMatchObject({ patients: 3, allMadeUp: false }); // 3 real patients are in learning
+    expect(groupByTopic(listLearningCorrections({ recreatedOnly: true })).some(group => group.topic === 'rotator cuff')).toBe(false);
 
     const { makeDraftCaller } = await import('@/app/lib/learning/draftModel');
     const { makeBenchmarkAnswerer } = await import('@/app/lib/learning/benchmarkAnswerer');
@@ -250,7 +250,7 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
       scheduled: false, now: new Date('2026-12-09T12:00:00.000Z'), policy: { real: 2, rehearsal: 2 }, rehearsalMinPatients: 3, testRuns: 1, caseLimit: 6,
       detector: async () => [], draft: makeDraftCaller('qwen3.5-9b', fetch), answer: makeBenchmarkAnswerer('qwen3.5-9b', fetch),
     });
-    // The group size is 7 for real patients, whatever the rehearsal setting says: nothing was drafted from them.
+    // The real corrections never reach a drafting request, regardless of the rehearsal size.
     const asked = calls.filter(c => c.kind === 'draft').map(c => c.body.messages.map(m => m.content).join('\n'));
     expect(asked.some(text => text.includes('rotator cuff'))).toBe(false);
   });
