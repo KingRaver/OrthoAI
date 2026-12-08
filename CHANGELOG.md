@@ -5,6 +5,11 @@
 ### Changed
 - `plans/REVIEW_01_REMEDIATION.md`: R1-60 ticked. After the operator moved `.data` onto the encrypted image, `npm run chroma-start` created the pinned container on `127.0.0.1` only with its data on the image. The old container's 24 embeddings were backed up and restored, a restart kept them, and the check refused the old container. The opt-in throwaway-image test still fails in this environment at Docker's bind mount, and the entry says so. Documents only.
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 code verification audit)
+
+### Added
+- [audits/2026-12-08_REVIEW_01_CODE_VERIFICATION.md](audits/2026-12-08_REVIEW_01_CODE_VERIFICATION.md): every REVIEW_01 task checked against the code and the test results instead of the plan's ticks. It finds R1-13, R1-30 and R1-38 only partly done, lists where the plan's records are stale, and records that R1-60's live Chroma check failed twice at Docker's bind mount of the encrypted image (cause not yet found). Documents only.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 9: Landed lines)
 
 ### Changed
