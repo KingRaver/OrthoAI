@@ -121,3 +121,17 @@ export function correctionsForLesson(lessonId: string): LearningCorrection[] {
     madeUp: row.made_up === 1,
   }));
 }
+
+/** Durable work in the patient store; only lesson IDs cross the store boundary. */
+export function pendingLessonRechecks(): Set<string> {
+  const rows = db().prepare('SELECT lesson_id FROM pending_lesson_rechecks').all() as Array<{ lesson_id: string }>;
+  return new Set(rows.map(row => row.lesson_id));
+}
+
+export function lessonRecheckPending(id: string): boolean {
+  return db().prepare('SELECT 1 FROM pending_lesson_rechecks WHERE lesson_id = ?').get(id) !== undefined;
+}
+
+export function finishLessonRecheck(id: string): void {
+  db().prepare('DELETE FROM pending_lesson_rechecks WHERE lesson_id = ?').run(id);
+}

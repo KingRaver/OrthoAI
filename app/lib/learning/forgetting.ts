@@ -9,7 +9,7 @@
  */
 
 import { getCaseManager } from '@/app/lib/cases';
-import { lessonSupport, removePatientFromLessons } from '@/app/lib/clinical/lessonSources';
+import { finishLessonRecheck, lessonSupport, pendingLessonRechecks } from '@/app/lib/clinical/lessonSources';
 import { minPatientsFor } from '@/app/lib/learning/limits';
 import { LessonStore, type LessonStatus } from '@/app/lib/lessons/store';
 
@@ -24,11 +24,12 @@ export function withLessonStore<T>(work: (store: LessonStore) => T): T {
 }
 
 /** Retire every pending or active lesson drawn from patients whose support fell below the group size. Returns their ids. */
-export function retireLessonsBelowMinimum(store: LessonStore, rehearsalMinPatients?: number, now: Date = new Date()): string[] {
+export function retireLessonsBelowMinimum(store: LessonStore, rehearsalMinPatients?: number, now: Date = new Date(), only?: ReadonlySet<string>): string[] {
   const support = new Map(lessonSupport().map(row => [row.lessonId, row]));
   const retired: string[] = [];
   for (const status of ['active', 'pending'] as LessonStatus[]) {
     for (const lesson of store.listByStatus(status)) {
+      if (only && !only.has(lesson.id)) continue;
       if (lesson.origin !== 'patients' || lesson.kind === 'operator-rule') continue;
       const row = support.get(lesson.id);
       const patients = row?.patients ?? 0; // no source rows left: no support
@@ -61,12 +62,20 @@ export function applyLearningScope(userId: string, caseId: string, change: Learn
     ...(change.excluded !== undefined ? { exclude_from_learning: change.excluded } : {}),
   });
   if (!updated) return null;
-  if (updated.exclude_from_learning) removePatientFromLessons(caseId);
-  const retired = withLessonStore(store => retireLessonsBelowMinimum(store, rehearsalMinPatients));
+  const retired = retryLessonRechecks(rehearsalMinPatients);
   return { patient: updated, lessonsRetired: retired };
 }
 
 /** After a patient is deleted their `lesson_sources` rows are already gone; retire the lessons that lost their support. */
 export function afterPatientDeleted(rehearsalMinPatients?: number): string[] {
-  return withLessonStore(store => retireLessonsBelowMinimum(store, rehearsalMinPatients));
+  return retryLessonRechecks(rehearsalMinPatients);
+}
+
+/** Check affected lessons after commit. If the lesson store is unavailable, the work stays queued. */
+export function retryLessonRechecks(rehearsalMinPatients?: number): string[] {
+  const pending = pendingLessonRechecks();
+  if (pending.size === 0) return [];
+  const retired = withLessonStore(store => retireLessonsBelowMinimum(store, rehearsalMinPatients, new Date(), pending));
+  for (const id of pending) finishLessonRecheck(id);
+  return retired;
 }

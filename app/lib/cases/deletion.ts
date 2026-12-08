@@ -3,7 +3,6 @@
 // logged question text, search copies and imaging records.
 
 import { getMemoryManager, getStorage } from '@/app/lib/memory';
-import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 
 export interface CaseDeletionPreview {
   caseTitle: string;
@@ -33,16 +32,6 @@ export async function deleteCaseWithChats(caseId: string, ownerUserId: string): 
   }
 
   const warnings: string[] = [];
-
-  try {
-    patternRecognizer.deleteThemeFeedbackForConversations(removed.conversationIds);
-  } catch (error) {
-    warnings.push(
-      `Logged question text for this patient could not be removed: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  }
 
   const searchCopies = await getMemoryManager().removeConversationSearchCopies(removed.conversationIds);
   if (searchCopies.pending > 0) {

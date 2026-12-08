@@ -107,6 +107,7 @@ describe('REVIEW_01 R1-55: made-up mark and exclude switch', () => {
       expect(() => sources.recordLessonSources(id, [hidden.id])).toThrow(/excluded/);
       sources.recordLessonSources(id, [kept.correctionId]);
       expect(sources.lessonSupport().find(row => row.lessonId === id)).toMatchObject({ patients: 1, allMadeUp: false });
+      store.setStatus(id, 'retired', 'system', 'fixture_cleanup');
     });
   });
 

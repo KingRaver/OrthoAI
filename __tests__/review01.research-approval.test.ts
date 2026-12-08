@@ -229,3 +229,42 @@ describe('REVIEW_01 R1-51: the evidence route and the sync route', () => {
     expect(stored?.query).toMatch(/knee/);
   });
 });
+
+describe('R1-63: scheduled evidence approval at execution', () => {
+  it('holds a legacy query, including client-supplied approval fields, and sends only persisted approved or default terms', async () => {
+    const route = await import('@/app/api/knowledge/sync/route');
+    const { NextRequest: Req } = await import('next/server');
+    const { getClinicalKnowledgeBase } = await import('@/app/lib/knowledge/clinicalKnowledgeBase');
+    const post = (body: Record<string, unknown>) => route.POST(new Req('http://localhost/api/knowledge/sync', { method: 'POST', body: JSON.stringify(body) }));
+    const manager = getClinicalKnowledgeBase();
+    memoryModule.getStorage().getDatabase().prepare('DELETE FROM knowledge_sync_jobs').run();
+    const legacy = manager.enqueueSyncJob({ jobType: 'evidence_sync', payload: { query: QUESTION, approved: true, queryApproval: { terms: QUESTION } } });
+    expect(legacy.payload).not.toHaveProperty('query');
+    const refused = await (await post({ action: 'processNext' })).json();
+    expect(refused.job).toMatchObject({ id: legacy.id, status: 'failed', error_message: expect.stringContaining('held for review') });
+    expect(sentOut).toEqual([]);
+
+    const future = await post({ jobType: 'evidence_sync', scheduledAt: '2099-01-01T00:00:00Z' });
+    expect(future.status).toBe(201);
+    expect(await (await post({ action: 'processNext' })).json()).toMatchObject({ processed: false });
+    expect(sentOut).toEqual([]);
+
+    const approved = await post({ jobType: 'evidence_sync', sourceKey: 'pubmed', payload: { query: QUESTION }, approved: true });
+    expect(approved.status).toBe(201);
+    const { job } = await approved.json();
+    expect(await (await post({ action: 'processNext' })).json()).toMatchObject({ job: { id: job.id, status: 'completed' } });
+    const terms = decideRemote(QUESTION, true).remoteQuery;
+    expect(sentOut.map(entry => entry.query)).toEqual([terms]);
+
+    const modified = await post({ jobType: 'evidence_sync', sourceKey: 'pubmed', payload: { query: QUESTION }, approved: true });
+    const modifiedId = (await modified.json()).job.id;
+    memoryModule.getStorage().getDatabase().prepare('UPDATE knowledge_sync_jobs SET payload = ? WHERE id = ?')
+      .run(JSON.stringify({ query: 'changed terms' }), modifiedId);
+    expect(await (await post({ action: 'processNext' })).json()).toMatchObject({ job: { id: modifiedId, status: 'failed' } });
+    expect(sentOut.map(entry => entry.query)).toEqual([terms]);
+
+    expect((await post({ jobType: 'evidence_sync', sourceKey: 'pubmed' })).status).toBe(201);
+    expect(await (await post({ action: 'processNext' })).json()).toMatchObject({ job: { status: 'completed' } });
+    expect(sentOut.map(entry => entry.query)).toEqual([terms, 'orthopedic treatment outcomes']);
+  });
+});

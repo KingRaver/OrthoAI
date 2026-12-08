@@ -2,7 +2,7 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
-import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
+import { DEFAULT_EVIDENCE_QUERY, getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { KnowledgeSyncJobType } from '@/app/lib/knowledge/phase5Types';
 
 export const runtime = 'nodejs';
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   if (action === 'syncEvidence') {
     const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey : 'pubmed';
     // R1-51 (D14): text leaves this computer only as approved medical terms. The built-in default query holds no patient text.
-    let query = 'orthopedic treatment outcomes';
+    let query = DEFAULT_EVIDENCE_QUERY;
     if (typeof body?.query === 'string' && body.query.trim()) {
       const remote = decideRemote(body.query, body?.approved === true);
       if (!remote.send) {
@@ -97,7 +97,8 @@ export async function POST(req: NextRequest) {
   }
 
   // A queued evidence search carries its query to PubMed later, so it is held to the same rule now.
-  let payload = body?.payload && typeof body.payload === 'object' ? { ...(body.payload as Record<string, unknown>) } : undefined;
+  const payload = body?.payload && typeof body.payload === 'object' ? { ...(body.payload as Record<string, unknown>) } : undefined;
+  let queryApproval: { terms: string; userId: string } | undefined;
   if (payload && typeof payload.query === 'string' && payload.query.trim()) {
     const remote = decideRemote(payload.query, body?.approved === true);
     if (!remote.send) {
@@ -106,14 +107,28 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-    payload = { ...payload, query: remote.remoteQuery };
+    payload.query = remote.remoteQuery;
+    if (jobType === 'evidence_sync') queryApproval = { terms: remote.remoteQuery, userId: auth.user.id };
+  } else if (payload && Object.hasOwn(payload, 'query')) {
+    if (typeof payload.query !== 'string') return NextResponse.json({ error: 'query must be a string' }, { status: 400 });
+    delete payload.query;
   }
 
+  const evidencePayload = payload && jobType === 'evidence_sync' ? {
+    ...(queryApproval ? { query: queryApproval.terms } : {}),
+    ...(typeof payload.maxResults === 'number' ? { maxResults: payload.maxResults } : {}),
+    ...(typeof payload.sourceKey === 'string' ? { sourceKey: payload.sourceKey } : {}),
+  } : payload;
+  const scheduledAt = typeof body?.scheduledAt === 'string' ? new Date(body.scheduledAt) : undefined;
+  if (scheduledAt && Number.isNaN(scheduledAt.getTime())) {
+    return NextResponse.json({ error: 'scheduledAt must be a valid time' }, { status: 400 });
+  }
   const job = manager.enqueueSyncJob({
     jobType,
     sourceKey: typeof body?.sourceKey === 'string' ? body.sourceKey : null,
-    payload,
-    scheduledAt: typeof body?.scheduledAt === 'string' ? body.scheduledAt : undefined,
+    payload: evidencePayload,
+    queryApproval,
+    scheduledAt: scheduledAt?.toISOString(),
   });
 
   return NextResponse.json({ job }, { status: 201 });

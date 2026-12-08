@@ -1486,23 +1486,26 @@ Use the [existing task format](#how-to-use-this-plan). Each task needs a failing
 
 ### Phase 10 — Search, forgetting and research
 
-- [ ] **R1-61** Apply the conversation allowlist to summary retrieval (R1-06).
+- [x] **R1-61** Apply the conversation allowlist to summary retrieval (R1-06).
   - **Why**: dense, FTS and chunk retrieval use the allowlist. The active summary lookup checks ownership and embedding status, so an excluded legacy chat can still supply its summary. The earlier audit confirmed this with SQLite and a vector stand-in. [Summary lookup](../app/lib/memory/rag/index.ts#L220).
   - **Fix**: use the same allowed conversation IDs for summaries. Preserve the separate consented profile path.
   - **Done when**: the excluded summary regression passes and a temporary real Chroma run confirms that allowed summaries remain available, excluded summaries stay out, and another clinician's chat and profile stay out in each supported retrieval mode.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-08) Summary lookup uses the same conversation IDs as dense, FTS, and chunk retrieval, and the search rechecks that scope after Chroma answers. Consented profiles still have a separate owner filter. The memory scope regression confirms an excluded conversation never issues a summary lookup. The live test with temporary Chroma 1.4.1 and synthetic data verified allowed and excluded summaries, consent, and isolation between two clinicians with dense and hybrid search and chunking on and off.
+  - **Landed**: not yet
 
-- [ ] **R1-62** Finish deletion and lesson retirement after an interruption (R1-38, R1-47, R1-55).
+- [x] **R1-62** Finish deletion and lesson retirement after an interruption (R1-38, R1-47, R1-55).
   - **Why**: SQLite commits the removal before vector cleanup attempts and lesson retirement finish. A crash or error between those steps can leave search copies or leave a lesson active after its support is gone. [SQLite deletion](../app/lib/memory/storage/sqlite.ts#L501), [case deletion](../app/lib/cases/deletion.ts), [lesson retirement](../app/api/cases/%5Bid%5D/route.ts#L85).
   - **Fix**: write the work needed for vector deletion and lesson rechecks durably alongside the case deletion or exclusion. Retry it after a restart. Keep a lesson with unresolved support out of prompts until it is rechecked. Include the profile-copy retry in the real Chroma check under R1-11.
   - **Done when**: an interrupted delete or exclude is tested between the SQLite commit and secondary cleanup. After restart the retired lesson stays out of prompts, the search copies are eventually removed, and repeating cleanup changes nothing for other cases. A temporary real Chroma outage and recovery cover both patient and profile copies.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-08) Migration `022_forgetting_outbox.sql` records conversation cleanup and affected lesson IDs in the transaction that removes a chat or a lesson source. Profile deletion and consent revocation likewise record the vector cleanup before committing. The app retries cleanup at startup and periodically, and lessons with pending support checks stay out of prompts. The live test stops temporary Chroma, commits patient deletion, learning exclusion, and profile deletion, then reopens SQLite and restarts Chroma. Both affected lessons retire, queued conversation and profile copies disappear, the unrelated lesson and foreign records remain, and a second retry has no work. The memory scope suite also checks consent revocation while Chroma is unavailable.
+  - **Landed**: not yet
 
-- [ ] **R1-63** Check consent when a scheduled literature query runs (R1-51, R02-H3).
+- [x] **R1-63** Check consent when a scheduled literature query runs (R1-51, R02-H3).
   - **Why**: new jobs check the query before enqueueing. Processing an older job reads its saved query directly, so the queue can carry forward a query that predates approval. [Enqueue route](../app/api/knowledge/sync/route.ts#L96), [job processor](../app/lib/knowledge/clinicalKnowledgeBase.ts#L461).
   - **Fix**: persist the approved terms and evidence of approval together. At execution, send only that approved query or the built-in public query. Hold older custom jobs without an approval record for review. Keep session consent for interactive Research mode under D14.
   - **Done when**: tests using a stand-in transport show that a legacy custom job with a synthetic identifier makes no outbound request, a newly approved job sends exactly its approved terms, and the built-in public sync still works.
-  - **How it was fixed**: not started
+  - **How it was fixed**: (2026-12-08) Migration `023_evidence_job_approval.sql` adds the separate approval record. The queue writes the stripped query, approval time, and authenticated approver together. Execution accepts an exact match or uses the public default for a job with no custom query. Legacy or altered queries are held with a review message and send nothing. Interactive Research keeps its session approval. The stand-in transport confirmed that the legacy and altered queries sent no requests, an approved query sent exactly its terms, future jobs stayed queued, and the public default reached the transport.
+  - **Landed**: not yet
 
 ### Phase 11 — Reliable checks before learning from real corrections
 

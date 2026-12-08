@@ -34,12 +34,20 @@ type DbKnowledgeSourceRow = {
   updated_at: string;
 };
 
+export const DEFAULT_EVIDENCE_QUERY = 'orthopedic treatment outcomes';
+
+interface EvidenceQueryApproval {
+  terms: string;
+  userId: string;
+}
+
 type DbKnowledgeSyncJobRow = {
   id: string;
   job_type: KnowledgeSyncJobType;
   source_key: string | null;
   status: KnowledgeSyncJob['status'];
   payload: string | null;
+  query_approval: string | null;
   attempt_count: number;
   cursor_from: string | null;
   cursor_to: string | null;
@@ -52,6 +60,15 @@ type DbKnowledgeSyncJobRow = {
   created_at: string;
   updated_at: string;
 };
+
+function approvedEvidenceQuery(approvalJson: string | null, query: unknown): string | null {
+  const approval = parseJson<EvidenceQueryApproval & { approvedAt: string }>(approvalJson);
+  if (!approval || typeof approval.terms !== 'string' || approval.terms.length === 0 || approval.terms !== query ||
+    typeof approval.userId !== 'string' || approval.userId.length === 0 || !Number.isFinite(Date.parse(approval.approvedAt))) {
+    return null;
+  }
+  return approval.terms;
+}
 
 type DbEvidenceRow = {
   id: string;
@@ -381,20 +398,25 @@ export class ClinicalKnowledgeBaseManager {
     sourceKey?: string | null;
     payload?: Record<string, unknown>;
     scheduledAt?: string;
+    queryApproval?: EvidenceQueryApproval;
   }): KnowledgeSyncJob {
     this.ensureDefaults();
     const now = new Date().toISOString();
+    if (input.queryApproval && (input.jobType !== 'evidence_sync' || input.queryApproval.terms !== input.payload?.query)) {
+      throw new Error('Evidence approval does not match the queued terms');
+    }
     const id = generateId('kjob');
 
     this.db.prepare(`
       INSERT INTO knowledge_sync_jobs
-      (id, job_type, source_key, status, payload, attempt_count, records_fetched, records_ingested, scheduled_at, created_at, updated_at)
-      VALUES (?, ?, ?, 'queued', ?, 0, 0, 0, ?, ?, ?)
+      (id, job_type, source_key, status, payload, query_approval, attempt_count, records_fetched, records_ingested, scheduled_at, created_at, updated_at)
+      VALUES (?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?, ?)
     `).run(
       id,
       input.jobType,
       input.sourceKey || null,
       stringify(input.payload || null),
+      stringify(input.queryApproval ? { ...input.queryApproval, approvedAt: now } : null),
       input.scheduledAt || now,
       now,
       now
@@ -415,7 +437,7 @@ export class ClinicalKnowledgeBaseManager {
     this.ensureDefaults();
     const next = this.db.prepare(`
       SELECT * FROM knowledge_sync_jobs
-      WHERE status = 'queued'
+      WHERE status = 'queued' AND julianday(scheduled_at) <= julianday('now')
       ORDER BY scheduled_at ASC, created_at ASC
       LIMIT 1
     `).get() as DbKnowledgeSyncJobRow | undefined;
@@ -446,11 +468,13 @@ export class ClinicalKnowledgeBaseManager {
     }
 
     const startedAt = new Date().toISOString();
-    this.db.prepare(`
+    const claimed = this.db.prepare(`
       UPDATE knowledge_sync_jobs
       SET status = 'running', started_at = ?, updated_at = ?, attempt_count = attempt_count + 1
-      WHERE id = ?
+      WHERE id = ? AND status = 'queued'
     `).run(startedAt, startedAt, next.id);
+
+    if (claimed.changes === 0) return { job: this.getJob(next.id)!, processed: false, message: 'Sync job already claimed' };
 
     let recordsFetched = 0;
     let recordsIngested = 0;
@@ -458,7 +482,11 @@ export class ClinicalKnowledgeBaseManager {
     let message = 'Sync job processed';
 
     try {
-      const payload = parseJson<Record<string, unknown>>(next.payload) || {};
+      const parsed = parseJson<Record<string, unknown>>(next.payload);
+      if (next.job_type === 'evidence_sync' && next.payload !== null && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+        throw new Error('Evidence job held for review: invalid query payload.');
+      }
+      const payload = parsed ?? {};
 
       if (next.job_type === 'guideline_seed') {
         const force = Boolean(payload.force);
@@ -468,9 +496,12 @@ export class ClinicalKnowledgeBaseManager {
         recordsIngested = seeded.ingested + refs.inserted + refs.updated;
         message = `Guidelines seeded: ${seeded.ingested}, references updated: ${refs.inserted + refs.updated}`;
       } else if (next.job_type === 'evidence_sync') {
-        const query = typeof payload.query === 'string' && payload.query.trim()
-          ? payload.query.trim()
-          : 'orthopedic treatment outcomes';
+        let query = DEFAULT_EVIDENCE_QUERY;
+        if (payload.query !== undefined || next.query_approval !== null) {
+          const approvedQuery = approvedEvidenceQuery(next.query_approval, payload.query);
+          if (!approvedQuery) throw new Error('Evidence job held for review: submit its search terms again for approval.');
+          query = approvedQuery;
+        }
         const maxResults = typeof payload.maxResults === 'number'
           ? Math.max(1, Math.min(payload.maxResults, 25))
           : 10;
@@ -940,12 +971,21 @@ export class ClinicalKnowledgeBaseManager {
   }
 
   private mapJob(row: DbKnowledgeSyncJobRow): KnowledgeSyncJob {
+    const stored = parseJson<Record<string, unknown>>(row.payload);
+    let payload = stored;
+    if (row.job_type === 'evidence_sync' && stored) {
+      const query = approvedEvidenceQuery(row.query_approval, stored.query);
+      payload = {
+        ...(query ? { query } : {}),
+        ...(typeof stored.maxResults === 'number' ? { maxResults: stored.maxResults } : {}),
+      };
+    }
     return {
       id: row.id,
       job_type: row.job_type,
       source_key: row.source_key,
       status: row.status,
-      payload: parseJson<Record<string, unknown>>(row.payload),
+      payload,
       attempt_count: row.attempt_count,
       cursor_from: row.cursor_from,
       cursor_to: row.cursor_to,
