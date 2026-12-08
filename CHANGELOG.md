@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 10: search, forgetting and research)
+
+### Fixed
+- **Memory summaries respect the conversation allowlist (R1-61).** Excluded conversations and other clinicians’ summaries stay out of memory search. Consented profiles are filtered separately by owner.
+- **Patient and profile cleanup survives a restart (R1-62).** SQLite records cleanup when the deletion commits. Chroma copies are retried after an outage, and affected lessons stay out of prompts until the app rechecks their support.
+- **Scheduled custom literature searches require recorded approval (R1-63).** The worker sends the exact approved terms. It holds legacy or altered queries for review and continues to run jobs using the public default query.
+
+### Tests
+- Added a live Chroma test with synthetic records for retrieval, outage recovery, and a repeated cleanup. Run it with `PHASE10_CHROMA_LIVE=1 npm run test:run -- __tests__/review01.phase10-chroma.test.ts`.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 R1-69: data:setup keeps symlinks)
 
 ### Fixed

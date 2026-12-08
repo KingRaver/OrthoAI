@@ -513,7 +513,7 @@ memory.createConversation(title, model?)
 memory.getConversation(id)
 memory.getAllConversations(limit?, offset?)
 memory.updateConversation(id, updates)
-memory.deleteConversation(id)            // SQLite only; see Data Deletion
+memory.deleteConversation(id)            // Deletes from SQLite and queues search cleanup
 
 // === Messages ===
 await memory.saveMessage(convId, role, content, metadata?)
@@ -610,6 +610,7 @@ The memory system stores:
 Storage is on this machine, in SQLite and ChromaDB. Text goes to the model and embedding servers you configure. Outside this module:
 
 - Research mode sends at most 8 medical terms taken from the message, never the message itself, and only after you approve them once per browser session (R1-51). If the term check cannot run, nothing is sent. The date-cursor problem in [REVIEW_02 H3](../../../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches) is still open
+- Scheduled literature jobs with a custom query store the approved medical terms and check that the terms still match before contacting the source (R1-63). Older custom jobs without an approval record show a review message and need to be submitted again. Jobs using the built-in public query still run.
 - Feedback votes no longer copy your message into `.data/learning_patterns.db` (R1-40); the theme record holds the theme, model, quality score and the vote. Rows written before then still hold message text
 - The app has no authentication, and the default run commands and `chroma-start` listen on every network interface; see [`guides/SETUP.md`](../../../guides/SETUP.md#7-start-chromadb-vector-store)
 
@@ -631,15 +632,11 @@ cp .data/orthoai.db .data/orthoai.db.backup
 
 **A patient's chats are deleted with the patient (R1-38). There is still no way to delete one conversation on its own** ([REVIEW_02 H2](../../../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data) is partly done).
 
-`DELETE /api/cases/[id]?confirm=true` (`deleteCaseWithChats`, `app/lib/cases/deletion.ts`) deletes the patient, their conversations with the messages, chunks and summaries, the logged search text, and their imaging records in one transaction, then the logged question text in `theme_feedback` that is linked to those conversations. Without `confirm=true` nothing is deleted and the reply is a preview (HTTP 409). The ChromaDB copies are then removed through `removeConversationSearchCopies`; a copy that cannot be removed is queued in `pending_chroma_deletions`, retried when the memory system starts and before each memory search, and reported as a warning.
+`DELETE /api/cases/[id]?confirm=true` (`deleteCaseWithChats`, `app/lib/cases/deletion.ts`) deletes the patient, their conversations with the messages, chunks and summaries, the logged search text, and their imaging records in one transaction, then the logged question text in `theme_feedback` that is linked to those conversations. Without `confirm=true` nothing is deleted and the reply is a preview (HTTP 409). The SQLite transaction queues Chroma cleanup before it commits. The app attempts it immediately, retries at startup and periodically, and reports pending copies as a warning. Affected lessons are withheld from prompts until their support is rechecked.
 
-`memory.deleteConversation(id)` itself deletes from SQLite only. No API route or screen calls it, and there is no export method on `MemoryManager`. It leaves:
+`memory.deleteConversation(id)` removes the chat from SQLite and schedules the same search-copy cleanup. No API route or screen calls it. The conversation allowlist excludes deleted and search-excluded messages, chunks and summaries while cleanup is pending. Legacy logs with no conversation link and old backups are outside this cleanup.
 
-- The conversation's vectors and text in ChromaDB. Retrieval skips deleted whole messages, but can still return the conversation's chunks and summary, which carry their own text
-- Rows in `retrieval_metrics`, `search_queries` and `theme_feedback` that were written before R1-38 and R1-40. They have no link to a conversation, so they cannot be matched to a patient. New rows hold no question text (R1-40)
-- Copies in the other databases under `.data/`
-
-The profile and its embedding can be removed from the toolbar, by clearing it or turning memory off. The saved profile is always deleted. If its embedding cannot be removed, the removal is queued and retried the same way, and `DELETE /api/profile` answers HTTP 502 with a message that the toolbar shows (R1-11).
+The profile and its embedding can be removed from the toolbar, by clearing it or turning memory off. Deleting the saved profile and recording its embedding removal happen in the same transaction. If Chroma is unavailable, the removal is retried, and `DELETE /api/profile` answers HTTP 502 with a message that the toolbar shows (R1-11).
 
 ## Troubleshooting
 

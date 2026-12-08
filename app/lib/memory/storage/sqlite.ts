@@ -512,7 +512,6 @@ export class SQLiteStorage {
       ).map(row => row.id);
 
       for (const conversationId of conversationIds) {
-        this.db.prepare(`DELETE FROM search_queries WHERE conversation_id = ?`).run(conversationId);
         this.db.prepare(`DELETE FROM conversations WHERE id = ?`).run(conversationId);
       }
       this.db.prepare(`DELETE FROM imaging_studies WHERE case_id = ?`).run(id);
@@ -532,14 +531,8 @@ export class SQLiteStorage {
   /**
    * PENDING SEARCH-COPY DELETIONS (R1-11, R1-38)
    */
-  queuePendingChromaDeletion(kind: 'document' | 'conversation', target: string, error: string): void {
-    this.db.prepare(`
-      INSERT INTO pending_chroma_deletions (id, kind, target, attempts, last_error)
-      VALUES (?, ?, ?, 1, ?)
-      ON CONFLICT(kind, target) DO UPDATE SET
-        attempts = attempts + 1,
-        last_error = excluded.last_error
-    `).run(this.generateId('pdel'), kind, target, error);
+  pendingChromaDeletion(kind: 'document' | 'conversation', target: string): { id: string } | undefined {
+    return this.db.prepare('SELECT id FROM pending_chroma_deletions WHERE kind = ? AND target = ?').get(kind, target) as { id: string } | undefined;
   }
 
   listPendingChromaDeletions(): Array<{ id: string; kind: 'document' | 'conversation'; target: string; attempts: number }> {
@@ -1350,8 +1343,13 @@ export class SQLiteStorage {
    * PROFILE: Delete single-user profile
    */
   deleteUserProfile(userId: string): void {
-    const stmt = this.db.prepare(`DELETE FROM user_profile WHERE id = ?`);
-    stmt.run(userId);
+    this.db.transaction(() => {
+      this.db.prepare(`
+        INSERT OR IGNORE INTO pending_chroma_deletions (id, kind, target)
+        VALUES (?, 'document', ?)
+      `).run(`document:profile_${userId}`, `profile_${userId}`);
+      this.db.prepare('DELETE FROM user_profile WHERE id = ?').run(userId);
+    })();
   }
 
   /**

@@ -47,6 +47,18 @@ function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// Chroma writes and cleanup for the same copy must finish in order. The SQLite
+// outbox still survives a process exit while an operation is waiting here.
+const copyOperations = new Map<string, Promise<unknown>>();
+function withCopyOperation<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const previous = copyOperations.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(operation);
+  copyOperations.set(key, next);
+  return next.finally(() => {
+    if (copyOperations.get(key) === next) copyOperations.delete(key);
+  });
+}
+
 class TaskQueue {
   private queue: Array<() => Promise<void>> = [];
   private active = 0;
@@ -212,7 +224,10 @@ export class MemoryManager {
     // Process message for RAG (async, don't await)
     this.embeddingQueue.enqueue(async () => {
       try {
-        await this.rag.processMessageForRAG(message);
+        await withCopyOperation(`conversation:${conversationId}`, async () => {
+          const owner = this.storage.getConversationOwnership(conversationId);
+          if (owner && !owner.excludedFromSearch) await this.rag.processMessageForRAG(message);
+        });
       } catch (error) {
         recordMemoryFailure('embedding', 'MemoryManager.saveMessage.embeddingQueue', error);
         console.warn('[MemoryManager] Error processing message for RAG:', error);
@@ -455,6 +470,13 @@ export class MemoryManager {
    * Save or update a conversation summary and embed it for retrieval
    */
   async saveConversationSummary(conversationId: string, summary: string): Promise<void> {
+    return withCopyOperation(`conversation:${conversationId}`, async () => {
+      const owner = this.storage.getConversationOwnership(conversationId);
+      if (owner && !owner.excludedFromSearch) await this.persistConversationSummary(conversationId, summary);
+    });
+  }
+
+  private async persistConversationSummary(conversationId: string, summary: string): Promise<void> {
     if (!this.isConsentGrantedForConversation(conversationId)) {
       this.storage.recordSummaryState(conversationId, 'skipped_no_consent', {
         errorMessage: SUMMARY_NO_CONSENT_REASON,
@@ -608,6 +630,10 @@ Summary (2-3 sentences):`;
    * Save or update the single-user profile (requires explicit consent)
    */
   async saveUserProfile(userId: string, profile: string, consent: boolean): Promise<void> {
+    return withCopyOperation(`document:${profileEmbeddingId(userId)}`, () => this.persistUserProfile(userId, profile, consent));
+  }
+
+  private async persistUserProfile(userId: string, profile: string, consent: boolean): Promise<void> {
     if (!consent) {
       console.warn('[MemoryManager] Profile update skipped: consent not granted');
       return;
@@ -616,13 +642,19 @@ Summary (2-3 sentences):`;
     this.setProfileConsent(userId, true);
     const contentHash = this.hashContent(profile);
     const existing = this.storage.getUserProfile(userId);
-    if (existing && existing.content_hash === contentHash) {
+    if (existing?.embedding_status === 'success' && existing.content_hash === contentHash) {
       return;
     }
 
     this.storage.saveUserProfile(userId, profile, contentHash);
 
     try {
+      // A replacement uses the same Chroma ID. A pending removal must finish first.
+      const pending = this.storage.pendingChromaDeletion('document', profileEmbeddingId(userId));
+      if (pending) {
+        await this.rag.deleteUserProfileEmbedding(userId);
+        this.storage.resolvePendingChromaDeletion(pending.id);
+      }
       await this.rag.upsertUserProfileEmbedding(userId, profile);
       this.storage.updateUserProfileEmbeddingStatus(userId, 'success');
       recordMemorySuccess('profile');
@@ -649,58 +681,61 @@ Summary (2-3 sentences):`;
    * deleted (for example Chroma is off), the result says so and the deletion is
    * queued and retried until it succeeds.
    */
-  async clearUserProfile(userId: string): Promise<{ complete: boolean; error?: string }> {
-    this.storage.deleteUserProfile(userId);
-    try {
-      await this.rag.deleteUserProfileEmbedding(userId);
+  async clearUserProfile(userId: string, revokeConsent = false): Promise<{ complete: boolean; error?: string }> {
+    return withCopyOperation(`document:${profileEmbeddingId(userId)}`, async () => {
+      this.storage.getDatabase().transaction(() => {
+        if (revokeConsent) this.setProfileConsent(userId, false);
+        this.storage.deleteUserProfile(userId);
+      })();
+      const error = await this.removePendingCopy('document', profileEmbeddingId(userId), () => this.rag.deleteUserProfileEmbedding(userId));
+      if (error !== undefined) {
+        recordMemoryFailure('profile', 'MemoryManager.clearUserProfile', new Error(error));
+        return { complete: false, error };
+      }
       recordMemorySuccess('profile');
       return { complete: true };
+    });
+  }
+
+  /** Remove the search copies for chats already deleted in SQLite. */
+  async removeConversationSearchCopies(conversationIds: string[]): Promise<{ pending: number; error?: string }> {
+    let pending = 0;
+    let error: string | undefined;
+    for (const id of conversationIds) {
+      const failure = await withCopyOperation(`conversation:${id}`, () => this.removePendingCopy('conversation', id));
+      if (failure !== undefined) {
+        pending += 1;
+        error = failure;
+      }
+    }
+    return { pending, error };
+  }
+
+  private async removePendingCopy(kind: 'document' | 'conversation', target: string, removeDocument?: () => Promise<void>): Promise<string | undefined> {
+    const item = this.storage.pendingChromaDeletion(kind, target);
+    if (!item) return;
+    try {
+      if (kind === 'document') {
+        await (removeDocument ? removeDocument() : this.rag.deleteDocumentEmbedding(target));
+      } else {
+        if (!this.storage.getConversationOwnership(target)) {
+          const { patternRecognizer } = await import('@/app/lib/learning/patternRecognition');
+          patternRecognizer.deleteThemeFeedbackForConversations([target]);
+        }
+        await this.rag.deleteConversationEmbeddings(target);
+      }
+      this.storage.resolvePendingChromaDeletion(item.id);
     } catch (error) {
       const message = this.getErrorMessage(error);
-      recordMemoryFailure('profile', 'MemoryManager.clearUserProfile', error);
-      this.storage.queuePendingChromaDeletion('document', profileEmbeddingId(userId), message);
-      console.warn('[MemoryManager] Profile search copy not deleted yet; queued for retry:', message);
-      return { complete: false, error: message };
+      this.storage.failPendingChromaDeletion(item.id, message);
+      return message;
     }
   }
 
-  /**
-   * R1-38: remove the search copies of deleted conversations. Failures are
-   * queued and retried; the count of still-pending conversations is returned.
-   */
-  async removeConversationSearchCopies(
-    conversationIds: string[]
-  ): Promise<{ pending: number; error?: string }> {
-    let pending = 0;
-    let lastError: string | undefined;
-    for (const conversationId of conversationIds) {
-      try {
-        await this.rag.deleteConversationEmbeddings(conversationId);
-      } catch (error) {
-        pending += 1;
-        lastError = this.getErrorMessage(error);
-        this.storage.queuePendingChromaDeletion('conversation', conversationId, lastError);
-      }
-    }
-    return pending > 0 ? { pending, error: lastError } : { pending };
-  }
-
-  /**
-   * Retry search-copy deletions that did not finish. Safe to call often.
-   */
+  /** Safe to retry even when another caller is processing the same copy. */
   async retryPendingDeletions(): Promise<{ remaining: number }> {
-    const pending = this.storage.listPendingChromaDeletions();
-    for (const item of pending) {
-      try {
-        if (item.kind === 'document') {
-          await this.rag.deleteDocumentEmbedding(item.target);
-        } else {
-          await this.rag.deleteConversationEmbeddings(item.target);
-        }
-        this.storage.resolvePendingChromaDeletion(item.id);
-      } catch (error) {
-        this.storage.failPendingChromaDeletion(item.id, this.getErrorMessage(error));
-      }
+    for (const { kind, target } of this.storage.listPendingChromaDeletions()) {
+      await withCopyOperation(`${kind}:${target}`, () => this.removePendingCopy(kind, target));
     }
     return { remaining: this.storage.listPendingChromaDeletions().length };
   }
@@ -709,10 +744,8 @@ Summary (2-3 sentences):`;
    * Update profile consent and enforce side effects on revocation
    */
   async updateProfileConsent(userId: string, consent: boolean): Promise<{ complete: boolean; error?: string }> {
-    this.setProfileConsent(userId, consent);
-    if (!consent) {
-      return this.clearUserProfile(userId);
-    }
+    if (!consent) return this.clearUserProfile(userId, true);
+    this.setProfileConsent(userId, true);
     return { complete: true };
   }
 

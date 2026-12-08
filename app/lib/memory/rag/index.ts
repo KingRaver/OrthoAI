@@ -220,7 +220,9 @@ export class RAGManager {
     const scope = this.resolveSearchScope(conversationId, ownerUserId);
     const searchableConversationIds = scope.ids;
     const searchUserId = scope.userId;
-    const summary = conversationId && searchUserId ? storage.getConversationSummary(conversationId) : null;
+    const summary = conversationId && searchableConversationIds.includes(conversationId)
+      ? storage.getConversationSummary(conversationId)
+      : null;
     const shouldQuerySummary = Boolean(summary && summary.embedding_status === 'success');
     const profile = includeProfile && searchUserId ? storage.getUserProfile(searchUserId) : null;
     const shouldQueryProfile = Boolean(profile && profile.embedding_status === 'success');
@@ -304,7 +306,7 @@ export class RAGManager {
         );
       } else if (conversationId) {
         memoryDebug(
-          `[RAGManager] Skipping summary retrieval for conversation ${conversationId} (no summary embedding ready)`
+          `[RAGManager] Skipping summary retrieval for conversation ${conversationId} (outside search scope or no summary embedding ready)`
         );
       }
 
@@ -320,6 +322,16 @@ export class RAGManager {
         memoryDebug('[RAGManager] Skipping profile retrieval (no profile embedding ready)');
       }
 
+      // SQLite remains authoritative if a chat is excluded or deleted while Chroma is answering.
+      const currentScope = this.resolveSearchScope(conversationId, ownerUserId);
+      if (currentScope.userId !== searchUserId) return [];
+      const currentIds = new Set(currentScope.ids);
+      results = results.filter(result => currentIds.has(result.message.conversation_id));
+      summaryResults = summaryResults.filter(result => currentIds.has(result.message.conversation_id));
+      if (profileResults.length && searchUserId) {
+        const currentProfile = storage.getUserProfile(searchUserId);
+        if (currentProfile?.embedding_status !== 'success' || currentProfile.content_hash !== profile?.content_hash) profileResults = [];
+      }
       const merged = this.mergeResults(results, summaryResults, profileResults, topK);
 
       // Extract top similarities

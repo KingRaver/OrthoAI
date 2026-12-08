@@ -1,9 +1,10 @@
 // R1-58: the bridge owns both stores. Patient-derived lessons need live, same-owner support.
-import { correctionsForLesson, recordLessonSources } from '@/app/lib/clinical/lessonSources';
+import { correctionsForLesson, lessonRecheckPending, recordLessonSources } from '@/app/lib/clinical/lessonSources';
 import { minPatientsFor } from './limits';
 import type { StoredLesson } from '@/app/lib/lessons/store';
 
 export function eligibleLessonSources(lesson: StoredLesson) {
+  if (lessonRecheckPending(lesson.id)) throw new Error('Lesson source recheck is pending.');
   const sources = correctionsForLesson(lesson.id);
   if (!lesson.ownerUserId || sources.length === 0 || sources.some(source => source.ownerUserId !== lesson.ownerUserId)) {
     throw new Error('Lesson ownership or source provenance is incomplete.');

@@ -37,11 +37,6 @@ export async function register() {
     );
 
     installShutdownHandlers();
-    registerShutdownHandler('memory', async () => {
-      const memory = getMemoryManager();
-      await memory.waitForBackgroundIdle(5000);
-      closeStorage();
-    });
     registerShutdownHandler('voice-stt', () => {
       disposeSttServiceIfInitialized();
     });
@@ -63,6 +58,8 @@ export async function register() {
       logger.warn('Lesson scheduler did not start', { error: error instanceof Error ? error.message : String(error) }, 'instrumentation');
     }
 
+    // Reconcile the independent lesson store even if Chroma is unavailable.
+    const { retryLessonRechecks } = await import('./app/lib/learning/forgetting');
     try {
       await initializeMemory();
       logger.info('Startup initialization complete', { requestTimeoutMs }, 'instrumentation');
@@ -72,5 +69,28 @@ export async function register() {
         error: error instanceof Error ? error.message : String(error),
       }, 'instrumentation');
     }
+    let cleanup: Promise<void> | undefined;
+    const runCleanup = () => {
+      cleanup ??= Promise.resolve().then(async () => {
+        try {
+          retryLessonRechecks();
+        } catch (error) {
+          logger.warn('Lesson cleanup will retry', { error: String(error) }, 'instrumentation');
+        }
+        await getMemoryManager().retryPendingDeletions();
+      }).catch(error => {
+        logger.warn('Search cleanup will retry', { error: String(error) }, 'instrumentation');
+      }).finally(() => { cleanup = undefined; });
+      return cleanup;
+    };
+    const cleanupTimer = setInterval(runCleanup, 60_000);
+    cleanupTimer.unref();
+    registerShutdownHandler('memory', async () => {
+      clearInterval(cleanupTimer);
+      const memory = getMemoryManager();
+      await Promise.all([cleanup, memory.waitForBackgroundIdle(5000)]);
+      closeStorage();
+    });
+    void runCleanup();
   }
 }

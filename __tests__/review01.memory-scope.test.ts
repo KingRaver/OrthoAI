@@ -109,6 +109,37 @@ describe('REVIEW_01 memory search scope (E3, E3b)', () => {
     });
   }
 
+  it('R1-61: an excluded conversation cannot use its ready summary, while an allowed one can', async () => {
+    const allowed = manager.createConversation('Allowed summary', undefined, null, 'test-user');
+    const excluded = manager.createConversation('Excluded summary', undefined, null, 'test-user');
+    const storage = memoryModule.getStorage();
+    for (const chat of [allowed, excluded]) {
+      storage.saveConversationSummary(chat.id, chat.title);
+      storage.updateConversationSummaryEmbeddingStatus(chat.id, 'success');
+    }
+    storage.getDatabase().prepare('UPDATE conversations SET excluded_from_search = 1 WHERE id = ?').run(excluded.id);
+    const retrieve = vi.spyOn(ragModule.RAGManager.prototype, 'retrieveWithFilters').mockImplementation(async (_query, filters) => {
+      if (filters.content_type !== 'conversation_summary' || !filters.conversation_id) return [];
+      return [{
+        content_type: 'conversation_summary', similarity_score: 1,
+        message: { id: 'summary', conversation_id: filters.conversation_id, content: 'Synthetic summary', role: 'system', created_at: allowed.created_at },
+      }];
+    });
+    try {
+      const rag = new ragModule.RAGManager();
+      for (const hybrid of ['true', 'false']) {
+        process.env.RAG_HYBRID = hybrid;
+        expect(texts(await rag.retrieveSimilarMessages('summary', 5, allowed.id))).toContain('Synthetic summary');
+        expect(await rag.retrieveSimilarMessages('summary', 5, excluded.id)).toEqual([]);
+      }
+      expect(retrieve.mock.calls.some(([, filters]) => filters.content_type === 'conversation_summary' && filters.conversation_id === excluded.id)).toBe(false);
+    } finally {
+      retrieve.mockRestore();
+      const pending = storage.pendingChromaDeletion('conversation', excluded.id);
+      if (pending) storage.resolvePendingChromaDeletion(pending.id);
+    }
+  });
+
   it('E3b: a keyword search must name the conversations it may read; none, or an empty list, finds nothing', async () => {
     process.env.RAG_HYBRID = 'true';
     const patientA = makeCase('E3b A');
@@ -211,7 +242,8 @@ describe('REVIEW_01 deleting a patient (E5) and a profile (F11)', () => {
     expect(memoryModule.getStorage().getUserProfile('test-user')).not.toBeNull();
 
     // Real Chroma client pointed at a port nothing listens on.
-    const result = await manager.clearUserProfile('test-user');
+    const result = await manager.updateProfileConsent('test-user', false);
+    expect(manager.isProfileConsentGranted('test-user')).toBe(false);
     expect(result.complete).toBe(false);
     expect(result.error).toBeTruthy();
     expect(memoryModule.getStorage().getUserProfile('test-user')).toBeNull();
