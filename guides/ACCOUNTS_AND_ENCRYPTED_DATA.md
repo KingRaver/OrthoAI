@@ -4,7 +4,7 @@ Type: guide
 Status: complete (written with the code, 2026-12-07; the design is [specs/LOGIN_AND_ROLES.md](../specs/LOGIN_AND_ROLES.md))
 Last verified: 2026-12-07, on branch `feat/review-01-phase-8-login-and-roles`
 
-How to start the app now that it has login, how to create users, and how to keep the app's files on an encrypted disk image. Covers R1-52, R1-53, R1-54 and R02-C3.
+How to start the app now that it has login, how to create users, and how to keep the app's files on an encrypted disk image. Covers R1-52, R1-53, R1-54, R1-59, R1-60 and R02-C3.
 
 ## What changed for the person running the app
 
@@ -27,12 +27,12 @@ An operator who also treats patients uses two accounts. A user has one role.
 
 The app will not open the patient store while any patient, chat, imaging study or uploaded document has no owner. Do these in order, with the app and the vector database stopped.
 
-1. **Create your clinician account and give it the old data:**
+1. **Create and mount the encrypted disk image** (next section), verify the copy, and point `.data` at it. Account and migration commands require the image before they open databases.
+2. **Create your clinician account and give it the old data:**
    ```bash
    npm run auth:users -- create <name> --role clinician --claim-existing
    ```
    You type the password twice. It must be at least 12 characters. The script gives every old patient, chat, imaging study and upload to this user, keeps the guidelines the app installed itself shared, moves the single profile and its consent to this user, and gives lessons drawn from patients to this user. The old profile's search copy is deleted and rebuilt the next time the profile is saved.
-2. **Create the encrypted disk image** (next section), then start the app.
 3. **Create the other accounts:** `npm run auth:users -- create <name> --role reviewer` (or `operator`).
 
 On a new computer with no data, skip `--claim-existing`.
@@ -82,13 +82,25 @@ Deleting the old folder on an SSD does not securely erase it. FileVault protects
 
 **What the copy does with links.** A symbolic link (for example the Python links in `.data/privacy-venv/bin`) is copied as a link with the same target, and the target is never opened or copied. `data:setup` prints how many files and links it copied, lists every link that points outside the data folder or to nothing, and then compares the copy with the original: every file (name and size) and every link (target) must match, and only the encryption marker may be extra. Contents are not compared. If anything differs it prints a warning, says not to move the original aside, and exits with an error; the key is still printed, because the image exists. Before 2026-12-08 links were skipped without a word, which left the privacy detector without its Python.
 
-**Vector database.** `npm run chroma-start` publishes `127.0.0.1:8000` only and refuses to run unless `.data` is on the image. It also checks an existing `chromadb` container before starting it (R1-60) and refuses one made by older instructions: a different image, a mount other than `.data/chroma` at `/data`, or a port published on every interface. Nothing is started or created when it refuses. Back up the old container's data, check the backup, and only then replace it: the steps are in [SETUP.md](SETUP.md#replacing-a-container-that-was-refused).
+## Chroma migration and restore
 
-Check with `lsof -nP -iTCP -sTCP:LISTEN`: the app's port and `8000` must show `127.0.0.1`.
+`npm run chroma-start` checks the saved container before starting it. It requires the resolved encrypted `.data/chroma` directory bound read/write to `/data`, `CHROMA_PERSIST_PATH=/data`, the pinned `chromadb/chroma:1.4.1` image, its original command and entrypoint, and exactly `127.0.0.1:8000:8000`. A wrong mount, persistence path or listener stops startup with instructions; it does not delete or replace the container. Docker errors also stop startup.
+
+The explicit `/data` path and `CHROMA_PERSIST_PATH` follow [Chroma's current configuration](https://cookbook.chromadb.dev/core/configuration/). Older images may instead have used `/chroma/chroma`. Do not assume the old bind mount contains the live database.
+
+Before replacing an existing container:
+
+1. Stop the app. Inspect `docker inspect chromadb`: record its image, command, environment, mounts and published ports. Identify the **effective persistence directory** for that version. Record collection names, counts and a known synthetic record through the API. If you cannot identify the live directory, stop here.
+2. Stop Chroma (`npm run chroma-stop`). Copy the effective directory from the stopped container into a new backup folder **inside the mounted encrypted image**, using `docker cp chromadb:<effective-directory>/. <encrypted-backup-folder>`. This also captures data that lived in the container's writable layer. Keep the existing container and original data intact.
+3. Test the backup using a separately named container and a different loopback port, with a copy of the backup on the encrypted image. Start with the **original image version**. Verify collection counts and retrieve the known synthetic record. Stop it and test the pinned version against another copy; follow Chroma's version-specific migration instructions if necessary. A successful heartbeat alone is not a restore check.
+4. Only after the restore and version checks pass, rename the stopped original container (for example `docker rename chromadb chromadb-before-phase9`). Preserve the original `.data/chroma` directory under a separate name on the encrypted image. Copy the verified migrated backup to `.data/chroma`; then run `npm run chroma-start` to create the checked container.
+5. Retrieve the synthetic record, restart with `npm run chroma-stop` and `npm run chroma-start`, and retrieve it again. Confirm `docker port chromadb 8000/tcp` shows only `127.0.0.1:8000`; confirm the listener with `lsof -nP -iTCP:8000 -sTCP:LISTEN`. Keep the old container and encrypted backup until the restore has been verified. This workflow never deletes them automatically.
 
 **What it protects against.** A copied database file or `.data` folder, a stolen or imaged disk while the image is closed, and a backup sent somewhere else. **What it does not.** Anyone using this account while the image is mounted: login is the protection for that.
 
-**Starting without the image.** The check is on in `npm run dev` and `npm run start`. `ORTHOAI_REQUIRE_ENCRYPTED_DATA=false npm run dev` turns it off. Use that only on a copy of the app with made-up data, never with real patients.
+**Actual database paths.** The app checks each database path before creating a directory, SQLite file, journal or WAL. `MEMORY_DB_PATH`, `LESSONS_DB_PATH`, and the account command's `--db` / `--lessons-db` overrides must resolve inside the intended mounted image's `.data`. File and ancestor symlinks cannot escape it. A marker alone is insufficient: macOS must report the configured image mounted at the configured location and encrypted. Account and migration commands apply the same guard; account commands validate both paths before opening either file.
+
+**Starting without the image.** The check is on in `npm run dev` and `npm run start`. `ORTHOAI_REQUIRE_ENCRYPTED_DATA=false npm run dev` turns it off. Use that only on a copy of the app with made-up data, never with real patients. Synthetic account and migration tests must also explicitly set `ORTHOAI_REQUIRE_ENCRYPTED_DATA=false`; there is no automatic bypass based on a test environment or a temporary path.
 
 ## Key loss and backup
 
@@ -100,3 +112,5 @@ Check with `lsof -nP -iTCP -sTCP:LISTEN`: the app's port and `8000` must show `1
 ## Tests
 
 `__tests__/review01.auth-login.test.ts`, `auth-routes`, `auth-claim`, `ownership`, `encrypted-data` and `data-copy` (the copy and its comparison, on plain folders, so it also runs on the Linux CI machine). The disk-image tests create a throw-away image with a throw-away key and run on macOS only; they are skipped on the Linux CI machine. The Keychain steps of `data:setup` have no automated test, because they would write to the real login Keychain. They were run by hand with a throw-away item name on 2026-12-07 (setup, mount, unmount, backup, remount, key loss), and the item was removed afterwards. The report and the copy were run once more by hand on 2026-12-08 with a fake `.data` holding an inside link, an outside link and a dangling link, a throw-away image and a throw-away item name, which were removed afterwards.
+
+Phase 9 adds `review01.phase9`, `phase9-provenance`, and `chroma-start` tests. The Chroma integration test is opt-in: `PHASE9_CHROMA_LIVE=1 npm run test:run -- __tests__/review01.chroma-start.test.ts`. It creates a throwaway encrypted image, uses a temporary container name and port 18969, refuses unsafe stopped configurations, then checks restart persistence and restoration of a synthetic collection. It requires unpaused Docker Desktop and macOS. It does not operate on the user's `chromadb` container.
