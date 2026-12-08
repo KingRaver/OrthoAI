@@ -16,7 +16,8 @@ import { DEFAULT_TEST_CHECK, evaluateLessonTestCheck, runLessonOnBenchmark, type
 import { wordsOf } from '@/app/lib/lessons/wordLists';
 import { makeBenchmarkAnswerer, makeVersionedBenchmarkAnswerer, type BenchmarkAnswerer } from './benchmarkAnswerer';
 import { makeDraftCaller, type DraftCaller } from './draftModel';
-import { buildPrivacyContext, publishedRecords, toDraftContext } from './privacyContext';
+import { buildPrivacyContext, toDraftContext } from './privacyContext';
+import { listApprovedGuidance } from './guidance';
 import { lessonHasEligibleSources } from './lessonEligibility';
 import { lastChatActivity } from './scheduler';
 
@@ -70,23 +71,23 @@ export function selectCases(cases: readonly BenchmarkCase[], limit?: number): Be
   return [...visible.slice(0, Math.max(1, limit - hiddenCount)), ...hidden.slice(0, hiddenCount)];
 }
 
-/** The 3 published records that share the most words with the group's corrections (title and abstract), or none. */
-function publishedFor(group: TopicGroup, records: ReturnType<typeof publishedRecords>): PublishedRecord[] {
+/** The approved excerpts that share the most words with the group's corrections. */
+function publishedFor(group: TopicGroup, records: readonly PublishedRecord[]): PublishedRecord[] {
   const wanted = new Set(group.corrections.flatMap(c => wordsOf(c.text)).filter(word => word.length > 3));
   return records
-    .map(record => ({ record, hits: new Set(wordsOf(`${record.title} ${record.abstract}`).filter(word => wanted.has(word))).size }))
+    .map(record => ({ record, hits: new Set(record.guidance.flatMap(wordsOf).filter(word => wanted.has(word))).size }))
     .filter(entry => entry.hits >= 2)
     .sort((a, b) => b.hits - a.hits)
-    .slice(0, 3)
-    .map(entry => ({ id: entry.record.id, title: entry.record.title }));
+    .map(entry => entry.record);
 }
 
-export async function runLearningRound(options: LearningRoundOptions): Promise<(RoundResult & { drift?: Array<{ lessonId: string; outcome: DriftOutcome }> }) | { ran: false; reason: 'already_running' }> {
+export async function runLearningRound(options: LearningRoundOptions): Promise<(RoundResult & { drift?: Array<{ lessonId: string; outcome: DriftOutcome }> }) | { ran: false; reason: 'already_running' | 'no_approved_guidance' }> {
   if (running) return { ran: false, reason: 'already_running' };
   running = true;
   try {
     const policy = options.policy ?? policyFromEnv();
-    const records = publishedRecords();
+    const records = listApprovedGuidance();
+    if (records.length === 0) return { ran: false, reason: 'no_approved_guidance' };
     const suite = options.cases ?? benchmarkCases();
     const cases = selectCases(suite, options.caseLimit);
     const testConfig = options.testConfig ?? DEFAULT_TEST_CHECK;

@@ -40,7 +40,7 @@ export interface DraftContext {
   /** Where the draft came from. Default `patients`, the strict reading. */
   origin?: LessonOrigin;
   /** The privacy check. Required: a draft cannot pass without it. */
-  privacyCheck: (input: PrivacyInput) => PrivacyVerdict | Promise<PrivacyVerdict>;
+  privacyCheck: (input: PrivacyInput, citations: readonly string[]) => PrivacyVerdict | Promise<PrivacyVerdict>;
 }
 
 export type DraftResult =
@@ -100,7 +100,7 @@ export async function validateDraft(rawReply: string, context: DraftContext): Pr
 
   let verdict: PrivacyVerdict;
   try {
-    verdict = await context.privacyCheck({ situation: draft.situation, advice: draft.advice, reason: draft.reason });
+    verdict = await context.privacyCheck({ situation: draft.situation, advice: draft.advice, reason: draft.reason }, draft.source);
   } catch {
     // The check could not run: the draft is rejected, never passed.
     return fail('privacy', 'privacy_check_failed_to_run');

@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import SessionBadge from '@/components/SessionBadge';
+import GuidanceReview from './GuidanceReview';
 
 interface Check { checkName: string; passed: boolean; detailCode: string | null }
 interface Audit { action: string; actor: string; reasonCode: string | null }
@@ -24,6 +25,7 @@ interface Lesson {
   checks: Check[];
   driftChecks: DriftCheck[];
   audit: Audit[];
+  citations: Array<{ id: string; url: string | null }>;
   supportingPatients: number | null;
 }
 interface Flagged { id: string; mode: string; modelUsed: string | null; createdAt: string }
@@ -33,6 +35,8 @@ interface Payload {
   retired: Lesson[];
   flaggedAnswers: Flagged[];
   autonomy: { real: number; rehearsal: number };
+  canManageGuidance: boolean;
+  withheldForGuidance: number;
 }
 
 const LEVELS = ['0: you approve every lesson', '1: lessons that touch no warnings or treatment choices start on their own', '2: every lesson that passes starts on its own'];
@@ -102,6 +106,14 @@ export default function LessonsPage() {
           <div><dt className="inline font-semibold">Because: </dt><dd className="inline">{lesson.reason}</dd></div>
         </dl>
       )}
+      {lesson.citations.length > 0 && (
+        <p className="mt-2 flex flex-wrap gap-2 text-xs text-slate-600">
+          <span>Citations</span>
+          {lesson.citations.map(({ id, url }, index) => url
+            ? <a key={`${id}-${index}`} className="text-teal-800 underline" href={url} target="_blank" rel="noreferrer">{id}</a>
+            : <span key={`${id}-${index}`}>{id}</span>)}
+        </p>
+      )}
       <ul className="mt-2 flex flex-wrap gap-2 text-xs">
         {lesson.checks.map((check, index) => (
           <li key={index} className={`rounded px-2 py-0.5 ${check.passed ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
@@ -135,6 +147,8 @@ export default function LessonsPage() {
             <p className="text-xs text-slate-600">
               Rehearsal approval level {LEVELS[data.autonomy.rehearsal]}. Learning uses recreated cases. The approval level is set outside the app.
             </p>
+            {data.canManageGuidance && <GuidanceReview onSaved={() => setReloads(count => count + 1)} />}
+            {data.withheldForGuidance > 0 && <p className="text-sm text-slate-700">Lessons withheld pending approved guidance ({data.withheldForGuidance}).</p>}
             <section>
               <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Waiting for you ({data.pending.length})</h2>
               <ul className="grid gap-3">

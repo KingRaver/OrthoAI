@@ -1,5 +1,18 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 11: approved guidance and graded checks)
+
+### Added
+- Operators can approve general-guidance sentences from cached evidence under **Lessons → Approved guidance**. Drafts must cite current approved sentences for every claim. Lessons retain the full citation, and article changes or withdrawn approvals withhold affected patient-derived lessons.
+
+### Fixed
+- The clinical scorer now handles shared negation, passive avoidance, and contracted refusals. It matched all 31 grades in the synthetic contrast set (R1-64).
+
+### Validation
+- The OpenMed replay evaluated 820 synthetic drafts. No identifying or unsupported drafts reached review, and 60 of 100 clean drafts did (R1-65).
+- A two-model rehearsal reproduced a checker regression and cumulative drift through the approval route. The gate kept the prior lesson in use (R1-66).
+- All three implementation items are checked. The live clinical benchmark remains deferred, and real corrections remain outside learning. [Phase 11 tracker](plans/REVIEW_01_REMEDIATION.md#phase-11--reliable-checks-before-learning-from-real-corrections).
+
 ## [Beta Testing Ongoing] - 2026-12-08 (OrthoAI social share card)
 
 ### Added

@@ -2,6 +2,7 @@
 import { correctionsForLesson, lessonRecheckPending, recordLessonSources } from '@/app/lib/clinical/lessonSources';
 import { minPatientsFor } from './limits';
 import type { StoredLesson } from '@/app/lib/lessons/store';
+import { checkApprovedGuidance } from './guidance';
 
 export function eligibleLessonSources(lesson: StoredLesson) {
   if (lessonRecheckPending(lesson.id)) throw new Error('Lesson source recheck is pending.');
@@ -17,7 +18,14 @@ export function eligibleLessonSources(lesson: StoredLesson) {
 
 export function lessonHasEligibleSources(lesson: StoredLesson): boolean {
   if (lesson.origin !== 'patients') return lesson.origin === 'benchmark' || lesson.origin === 'operator';
-  try { eligibleLessonSources(lesson); return true; } catch { return false; }
+  try {
+    eligibleLessonSources(lesson);
+    return lessonHasApprovedGuidance(lesson);
+  } catch { return false; }
+}
+
+export function lessonHasApprovedGuidance(lesson: StoredLesson): boolean {
+  return lesson.origin !== 'patients' || checkApprovedGuidance(lesson, lesson.sources).ok;
 }
 
 export function copyReplacementSources(newId: string, old: StoredLesson): void {

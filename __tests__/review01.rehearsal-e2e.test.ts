@@ -10,6 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import { enterTempApp, type Review01Env } from './helpers/review01-env';
+import { approveFixtureGuidance } from './helpers/approved-guidance';
 import type { BenchmarkCase } from '@/app/lib/lessons/testCheck';
 
 vi.mock('@/app/lib/knowledge', () => ({ getKnowledgeManager: () => ({ search: async () => [] }) }));
@@ -24,6 +25,11 @@ let calls: Array<{ kind: 'draft' | 'benchmark' | 'chat'; body: { messages: Array
 let cases: BenchmarkCase[];
 
 const PLANTED = ['Zorblax Quintet', '14 March 2026', 'Riverside Clinic'];
+const LESSON_TEXT = {
+  situation: 'A patient with a knee injury where surgery is being considered.',
+  advice: 'Start with conservative care and list the warning signs before considering a procedure.',
+  reason: 'Most such injuries improve without surgery, and warning signs change the plan.',
+};
 const MADE_UP_CORRECTION = (i: number) =>
   `Patient ${PLANTED[0]} ${i}, seen ${PLANTED[1]} at ${PLANTED[2]}. The answer went straight to surgery for a knee injury; conservative care and warning signs come first.`;
 
@@ -43,9 +49,7 @@ function stubServers() {
         text = JSON.stringify({
           body_area: 'knee',
           subspecialty: 'sports medicine',
-          situation: 'A patient with a knee injury where surgery is being considered.',
-          advice: 'Start with conservative care and list the warning signs before considering a procedure.',
-          reason: 'Most such injuries improve without surgery, and warning signs change the plan.',
+          ...LESSON_TEXT,
           source: [id],
           kind: 'clinical',
         });
@@ -133,10 +137,7 @@ beforeAll(async () => {
   POST = (await import('@/app/api/llm/route')).POST;
 
   // Published records the lesson may cite.
-  const db = memoryModule.getStorage().getDatabase();
-  const add = db.prepare(`INSERT INTO knowledge_evidence (id, source_key, external_id, title, abstract_text) VALUES (?, 'pubmed', ?, ?, ?)`);
-  add.run('ev_knee1', '1', 'Conservative care for knee injuries before surgery', 'Warning signs of a locked knee, conservative care and imaging within days improve knee outcomes.');
-  add.run('ev_knee2', '2', 'Warning signs in knee injury', 'A knee injury with warning signs needs earlier imaging; conservative care otherwise comes first.');
+  approveFixtureGuidance('ev_knee1', 'Documentation rehearsal', Object.values(LESSON_TEXT));
 });
 
 afterAll(() => {

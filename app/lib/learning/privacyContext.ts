@@ -11,6 +11,7 @@ import type { DetectedEntity, LocalDetector } from '@/app/lib/lessons/detector';
 import type { PrivacyStackContext } from '@/app/lib/lessons/privacyStack';
 import type { DraftContext } from '@/app/lib/lessons/validator';
 import { buildVocabulary, loadNames, wordsOf } from '@/app/lib/lessons/wordLists';
+import { checkApprovedGuidance } from './guidance';
 
 let detectorPromise: Promise<DetectorClient> | null = null;
 
@@ -82,5 +83,12 @@ export function buildPrivacyContext(options: ContextOptions): PrivacyStackContex
 
 /** What `validateDraft` needs: the offered published records, a lookup, and the privacy check built from the context. */
 export function toDraftContext(offeredSources: readonly string[], privacyCheck: DraftContext['privacyCheck']): DraftContext {
-  return { offeredSources, sourceExists: publishedSourceExists, privacyCheck };
+  return {
+    offeredSources,
+    sourceExists: publishedSourceExists,
+    privacyCheck: async (draft, citations) => {
+      const privacy = await privacyCheck(draft, citations);
+      return privacy.ok ? checkApprovedGuidance(draft, citations) : privacy;
+    },
+  };
 }

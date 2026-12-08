@@ -239,12 +239,14 @@ If any check cannot run, the lesson is **rejected**, never passed.
 | L2 Rules | Pattern rules for the 18 HIPAA Safe Harbor identifier types, such as dates, phone numbers, email, IDs, addresses, URLs, ages over 89, and a name list | Any match |
 | L3 Local detector | A de-identification model or tool that runs on this computer. Candidates: pyDeid, Philter, Presidio **(T4 picks one that fits 16 GB)** | Any entity it finds |
 | L4 Source comparison | Compares the lesson with the source chats and corrections | Any run of 6 or more consecutive words appears in a source; or any content word in the lesson is absent from the published sources and from the medical vocabulary list and appears in fewer than 7 patients' text |
-| L4c Meaning | Compares the meaning of the lesson with each source correction, using the local embedding model (added 2026-12-07 at the operator's choice, after M25). **Measured 2026-12-07 (M29): it does not separate rephrased rare facts from good lessons, so its limit is unset and it is not usable as designed** | The closeness to any one source correction is at or above a limit **(T)** |
+| L4c Approved guidance (R1-65) | Checks each complete draft sentence against current operator-approved sentences in the cited articles. A small phrase list accepts equivalent wording while preserving other words, numbers, and conditions. | A cited article has no current approved sentences, or a claim lacks support in its cited guidance |
 | L5 Group size | Counts distinct source patients of one user (D11, D19), not counting excluded patients; no one patient may supply more than half of the corrections | Fewer than **7** distinct patients, or one patient above half |
 
 L4 is the strongest layer because it does not depend on a detector recognising an identifier: a rare word cannot pass.
 
-M25 showed that a rare combination of facts, written in different words, passed every layer except the copied-word rule. L4c is the layer for that case. L3 is OpenMed (operator, 2026-12-07). The word lists are data files in `app/lib/lessons/data/`, and the word rule accepts a word with a common ending removed (a change from the rule measured in M25, measured again in the test set).
+M25 showed that rephrasing a rare combination of facts could evade copied-word detection. M29 found that comparing draft embeddings with the corrections did not separate those facts from clean lessons. That comparison remains disabled. OpenMed runs locally for L3. The word lists are data files in `app/lib/lessons/data/`, and L4 accepts words with common endings removed.
+
+**Review guidance.** In **Lessons → Approved guidance**, search the cached evidence by article title or ID. Select complete general-guidance sentences and save the selection. Leave out descriptions of individual cases. Drafting receives only those approved sentences under each citation. The lesson keeps the full citation link. A run with no approved guidance can be retried as soon as the operator saves a selection. Clearing a selection withdraws it. A refresh that changes the article text, title, or URL requires the operator to review the current version. Patient-derived lessons that lose approved support stay out of review and chat until their claims are supported again.
 
 **Lessons only from made-up benchmark cases (D22).** L5 does not apply, because no patient is a source. In L4, the rule for words found in 7 or more patients' text does not apply: every content word must be in the published sources or the medical vocabulary list. The rule against 6 consecutive words from a source still applies, with the cases as the source. L1 to L3 are unchanged. A lesson with any patient source, real or made-up, gets the full L4 and L5.
 
@@ -397,7 +399,7 @@ Phase 5 starts after Phases 1, 3 and 4. R1-48 is in v1 (D17).
 
 ## 14. Not decided here
 
-- The meaning-based layer L4c (section 7.1, M29: no limit separates rephrased rare facts from good lessons). Decided 2026-12-07: the drafting model (O4, Qwen3.5-9B Q4) and the de-identification tool (OpenMed).
+- Release validation of approved guidance on the intended evidence collection. The recreated-case implementation uses the approved excerpts in section 7.1, the drafting model selected in O4, and the offline OpenMed detector.
 - How to move from recreated cases to real patients' text (D26, 2026-12-07): a fork or a new version, decided by the operator after the mechanism passes its gates on recreated cases. Legal advice (D18) is an input to that decision, not a blocker of the build. Real patients stay excluded until then.
 - The clinician who reviews the 60 cases, and the date (Q14).
 - Backup handling and the encryption key design (Phase 8, R1-52 to R1-54).

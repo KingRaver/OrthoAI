@@ -77,7 +77,7 @@ function deps(over: DepsOverride = {}): TestDeps {
   const base: RoundDeps = {
     isIdle: () => true,
     corrections: () => corrections,
-    publishedFor: () => [{ id: 'ev_1', title: 'A published record about conservative care' }],
+    publishedFor: () => [{ id: 'ev_1', guidance: ['A published record about conservative care'] }],
     draft: async (prompt: string) => {
       prompts.push(prompt);
       return GOOD_REPLY('ev_1');
