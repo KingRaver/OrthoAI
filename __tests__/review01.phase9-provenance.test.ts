@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { enterTempApp, type Review01Env } from './helpers/review01-env';
 import { checkedLesson } from './helpers/checked-lesson';
+import { approveFixtureGuidance } from './helpers/approved-guidance';
 import { LessonStore } from '@/app/lib/lessons/store';
 import { approveLesson, editLesson } from '@/app/lib/lessons/approval';
 import { loadActiveLessons } from '@/app/lib/lessons/read';
@@ -17,6 +18,7 @@ beforeAll(async () => {
   env = enterTempApp();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   await memory.initializeStorage(); store = new LessonStore();
+  approveFixtureGuidance('published_1', 'Knee documentation rehearsal', [clean.situation, clean.advice, clean.reason]);
 });
 afterAll(() => { store.close(); memory.resetMemoryManagerForTests(); env.cleanup(); vi.restoreAllMocks(); });
 const read = (user: string) => loadActiveLessons(user, lessonHasEligibleSources).map(l => l.id);

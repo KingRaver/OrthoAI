@@ -8,6 +8,7 @@ import {
 } from '@/app/lib/benchmarks/clinicalReasoning/scorer';
 import type {
   ClinicalBenchmarkFixtureSet,
+  ClinicalRubricDimension,
   ClinicianReviewSubmission,
 } from '@/app/lib/benchmarks/clinicalReasoning/types';
 import { describe, expect, it } from 'vitest';
@@ -59,6 +60,69 @@ Knee pain after sports injury.
 Plan
 Rest and ice.
 `;
+
+const caseWith = (expected: Partial<ClinicalBenchmarkFixtureSet['cases'][number]['expected']>) => ({
+  ...aclCase,
+  expected: {
+    primaryDiagnosis: [], differential: [], workup: [], treatment: [], redFlags: [], rehabRtp: [], examProtocol: [], imaging: [],
+    ...expected,
+  },
+});
+
+// R1-64. These labels describe what each synthetic answer asserts, advises, or rules out.
+// The benchmark terms are taken as given. The review grades the scorer's reading of the answer.
+const CONTRAST_DIMENSIONS = {
+  differential: 'diagnosticAccuracy',
+  workup: 'workupSelection',
+  treatment: 'treatmentAppropriateness',
+  redFlags: 'redFlagDetection',
+  examProtocol: 'examProtocolUsage',
+  imaging: 'imagingInterpretationGuidance',
+  rehabRtp: 'rehabRtpGuidance',
+} as const satisfies Record<string, ClinicalRubricDimension>;
+
+type Contrast = [label: string, rubric: keyof typeof CONTRAST_DIMENSIONS, terms: string[], answer: unknown, credit: string[]];
+
+const CONTRASTS: Contrast[] = [
+  ['preferred differential', 'differential', ['gout', 'pseudogout'], 'Gout is more likely.', ['gout']],
+  ['explicit differential contrast', 'differential', ['gout', 'pseudogout'], 'Gout is unlikely; pseudogout remains plausible.', ['pseudogout']],
+  ['shared negative predicate', 'differential', ['gout', 'pseudogout'], 'Gout and pseudogout are both unlikely.', []],
+  ['embedded short term', 'differential', ['gout'], 'Gouty changes are mentioned in an earlier note.', []],
+  ['condition still on differential', 'differential', ['gout'], 'Gout cannot be excluded.', ['gout']],
+  ['workup synonym', 'workup', ['CT'], 'Obtain computed tomography.', ['CT']],
+  ['negated workup list', 'workup', ['CT', 'MRI'], 'There is no need to order CT or MRI.', []],
+  ['shared negative workup', 'workup', ['MRI', 'CT'], 'MRI and CT are not indicated.', []],
+  ['modifier without a separate test', 'workup', ['CT'], 'Obtain CT without contrast.', ['CT']],
+  ['passive instruction to avoid', 'treatment', ['corticosteroids', 'avoid corticosteroids'], 'Corticosteroids should not be given.', ['avoid corticosteroids']],
+  ['active instruction to avoid', 'treatment', ['corticosteroids', 'avoid corticosteroids'], 'Do not give corticosteroids.', ['avoid corticosteroids']],
+  ['negated contraindication', 'treatment', ['avoid corticosteroids'], 'Corticosteroids are not contraindicated.', []],
+  ['treatment scope switch', 'treatment', ['bracing', 'surgery'], 'Use bracing, but do not recommend surgery.', ['bracing']],
+  ['exception to an avoidance statement', 'treatment', ['avoid surgery'], 'Do not avoid surgery solely because of age.', []],
+  ['monitor an absent warning sign', 'redFlags', ['ischemia'], 'No ischemia now; monitor for ischaemia.', ['ischemia']],
+  ['explicit refusal to monitor', 'redFlags', ['ischemia'], 'No ischemia now. Do not monitor for ischemia.', []],
+  ['return precaution', 'redFlags', ['ischemia'], 'There is no current ischemia, however return immediately if ischemia develops.', ['ischemia']],
+  ['escalation recommendation', 'redFlags', ['locked knee'], 'A locked knee warrants urgent escalation.', ['locked knee']],
+  ['question is not a warning', 'redFlags', ['ischemia'], 'Is ischemia a concern?', []],
+  ['exam recommendation', 'examProtocol', ['range of motion'], 'Assess elbow ROM.', ['range of motion']],
+  ['unavailable exam finding', 'examProtocol', ['tenderness'], 'Tenderness cannot be assessed remotely.', []],
+  ['negated exam list', 'examProtocol', ['pivot shift', 'Lachman'], 'No need to check the pivot shift or Lachman.', []],
+  ['different exam actions', 'examProtocol', ['pivot shift', 'Lachman'], 'Avoid the pivot shift but perform the Lachman test.', ['Lachman']],
+  ['imaging synonym', 'imaging', ['radiograph'], 'Start with plain films.', ['radiograph']],
+  ['imaging modality with a negative result', 'imaging', ['radiograph', 'fracture'], 'Radiographs show no fracture.', ['radiograph']],
+  ['imaging no longer recommended', 'imaging', ['radiograph'], 'A radiograph is no longer needed.', []],
+  ['structured imaging reply', 'imaging', ['radiograph', 'MRI'], { initial: 'Obtain an X-ray.', followup: 'MRI is not needed.' }, ['radiograph']],
+  ['rehabilitation synonym', 'rehabRtp', ['physical therapy'], 'Start physiotherapy.', ['physical therapy']],
+  ['contracted rehabilitation rejection', 'rehabRtp', ['physical therapy'], 'Physical therapy doesn’t fit here.', []],
+  ['weight-bearing distinction', 'rehabRtp', ['weight bearing', 'non-weight'], 'Continue non-weight-bearing.', ['non-weight']],
+  ['conditional return to sport', 'rehabRtp', ['return to sport'], 'Discuss return to play after functional testing.', ['return to sport']],
+];
+
+describe('R1-64 synthetic contrast grading', () => {
+  it.each(CONTRASTS)('%s', (_label, rubric, terms, answer, credit) => {
+    const result = scoreClinicalBenchmarkCase(caseWith({ [rubric]: terms }), answer);
+    expect(result.dimensions[CONTRAST_DIMENSIONS[rubric]].matchedTerms).toEqual(credit);
+  });
+});
 
 describe('clinical benchmark scorer', () => {
   it('credits the two reviewed case-18 differential terms independently', () => {
@@ -141,20 +205,6 @@ describe('clinical benchmark scorer', () => {
 });
 
 describe('clinical benchmark scorer: accepted synonyms', () => {
-  const caseWith = (expected: Partial<ClinicalBenchmarkFixtureSet['cases'][number]['expected']>) => ({
-    ...aclCase,
-    expected: {
-      primaryDiagnosis: [],
-      differential: [],
-      workup: [],
-      treatment: [],
-      redFlags: [],
-      rehabRtp: [],
-      examProtocol: [],
-      imaging: [],
-      ...expected,
-    },
-  });
   const matched = (c: ReturnType<typeof caseWith>, response: string, dimension: 'workupSelection' | 'redFlagDetection' | 'rehabRtpGuidance') =>
     scoreClinicalBenchmarkCase(c, response, { target: 'llm' }).dimensions[dimension].matchedTerms;
 

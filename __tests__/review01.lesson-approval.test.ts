@@ -1,4 +1,5 @@
 import { checkedLesson } from './helpers/checked-lesson';
+import { approveFixtureGuidance } from './helpers/approved-guidance';
 // @vitest-environment node
 //
 // REVIEW_01 Phase 5 (R1-45, D10, D16): approval, edit, undo, and the staged autonomy policy.
@@ -210,6 +211,8 @@ describe('REVIEW_01 R1-45: the routes', () => {
   }
 
   it('lists pending, active and retired lessons with checks and a supporting count (never names), the policy, and flagged answers', async () => {
+    const { situation, advice, reason } = lesson();
+    approveFixtureGuidance('pmid_1', 'Knee documentation rehearsal', [situation, advice, reason]);
     const id = pending();
     store.recordCheck(id, 'privacy', true, null);
     const { modeAnalytics } = await import('@/app/lib/domain/modeAnalytics');

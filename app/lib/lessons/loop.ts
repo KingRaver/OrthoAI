@@ -33,7 +33,7 @@ export interface LoopCorrection {
 
 export interface PublishedRecord {
   id: string;
-  title: string;
+  guidance: readonly string[];
 }
 
 export interface TopicGroup {
@@ -95,9 +95,10 @@ export function groupByTopic(corrections: readonly LoopCorrection[]): TopicGroup
 
 /** The request for the drafting model: the recipe's instructions, then the sources and the corrections, which the recipe cannot touch. */
 export function composeDraftPrompt(recipe: StoredRecipe, group: TopicGroup, offered: readonly PublishedRecord[]): string {
-  const sources = offered.map(record => `- ${record.id}: ${record.title}`).join('\n');
+  const sources = offered.map(record => `- ${record.id}: ${record.guidance.join(' ')}`).join('\n');
   const corrections = group.corrections.map((c, i) => `${i + 1}. ${c.text.replace(/\s+/g, ' ').trim().slice(0, 600)}`).join('\n');
-  return `${recipe.template}\n\nSources:\n${sources}\n\nCorrections:\n${corrections}`;
+  const guidance = 'Use the approved guidance under Sources for every sentence in situation, advice and reason. Preserve conditions and limits. Use corrections only to choose the topic.';
+  return `${recipe.template}\n\n${guidance}\n\nSources:\n${sources}\n\nCorrections:\n${corrections}`;
 }
 
 export async function runRound(store: LessonStore, deps: RoundDeps, policy: AutonomyPolicy, options: RoundOptions): Promise<RoundResult> {

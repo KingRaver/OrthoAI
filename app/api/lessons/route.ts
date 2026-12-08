@@ -10,7 +10,8 @@ import { lessonSupport } from '@/app/lib/clinical/lessonSources';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { withLessonStore } from '@/app/lib/learning/forgetting';
 import { buildPrivacyContext, toDraftContext } from '@/app/lib/learning/privacyContext';
-import { copyReplacementSources, eligibleLessonSources } from '@/app/lib/learning/lessonEligibility';
+import { copyReplacementSources, eligibleLessonSources, lessonHasApprovedGuidance } from '@/app/lib/learning/lessonEligibility';
+import { lessonCitationLinks } from '@/app/lib/learning/guidance';
 import { approveAfterDrift, testEditedLesson } from '@/app/lib/learning/rounds';
 import { editLesson, policyFromEnv, rejectLesson, undoLesson } from '@/app/lib/lessons/approval';
 import { LessonStore, LessonStoreRefusal } from '@/app/lib/lessons/store';
@@ -22,9 +23,14 @@ export async function GET(request: Request) {
   await initializeStorage();
   const support = new Map(lessonSupport().map(row => [row.lessonId, row]));
   const body = withLessonStore(store => {
+    let withheldForGuidance = 0;
     // R1-53, Q14: a reviewer sees lessons and counts, never whose patients they came from.
     const present = (status: 'pending' | 'active' | 'retired') =>
-      store.listByStatus(status).map(stored => {
+      store.listByStatus(status).filter(lesson => {
+        if (lessonHasApprovedGuidance(lesson)) return true;
+        if (status !== 'retired') withheldForGuidance += 1;
+        return false;
+      }).map(stored => {
         const lesson = { ...stored };
         delete lesson.ownerUserId;
         return lesson;
@@ -33,9 +39,10 @@ export async function GET(request: Request) {
         checks: store.listChecks(lesson.id),
         driftChecks: store.listDriftChecks(lesson.id),
         audit: store.listAudit(lesson.id),
+        citations: lessonCitationLinks(lesson.sources),
         supportingPatients: lesson.origin === 'patients' ? support.get(lesson.id)?.patients ?? 0 : null,
       }));
-    return { pending: present('pending'), active: present('active'), retired: present('retired').slice(-20) };
+    return { pending: present('pending'), active: present('active'), retired: present('retired').slice(-20), withheldForGuidance };
   });
   let flagged: ReturnType<typeof modeAnalytics.listFlaggedAnswers> = [];
   try {
@@ -43,7 +50,7 @@ export async function GET(request: Request) {
   } catch {
     flagged = [];
   }
-  return NextResponse.json({ ...body, flaggedAnswers: flagged, autonomy: policyFromEnv() });
+  return NextResponse.json({ ...body, flaggedAnswers: flagged, autonomy: policyFromEnv(), canManageGuidance: auth.user.role === 'operator' });
 }
 
 export async function POST(req: NextRequest) {

@@ -67,6 +67,7 @@ describe.skipIf(process.env.PHASE10_CHROMA_LIVE !== '1')('Phase 10 with temporar
     const { lessonHasEligibleSources } = await import('@/app/lib/learning/lessonEligibility');
     const { retryLessonRechecks, withLessonStore } = await import('@/app/lib/learning/forgetting');
     const { loadActiveLessons } = await import('@/app/lib/lessons/read');
+    const { approveFixtureGuidance } = await import('./helpers/approved-guidance');
     const client = new ChromaClient({ host: '127.0.0.1', port });
     const collection = await client.getCollection({ name: 'orthoai_conversations' });
     const manager = memory.getMemoryManager();
@@ -76,6 +77,7 @@ describe.skipIf(process.env.PHASE10_CHROMA_LIVE !== '1')('Phase 10 with temporar
     const support = [person('First synthetic case'), person('Second synthetic case'), person('Third synthetic case')];
     const kept = person('Other clinician synthetic case', 'clinician-b');
     const separate = [person('Fourth synthetic case'), person('Fifth synthetic case'), person('Sixth synthetic case')];
+    approveFixtureGuidance('synthetic', 'Synthetic extension documentation', ['Synthetic situation.', 'Check extension.', 'Synthetic rationale.']);
     const makeLesson = (group: ReturnType<typeof person>[]) => withLessonStore(store => {
       const id = store.insertPendingLesson({ kind: 'clinical', origin: 'patients', bodyArea: 'knee', subspecialty: 'sports', situation: 'Synthetic situation.', advice: 'Check extension.', reason: 'Synthetic rationale.', sources: ['synthetic'] });
       store.setOwner(id, 'clinician-a');

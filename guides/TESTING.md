@@ -80,6 +80,10 @@ At `647b381` there are 18 files with 91 tests, all in `__tests__/`:
 
 No test covers an API route.
 
+## Lesson privacy replay
+
+Run `OPENMED_REAL=1 npm run test:run -- __tests__/review01.guidance-replay.test.ts` with the installed offline OpenMed model. The replay uses temporary SQLite databases, the production draft validator, synthetic articles with selected guidance, and 820 synthetic drafts. The release clinical benchmark remains a separate run.
+
 ## Clinical benchmarks
 
 The method and rubric are in [`specs/CLINICAL_REASONING_BENCHMARK.md`](../specs/CLINICAL_REASONING_BENCHMARK.md).

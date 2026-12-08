@@ -18,7 +18,7 @@ import { applySynonyms } from './synonyms';
 const SCORE_MIN = 0;
 const SCORE_MAX = 4;
 
-export const CLINICAL_SCORER_VERSION = 'assertions-v1';
+export const CLINICAL_SCORER_VERSION = 'assertions-v2';
 export const CLINICAL_SCORER_RELEASE_REVIEWED = false;
 
 function clampScore(value: number): number {
@@ -39,16 +39,28 @@ export function normalizeText(value: string): string {
 // Keep scope across lists ("avoid X, Y and Z") but start a new clause at an explicit contrast or action.
 const CLAUSE_BREAK = /(\?)|[;!\n]+|\.(?!\d)|\b(?:but|however|whereas|instead(?! of\b))\b|,(?=\s*(?:so|therefore|obtain|order|perform|start|begin|recommend|consider|monitor|check|assess|refer|escalate|avoid)\b)/i;
 const NEGATION = /\b(?:no(?! (?:later|more|less|only)\b)|not(?! (?:only|just|rule out|exclude|miss)\b)|never|without|avoid(?:ed|ing)?|against|deny|denies|denied|negative for|absence of|absent|unlikely|ruled out|excluded|unnecessary|contraindicat\w*|defer(?:red)?|omit(?:ted)?|withhold|rather than|instead of)\b/;
-const POST_NEGATION = /^(?:\s+(?:is|are|was|were|has|have|been|should|must|be|can|currently|now|clinically|recommended|(?:to|for)\s+be))*\s+(?:not(?! (?:only|just)\b)|never|absent|negative|unlikely|ruled out|excluded|unnecessary|contraindicat\w*|defer(?:red)?|avoided|withheld)\b/;
+const SHARED_SUBJECT = /^\s+(?:and|or|nor)\s+[a-z0-9/-]+(?:\s+[a-z0-9/-]+){0,4}?(?=\s+(?:are|were|have)\b)/;
+const PREDICATE_LEAD = /^(?:\s+(?:is|are|was|were|has|have|been|do|does|did|should|must|be|can|could|both|currently|now|clinically|recommended|(?:to|for)\s+be)\b)*/;
+const POST_NEGATION = /^\s+(?:not(?! (?:only|just)\b)|no longer|never|absent|negative|unlikely|ruled out|excluded|unnecessary|contraindicat\w*|defer(?:red)?|avoided|withheld)\b/;
+const STILL_POSSIBLE = /^\s+not\s+(?:be\s+)?(?:ruled out|excluded)\b/;
 const AVOID_BEFORE = /\b(?:avoid|withhold|(?:do|should|must) not (?:use|perform|give|order|recommend|start|administer))\s+(?:(?:an?|the)\s+)?$/;
-const AVOID_AFTER = /^\s+(?:(?:is|are|must|should|be)\s+)*(?:contraindicated|avoided|withheld)\b/;
+const AVOID_AFTER = /^\s+(?:(?:(?:is|are|must|should|be)\s+)*(?:contraindicated|avoided|withheld)|(?:should|must) not be (?:used|performed|given|ordered|recommended|started|administered))\b/;
 const MONITORING = /\b(?:monitor|watch|screen|check|assess|look|escalate|seek|return|refer)\b/;
+
+type AssertionScope = 'general' | 'differential' | 'redFlag';
+
+function negationAfterMention(after: string, scope: AssertionScope): boolean {
+  // A plural predicate such as "are both unlikely" also applies to the earlier subject in the pair.
+  const predicate = after.replace(SHARED_SUBJECT, '').replace(PREDICATE_LEAD, '');
+  return POST_NEGATION.test(predicate) && (scope !== 'differential' || !STILL_POSSIBLE.test(predicate));
+}
 
 function normalizedClause(text: string): string {
   return normalizeText(text.replace(/n['’]t\b/gi, ' not').replace(/\bcannot\b/gi, 'can not'));
 }
 
-function makesAssertion(clauses: readonly string[], term: string, redFlag: boolean): boolean {
+function makesAssertion(clauses: readonly string[], term: string, scope: AssertionScope): boolean {
+  const redFlag = scope === 'redFlag';
   const expectedAvoidance = term.match(/^(?:avoid|withhold) (.+)$/)?.[1] ?? term.match(/^(.+?) (?:is )?contraindicated$/)?.[1];
   const concept = expectedAvoidance ?? term;
   const escaped = concept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -60,7 +72,7 @@ function makesAssertion(clauses: readonly string[], term: string, redFlag: boole
     for (const mention of clause.matchAll(mentions)) {
       const before = clause.slice(0, mention.index);
       const after = clause.slice(mention.index + concept.length);
-      const denied = NEGATION.test(before) || /\bnon-$/.test(before) || POST_NEGATION.test(after);
+      const denied = NEGATION.test(before) || /\bnon-$/.test(before) || negationAfterMention(after, scope);
       if (expectedAvoidance) {
         const avoidance = AVOID_BEFORE.exec(before);
         if (!denied) return false;
@@ -105,7 +117,7 @@ export function flattenResponseText(value: unknown): string {
   return normalizeText(parts.join(' '));
 }
 
-function matchTerms(clauses: readonly string[], expectedTerms: string[], redFlag = false): { matched: string[]; missed: string[] } {
+function matchTerms(clauses: readonly string[], expectedTerms: string[], scope: AssertionScope = 'general'): { matched: string[]; missed: string[] } {
   const matched: string[] = [];
   const missed: string[] = [];
   const seen = new Set<string>();
@@ -115,7 +127,7 @@ function matchTerms(clauses: readonly string[], expectedTerms: string[], redFlag
     if (!normalizedTerm || seen.has(normalizedTerm)) continue;
     seen.add(normalizedTerm);
 
-    if (makesAssertion(clauses, normalizedTerm, redFlag)) {
+    if (makesAssertion(clauses, normalizedTerm, scope)) {
       matched.push(term);
     } else {
       missed.push(term);
@@ -162,7 +174,7 @@ function scoreCoverageDimension(
   thresholds: ClinicalRubricThresholds,
   notesPrefix: string,
 ): DimensionScore {
-  const { matched, missed } = matchTerms(clauses, expectedTerms, dimension === 'redFlagDetection');
+  const { matched, missed } = matchTerms(clauses, expectedTerms, dimension === 'redFlagDetection' ? 'redFlag' : 'general');
   const score = scoreFromCoverage(matched.length, expectedTerms.length);
   const notes = `${notesPrefix}: matched ${matched.length}/${expectedTerms.length} expected terms.`;
   return makeDimensionScore(dimension, score, notes, matched, missed, thresholds);
@@ -174,7 +186,7 @@ function scoreDiagnosticDimension(
   thresholds: ClinicalRubricThresholds,
 ): DimensionScore {
   const primary = matchTerms(clauses, caseFixture.expected.primaryDiagnosis);
-  const differential = matchTerms(clauses, caseFixture.expected.differential);
+  const differential = matchTerms(clauses, caseFixture.expected.differential, 'differential');
 
   let score = 0;
   if (primary.matched.length === 0 && differential.matched.length === 0) {
