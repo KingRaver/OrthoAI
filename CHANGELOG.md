@@ -1,5 +1,10 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 9: Landed lines)
+
+### Changed
+- `plans/REVIEW_01_REMEDIATION.md`: R1-57, R1-58 and R1-59 stamped `66fa5d4` (PR #81). R1-60's code landed in the same PR, but its box stays open until the live Chroma test runs. Documents only.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 9: lesson approval, ownership, encrypted storage)
 
 Tasks R1-57 to R1-60 of the [follow-up plan](plans/REVIEW_01_REMEDIATION.md#follow-up-remediation--2026-12-07). R1-60 is built but its live check has not run (Docker was paused), so its box stays open.
