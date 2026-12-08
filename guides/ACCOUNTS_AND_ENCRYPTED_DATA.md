@@ -63,7 +63,7 @@ All of `.data` (the SQLite databases, the lesson database, the vector database f
 
 | Command | What it does |
 |---------|--------------|
-| `npm run data:setup` | Makes a random key, stores it in the login Keychain (item `orthoai-data`), creates and mounts the image, and **copies** an existing `.data` into it. It never moves or deletes anything. It prints the key once |
+| `npm run data:setup` | Makes a random key, stores it in the login Keychain (item `orthoai-data`), creates and mounts the image, and **copies** an existing `.data` into it, then compares the copy with the original. It never moves or deletes anything. It prints the key once |
 | `npm run data:mount` | Mounts the image with the key from the Keychain and links `.data` to it. Refuses if `.data` is still a real folder |
 | `npm run data:unmount` | Unmounts it. Stop the app and the vector database first |
 | `npm run data:status` | Says whether the image, the key and the link are in place |
@@ -79,6 +79,8 @@ rm -rf .data.unencrypted-old
 ```
 
 Deleting the old folder on an SSD does not securely erase it. FileVault protects it at rest, as before.
+
+**What the copy does with links.** A symbolic link (for example the Python links in `.data/privacy-venv/bin`) is copied as a link with the same target, and the target is never opened or copied. `data:setup` prints how many files and links it copied, lists every link that points outside the data folder or to nothing, and then compares the copy with the original: every file (name and size) and every link (target) must match, and only the encryption marker may be extra. Contents are not compared. If anything differs it prints a warning, says not to move the original aside, and exits with an error; the key is still printed, because the image exists. Before 2026-12-08 links were skipped without a word, which left the privacy detector without its Python.
 
 **Vector database.** `npm run chroma-start` publishes `127.0.0.1:8000` only and refuses to run unless `.data` is on the image. It also checks an existing `chromadb` container before starting it (R1-60) and refuses one made by older instructions: a different image, a mount other than `.data/chroma` at `/data`, or a port published on every interface. Nothing is started or created when it refuses. Back up the old container's data, check the backup, and only then replace it: the steps are in [SETUP.md](SETUP.md#replacing-a-container-that-was-refused).
 
@@ -97,4 +99,4 @@ Check with `lsof -nP -iTCP -sTCP:LISTEN`: the app's port and `8000` must show `1
 
 ## Tests
 
-`__tests__/review01.auth-login.test.ts`, `auth-routes`, `auth-claim`, `ownership` and `encrypted-data`. The disk-image tests create a throw-away image with a throw-away key and run on macOS only; they are skipped on the Linux CI machine. The Keychain steps of `data:setup` have no automated test, because they would write to the real login Keychain. They were run by hand with a throw-away item name on 2026-12-07 (setup, mount, unmount, backup, remount, key loss), and the item was removed afterwards.
+`__tests__/review01.auth-login.test.ts`, `auth-routes`, `auth-claim`, `ownership`, `encrypted-data` and `data-copy` (the copy and its comparison, on plain folders, so it also runs on the Linux CI machine). The disk-image tests create a throw-away image with a throw-away key and run on macOS only; they are skipped on the Linux CI machine. The Keychain steps of `data:setup` have no automated test, because they would write to the real login Keychain. They were run by hand with a throw-away item name on 2026-12-07 (setup, mount, unmount, backup, remount, key loss), and the item was removed afterwards. The report and the copy were run once more by hand on 2026-12-08 with a fake `.data` holding an inside link, an outside link and a dangling link, a throw-away image and a throw-away item name, which were removed afterwards.

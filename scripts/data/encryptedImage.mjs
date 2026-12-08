@@ -80,22 +80,100 @@ export function linkDataFolder({ repoDir, dataDir }) {
   return 'linked';
 }
 
-/** Copy (never move) an existing data folder into the image. Returns the number of files copied. */
+/** True when a link's target, read as text and never opened, lies outside `root`. */
+function pointsOutside(root, linkPath, target) {
+  const relative = path.relative(root, path.resolve(path.dirname(linkPath), target));
+  return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
+}
+
+/**
+ * Copy (never move) an existing data folder into the image (R1-69).
+ *
+ * A symbolic link is copied as a link, with the same target text. The target is never opened, copied or followed, so
+ * nothing outside the folder is pulled into the image (the Python venv in `.data/privacy-venv` has links to the system
+ * Python). Before R1-69 every link was skipped without a word. Every link is now reported, and the ones that point
+ * outside the folder or nowhere are marked, so nothing is left out silently.
+ *
+ * Returns `{ files, links }`; each link is `{ path, target, outside, dangling }` with `path` relative to `from`.
+ */
 export function copyIntoImage({ from, dataDir }) {
-  let count = 0;
+  const root = path.resolve(from);
+  let files = 0;
+  const links = [];
   const walk = (src, dst) => {
     fs.mkdirSync(dst, { recursive: true });
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
       const s = path.join(src, entry.name);
       const d = path.join(dst, entry.name);
-      if (entry.isSymbolicLink()) continue; // never follow a link out of the folder
-      if (entry.isDirectory()) walk(s, d);
+      if (entry.isSymbolicLink()) {
+        const target = fs.readlinkSync(s);
+        fs.symlinkSync(target, d);
+        links.push({ path: path.relative(root, s), target, outside: pointsOutside(root, s, target), dangling: !fs.existsSync(s) });
+      } else if (entry.isDirectory()) walk(s, d);
       else {
         fs.copyFileSync(s, d);
-        count += 1;
+        files += 1;
       }
     }
   };
-  walk(from, dataDir);
-  return count;
+  walk(root, dataDir);
+  return { files, links };
+}
+
+/** Every file (with its size) and every link (with its target) under `root`, without following any link. */
+function inventoryOf(root) {
+  const files = new Map();
+  const links = new Map();
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      const key = path.relative(root, full);
+      if (entry.isSymbolicLink()) links.set(key, fs.readlinkSync(full));
+      else if (entry.isDirectory()) walk(full);
+      else files.set(key, fs.statSync(full).size);
+    }
+  };
+  walk(root);
+  return { files, links };
+}
+
+/**
+ * Compare the copy with the original: the same files (name and size) and the same links (name and target text).
+ * The only thing the copy may have extra is the encryption marker. File contents are not compared.
+ * Returns `{ ok, problems }`.
+ */
+export function compareCopy({ from, dataDir }) {
+  const original = inventoryOf(path.resolve(from));
+  const copy = inventoryOf(dataDir);
+  const problems = [];
+  for (const [name, size] of original.files) {
+    if (!copy.files.has(name)) problems.push(`missing file: ${name}`);
+    else if (copy.files.get(name) !== size) problems.push(`size differs: ${name}`);
+  }
+  for (const [name, target] of original.links) {
+    if (!copy.links.has(name)) problems.push(`missing link: ${name}`);
+    else if (copy.links.get(name) !== target) problems.push(`link target differs: ${name}`);
+  }
+  for (const name of copy.files.keys()) if (!original.files.has(name) && name !== ENCRYPTED_MARKER) problems.push(`extra file: ${name}`);
+  for (const name of copy.links.keys()) if (!original.links.has(name)) problems.push(`extra link: ${name}`);
+  return { ok: problems.length === 0, problems };
+}
+
+/** The lines `data:setup` prints about the copy. `ok` is false when the copy does not match the original. */
+export function describeCopy(copied, comparison) {
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const lines = [`Copied ${plural(copied.files, 'file')} and ${plural(copied.links.length, 'link')} from .data into the image. The original .data is still there, unencrypted.`];
+  const flagged = copied.links.filter(link => link.outside || link.dangling);
+  if (flagged.length > 0) {
+    lines.push(`${plural(flagged.length, 'link')} point outside the data folder or nowhere. They were copied as links, and nothing they point to was copied:`);
+    for (const link of flagged) lines.push(`  ${link.path} -> ${link.target}${link.dangling ? '  (points to nothing)' : ''}`);
+  }
+  if (comparison.ok) {
+    lines.push('Compared the copy with the original: every file (name and size) and every link (target) matches.');
+  } else {
+    lines.push('WARNING: the copy does not match the original. Do not move the original aside:');
+    for (const problem of comparison.problems.slice(0, 10)) lines.push(`  ${problem}`);
+    if (comparison.problems.length > 10) lines.push(`  ... and ${comparison.problems.length - 10} more`);
+  }
+  return { lines, ok: comparison.ok };
 }
