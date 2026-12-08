@@ -137,3 +137,9 @@ export function driftAfterApproval(lessonId: string, options: Pick<LearningRound
     () => ({ outcome: 'could_not_run' }) as DriftOutcome
   );
 }
+
+/** The paired with/without-lesson benchmark used for edited drafts as well as loop drafts. */
+export async function testEditedLesson(lesson: import('@/app/lib/lessons/store').StoredLesson) {
+  const cases = loadClinicalBenchmarkFixtures(`${process.cwd()}/app/lib/benchmarks/clinicalReasoning/cases.v2.draft.json`).cases as BenchmarkCase[];
+  return evaluateLessonTestCheck(await runLessonOnBenchmark(lesson, { cases, answer: makeBenchmarkAnswerer(getDefaultModel()), runs: 3 }), DEFAULT_TEST_CHECK);
+}

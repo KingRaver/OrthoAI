@@ -1,3 +1,4 @@
+import { assertEncryptedPath } from '../../app/lib/system/encryptedPaths.mjs';
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
@@ -186,7 +187,7 @@ export function loadClinicianReviews(reviewFile) {
 }
 
 export function openBenchmarkDb(dbPath = DEFAULT_DB_PATH) {
-  const resolved = path.resolve(dbPath);
+  const resolved = assertEncryptedPath(dbPath, { env: { ...process.env, ORTHOAI_REQUIRE_ENCRYPTED_DATA: process.env.ORTHOAI_REQUIRE_ENCRYPTED_DATA ?? 'true' } });
   const dir = path.dirname(resolved);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });

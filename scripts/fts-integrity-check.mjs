@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { assertEncryptedPath } from '../app/lib/system/encryptedPaths.mjs';
 
 import path from 'path';
 import { execFileSync } from 'child_process';
@@ -8,7 +9,7 @@ function resolveDbPath() {
   if (arg) {
     return path.resolve(arg.slice('--db='.length));
   }
-  return path.resolve(process.env.MEMORY_DB_PATH || path.join(process.cwd(), '.data', 'orthoai.db'));
+  return assertEncryptedPath(process.env.MEMORY_DB_PATH || path.join(process.cwd(), '.data', 'orthoai.db'), { env: { ...process.env, ORTHOAI_REQUIRE_ENCRYPTED_DATA: process.env.ORTHOAI_REQUIRE_ENCRYPTED_DATA ?? 'true' } });
 }
 
 function hasFlag(flag) {

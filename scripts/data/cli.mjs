@@ -13,6 +13,7 @@
 // way to open a backup, or the image after the Keychain item is lost.
 // Settings: ORTHOAI_DATA_IMAGE (default ~/OrthoAIData.sparsebundle), ORTHOAI_DATA_MOUNT (default ~/OrthoAIData).
 
+import { assertEncryptedData } from '../../app/lib/system/encryptedPaths.mjs';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -63,8 +64,8 @@ function keychainDelete() {
 /** The check the app makes too (app/lib/system/dataGuard.ts): .data resolves to a folder holding the marker, on another volume. */
 function dataIsOnImage() {
   try {
-    const real = fs.realpathSync(path.join(repoDir, '.data'));
-    return fs.existsSync(path.join(real, ENCRYPTED_MARKER)) && fs.statSync(real).dev !== fs.statSync(repoDir).dev;
+    assertEncryptedData({ env: { ...process.env, ORTHOAI_REQUIRE_ENCRYPTED_DATA: 'true' } });
+    return true;
   } catch {
     return false;
   }

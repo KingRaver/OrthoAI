@@ -163,13 +163,15 @@ CHROMA_PORT=8000
 
 ### 7. Start ChromaDB (Vector Store)
 
-> **Network exposure (changed 2026-12-07):** `npm run dev` and `npm run start` listen on `127.0.0.1` only, and every page and API route needs a signed-in user ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md)). A ChromaDB container made before this change is still published on every interface: remove it and recreate it once, as that guide says.
+> **Network exposure (changed 2026-12-07):** `npm run dev` and `npm run start` listen on `127.0.0.1` only, and every page and API route needs a signed-in user ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md)).
+
+Mount the encrypted data image (`npm run data:mount`), then:
 
 ```bash
-docker run -d --name chromadb -p 127.0.0.1:8000:8000 -v "$(pwd)/.data/chroma:/chroma/chroma" chromadb/chroma:latest
+npm run chroma-start
 ```
 
-Afterwards `npm run chroma-start` restarts that container with the same port setting. If a `chromadb` container already exists, do not remove it; follow [guides/SETUP.md](guides/SETUP.md#7-start-chromadb-vector-store).
+This creates a `chromadb` container from `chromadb/chroma:1.4.1` on `127.0.0.1:8000` with `.data/chroma` mounted at `/data`. If a `chromadb` container already exists, it is checked first and refused if its image, mount, data path or port differ. Do not remove an existing container until you have backed it up: see [guides/SETUP.md](guides/SETUP.md#replacing-a-container-that-was-refused).
 
 ### 8. Run the Application
 
@@ -227,7 +229,7 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
 | `npm run test:coverage` | Does not run: `@vitest/coverage-v8` is not declared |
-| `npm run chroma-start` | Start the ChromaDB container (a new one is published on `127.0.0.1` only; refuses to run unless `.data` is on the encrypted image) |
+| `npm run chroma-start` | Create or start the ChromaDB container. Refuses unless `.data` is on the encrypted image, and refuses an existing container whose image, mount, data path or port is not the expected one (R1-60) |
 | `npm run chroma-stop` | Stop ChromaDB container |
 | `npm run memory:fts:check` | Check full-text index integrity |
 | `npm run memory:fts:rebuild` | Rewrite the full-text index, after a backup |

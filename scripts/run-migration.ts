@@ -6,6 +6,7 @@ import { SQLiteStorage } from '../app/lib/memory/storage/sqlite';
 import path from 'path';
 
 async function runMigration() {
+  process.env.ORTHOAI_REQUIRE_ENCRYPTED_DATA ??= 'true';
   console.log('🔄 Running database migrations...\n');
 
   // Initialize database (this will run all migrations)

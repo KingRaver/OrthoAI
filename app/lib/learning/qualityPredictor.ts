@@ -4,6 +4,7 @@
  * Helps with confidence scoring and model selection
  */
 
+import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
 import sqlite3 from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
@@ -68,12 +69,13 @@ export class QualityPredictor {
   }
 
   private initDatabase() {
-    const dbDir = path.dirname(DB_PATH);
+    const guardedPath = assertEncryptedPath(DB_PATH);
+    const dbDir = path.dirname(guardedPath);
     if (!fs.existsSync(dbDir)) {
       fs.mkdirSync(dbDir, { recursive: true });
     }
 
-    this.db = sqlite3(DB_PATH);
+    this.db = sqlite3(guardedPath);
 
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS quality_history (

@@ -1,3 +1,4 @@
+import { checkedLesson } from './helpers/checked-lesson';
 // @vitest-environment node
 //
 // REVIEW_01 Phase 5 (D23): the drift guard in action. After a lesson is approved the benchmark runs with every active lesson in
@@ -47,7 +48,7 @@ async function standIn(c: BenchmarkCase, block: string): Promise<string> {
 const deps = (answer = standIn) => ({ cases: CASES, answer, runs: 1 });
 const approve = (advice: string) => {
   const id = store.insertPendingLesson(lesson(advice));
-  store.setStatus(id, 'active', 'operator', 'approved');
+  store.setStatus(checkedLesson(store, id), 'active', 'operator', 'approved');
   return id;
 };
 

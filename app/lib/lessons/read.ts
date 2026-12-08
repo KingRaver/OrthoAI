@@ -8,12 +8,16 @@ import { LessonStore, type StoredLesson } from './store';
  * R1-53, D19: a lesson drawn from patients reaches only the user whose patients support it. A benchmark or operator
  * lesson (no owner) reaches everyone. A lesson whose owner is someone else is never returned.
  */
-export function loadActiveLessons(userId: string): StoredLesson[] {
+export function loadActiveLessons(userId: string, hasEligibleSources: (lesson: StoredLesson) => boolean = () => false): StoredLesson[] {
   if (process.env.LESSONS_ENABLED === 'false') return [];
   let store: LessonStore | null = null;
   try {
     store = new LessonStore();
-    return store.listActiveLessons().filter(lesson => lesson.ownerUserId == null || lesson.ownerUserId === userId);
+    return store.listActiveLessons().filter(lesson => {
+      try { store!.assertChecksComplete(lesson.id); } catch { return false; }
+      if (lesson.origin === 'patients') return lesson.ownerUserId === userId && hasEligibleSources(lesson);
+      return (lesson.origin === 'benchmark' || lesson.origin === 'operator') && (lesson.ownerUserId == null || lesson.ownerUserId === userId);
+    });
   } catch {
     return [];
   } finally {

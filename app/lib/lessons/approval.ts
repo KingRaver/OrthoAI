@@ -13,6 +13,7 @@
 
 import { processDraft, type DraftContext } from './validator';
 import type { LessonStore, StoredLesson } from './store';
+import type { TestCheckVerdict } from './testCheck';
 
 export type AutonomyLevel = 0 | 1 | 2;
 
@@ -45,6 +46,7 @@ export interface CheckResult {
   name: string;
   passed: boolean;
   code?: string | null;
+  version?: string;
 }
 
 export type ReviewOutcome = { outcome: 'rejected'; failed: string } | { outcome: 'pending' } | { outcome: 'auto_approved'; level: AutonomyLevel };
@@ -68,13 +70,14 @@ export function submitForReview(
 ): ReviewOutcome {
   const lesson = store.getLesson(lessonId);
   if (!lesson || lesson.status !== 'pending') throw new Error('Only a pending lesson can be reviewed.');
-  for (const check of checks) store.recordCheck(lessonId, check.name, check.passed, check.code ?? null, now);
+  for (const check of checks) store.recordCheck(lessonId, check.name, check.passed, check.code ?? null, now, check.version);
   const failed = checks.find(check => !check.passed);
   if (failed || checks.length === 0) {
     // No checks at all counts as failing: a lesson is never approved because nothing ran.
     store.setStatus(lessonId, 'retired', 'system', `check_failed_${failed?.name ?? 'none_ran'}`, now);
     return { outcome: 'rejected', failed: failed?.name ?? 'none_ran' };
   }
+  try { store.assertChecksComplete(lessonId); } catch { return { outcome: 'pending' }; }
   const level = levelFor(lesson, allSourcesMadeUp, policy);
   const auto = level === 2 || (level === 1 && !isHighRisk(lesson));
   if (!auto) return { outcome: 'pending' };
@@ -88,7 +91,6 @@ export function submitForReview(
 
 /** The operator approves a pending lesson. Refused if any recorded check failed. */
 export function approveLesson(store: LessonStore, lessonId: string, now: Date = new Date()): void {
-  if (store.listChecks(lessonId).some(check => !check.passed)) throw new Error('A lesson that failed a check cannot be approved.');
   store.setStatus(lessonId, 'active', 'operator', 'approved', now);
 }
 
@@ -109,13 +111,16 @@ export interface LessonEdit {
 
 /**
  * The operator edits a lesson. The edit is a new draft: it goes through the format, the sources and the whole privacy check again.
- * If it passes, the new lesson is pending and the old one is retired; if not, nothing changes and the reason is returned.
+ * The old lesson remains usable until the checked replacement is approved. A failed replacement never takes over.
  */
 export async function editLesson(
   store: LessonStore,
   lessonId: string,
   edit: LessonEdit,
-  context: DraftContext,
+  context: DraftContext & {
+    copySources?: (newId: string, old: StoredLesson) => void;
+    testCheck?: (lesson: StoredLesson) => Promise<Pick<TestCheckVerdict, 'passed' | 'reasons'>>;
+  },
   now: Date = new Date()
 ): Promise<{ ok: true; id: string } | { ok: false; layer: string; code: string }> {
   const old = store.getLesson(lessonId);
@@ -129,8 +134,27 @@ export async function editLesson(
     source: old.sources,
     kind: old.kind,
   });
-  const result = await processDraft(store, reply, context, now);
+  const result = await processDraft(store, reply, { ...context, origin: old.origin }, now);
   if (!result.ok) return result;
-  store.setStatus(lessonId, 'retired', 'operator', 'replaced_by_edit', now);
+  store.setOwner(result.id, old.ownerUserId ?? null);
+  store.setReplacement(result.id, old.id);
+  try {
+    if (old.origin === 'patients' && !context.copySources) throw new Error('Missing source copier');
+    context.copySources?.(result.id, old);
+  } catch {
+    store.setStatus(result.id, 'retired', 'system', 'source_copy_failed', now);
+    return { ok: false, layer: 'sources', code: 'source_copy_failed' };
+  }
+  const replacement = store.getLesson(result.id)!;
+  const version = store.lessonVersion(result.id);
+  store.recordCheck(result.id, 'test_check', false, 'running', now, version);
+  try {
+    const verdict = await context.testCheck?.(replacement);
+    store.recordCheck(result.id, 'test_check', verdict?.passed === true, verdict ? verdict.reasons[0] ?? 'ok' : 'failed_to_run', new Date(), version);
+    if (!verdict?.passed) return { ok: false, layer: 'test_check', code: verdict?.reasons[0] ?? 'failed_to_run' };
+  } catch {
+    store.recordCheck(result.id, 'test_check', false, 'failed_to_run', new Date(), version);
+    return { ok: false, layer: 'test_check', code: 'failed_to_run' };
+  }
   return result;
 }

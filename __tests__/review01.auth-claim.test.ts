@@ -19,7 +19,7 @@ let env: Review01Env;
 let dbFile: string;
 
 function run(args: string[], input = `${TEST_PASSWORD}\n`) {
-  return spawnSync('node', [script, ...args], { cwd: env.dir, input, encoding: 'utf8', env: { ...process.env, MEMORY_DB_PATH: dbFile } });
+  return spawnSync('node', [script, ...args], { cwd: env.dir, input, encoding: 'utf8', env: { ...process.env, ORTHOAI_REQUIRE_ENCRYPTED_DATA: 'false', MEMORY_DB_PATH: dbFile } });
 }
 
 function sql<T = unknown>(query: string, ...params: unknown[]): T[] {
@@ -148,6 +148,7 @@ describe('R1-52: the account script', () => {
     const result = spawnSync('node', [script, 'create', 'dr.b', '--role', 'clinician', '--claim-existing', '--db', second, '--lessons-db', lessonsFile], {
       cwd: env.dir,
       input: `${TEST_PASSWORD}\n`,
+      env: { ...process.env, ORTHOAI_REQUIRE_ENCRYPTED_DATA: 'false' },
       encoding: 'utf8',
     });
     expect(result.status, result.stderr).toBe(0);

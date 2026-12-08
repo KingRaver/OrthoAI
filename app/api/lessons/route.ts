@@ -10,7 +10,8 @@ import { correctionsForLesson, lessonSupport } from '@/app/lib/clinical/lessonSo
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { withLessonStore } from '@/app/lib/learning/forgetting';
 import { buildPrivacyContext, toDraftContext } from '@/app/lib/learning/privacyContext';
-import { driftAfterApproval } from '@/app/lib/learning/rounds';
+import { copyReplacementSources, lessonHasEligibleSources } from '@/app/lib/learning/lessonEligibility';
+import { driftAfterApproval, testEditedLesson } from '@/app/lib/learning/rounds';
 import { approveLesson, editLesson, policyFromEnv, rejectLesson, undoLesson } from '@/app/lib/lessons/approval';
 import { LessonStore, LessonStoreRefusal } from '@/app/lib/lessons/store';
 import { makePrivacyCheck } from '@/app/lib/lessons/privacyStack';
@@ -55,7 +56,11 @@ export async function POST(req: NextRequest) {
   const { lessonId } = body;
   try {
     if (body.action === 'approve') {
-      withLessonStore(store => approveLesson(store, lessonId));
+      withLessonStore(store => {
+        const lesson = store.getLesson(lessonId);
+        if (lesson && !lessonHasEligibleSources(lesson)) throw new LessonStoreRefusal('This lesson cannot be approved: ownership or source provenance is incomplete.');
+        approveLesson(store, lessonId);
+      });
       void driftAfterApproval(lessonId); // D23: runs in the background; undoes the lesson if the benchmark got worse
     }
     else if (body.action === 'reject') withLessonStore(store => rejectLesson(store, lessonId));
@@ -67,7 +72,7 @@ export async function POST(req: NextRequest) {
       const old = withLessonStore(store => store.getLesson(lessonId));
       if (!old) return NextResponse.json({ error: 'lesson not found' }, { status: 404 });
       const sources = correctionsForLesson(lessonId);
-      const privacy = buildPrivacyContext({ sources, origin: old.origin === 'benchmark' ? 'benchmark' : 'patients' });
+      const privacy = buildPrivacyContext({ sources, origin: old.origin === 'patients' ? 'patients' : 'benchmark' });
       const open = new LessonStore();
       let outcome: Awaited<ReturnType<typeof editLesson>>;
       try {
@@ -75,7 +80,7 @@ export async function POST(req: NextRequest) {
           open,
           lessonId,
           { situation: body.situation!, advice: body.advice!, reason: body.reason! },
-          toDraftContext(old.sources, makePrivacyCheck(privacy))
+          { ...toDraftContext(old.sources, makePrivacyCheck(privacy)), copySources: copyReplacementSources, testCheck: testEditedLesson }
         );
       } finally {
         open.close();

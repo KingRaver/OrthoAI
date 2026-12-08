@@ -201,7 +201,7 @@ describe('REVIEW_01 D26: the learning product on recreated patients, start to fi
     const lesson = withLessonStore(store => {
       const active = store.listByStatus('active');
       expect(active).toHaveLength(1);
-      expect(store.listChecks(active[0].id).map(c => [c.checkName, c.passed])).toEqual([['format_and_privacy', true], ['test_check', true]]);
+      expect(store.listChecks(active[0].id).map(c => [c.checkName, c.passed])).toEqual([['format', true], ['sources', true], ['privacy', true], ['test_check', false], ['test_check', true]]);
       expect(store.listAudit(active[0].id).at(-1)).toMatchObject({ actor: 'schedule', reasonCode: 'auto_approved_level_2' });
       return active[0];
     });
