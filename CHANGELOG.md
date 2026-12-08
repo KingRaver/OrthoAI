@@ -1,5 +1,13 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 R1-69: data:setup keeps symlinks)
+
+### Fixed
+- **`npm run data:setup` no longer drops symbolic links silently (R1-69).** It skipped every link when copying `.data` onto the encrypted image, so the three Python links in `.data/privacy-venv/bin` were missing from the copy and the privacy detector would have had no Python. Links are now copied as links (same target text, the target is never opened or copied). The command prints how many files and links it copied, lists any link that points outside the data folder or to nothing, and compares the copy with the original (every file by name and size, every link by target). If anything differs it prints a warning, says not to move the original aside, and exits with an error; the key is still printed.
+
+### Added
+- `__tests__/review01.data-copy.test.ts` (9 tests, plain folders, no disk image). [guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md) and the plan (R1-69, under Phase 9) describe it.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (.gitignore: encrypted data layout)
 
 ### Fixed

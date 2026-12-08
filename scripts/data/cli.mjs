@@ -22,7 +22,9 @@ import path from 'node:path';
 import {
   ENCRYPTED_MARKER,
   attachImage,
+  compareCopy,
   copyIntoImage,
+  describeCopy,
   createImage,
   detachImage,
   isMounted,
@@ -94,14 +96,19 @@ async function main() {
     attachImage({ imagePath, passphrase, mountPoint });
     const dataDir = prepareDataFolder(mountPoint);
     const existing = path.join(repoDir, '.data');
-    let copied = 0;
+    let copied = null;
     const hasRealFolder = fs.existsSync(existing) && !fs.lstatSync(existing).isSymbolicLink();
     if (hasRealFolder) copied = copyIntoImage({ from: existing, dataDir });
     console.log(`Created ${imagePath} (AES-256, grows up to ${sizeMb / 1024} GB) and mounted it at ${mountPoint}.`);
     if (hasRealFolder) {
-      console.log(`Copied ${copied} files from .data into the image. The original .data is still there, unencrypted.`);
-      console.log('Check the copy, then move the original aside and run data:mount, and delete the old folder when you are sure:');
-      console.log('  mv .data .data.unencrypted-old && npm run data:mount');
+      const report = describeCopy(copied, compareCopy({ from: existing, dataDir }));
+      for (const line of report.lines) console.log(line);
+      if (report.ok) {
+        console.log('Check the copy, then move the original aside and run data:mount, and delete the old folder when you are sure:');
+        console.log('  mv .data .data.unencrypted-old && npm run data:mount');
+      } else {
+        process.exitCode = 1; // the key below is still printed: the image exists and its key must not be lost
+      }
     } else {
       console.log(`Linked .data -> ${linkDataFolder({ repoDir, dataDir })}`);
     }
