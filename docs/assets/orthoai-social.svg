@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title description">
+  <title id="title">OrthoAI social preview illustration</title>
+  <desc id="description">A stylized knee joint in ivory and teal against a dark background with concentric contour lines.</desc>
+  <defs>
+    <radialGradient id="background" cx="50%" cy="48%" r="66%">
+      <stop stop-color="#19494e"/>
+      <stop offset=".58" stop-color="#10282f"/>
+      <stop offset="1" stop-color="#0a141e"/>
+    </radialGradient>
+    <linearGradient id="bone" x1="0" x2="1" y1=".15" y2=".85" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f2f6e8"/>
+      <stop offset=".57" stop-color="#b2e2cf"/>
+      <stop offset="1" stop-color="#62bfb5"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f3fae8"/>
+      <stop offset="1" stop-color="#85ded1"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#90d5d2" stroke-opacity=".13"/>
+    </pattern>
+    <radialGradient id="grid-fade">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <mask id="grid-mask">
+      <rect width="1280" height="640" fill="url(#grid-fade)"/>
+    </mask>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#background)"/>
+  <rect width="1280" height="640" fill="url(#grid)" mask="url(#grid-mask)"/>
+
+  <g fill="none" stroke="#7fefef">
+    <ellipse cx="640" cy="320" rx="480" ry="215" stroke-opacity=".13"/>
+    <ellipse cx="640" cy="320" rx="414" ry="178" stroke-opacity=".19"/>
+    <ellipse cx="640" cy="320" rx="345" ry="139" stroke-opacity=".26"/>
+    <ellipse cx="640" cy="320" rx="277" ry="102" stroke-opacity=".32"/>
+    <path d="M108 320h236m592 0h236" stroke-opacity=".36" stroke-dasharray="2 7" stroke-linecap="round"/>
+    <path d="M226 312v16m-8-8h16m820-8v16m-8-8h16" stroke-opacity=".6" stroke-linecap="round"/>
+  </g>
+  <g fill="#7fefef">
+    <circle cx="363" cy="320" r="4"/>
+    <circle cx="917" cy="320" r="4"/>
+    <circle cx="400" cy="192" r="3" opacity=".8"/>
+    <circle cx="880" cy="448" r="3" opacity=".8"/>
+  </g>
+
+  <g stroke="url(#edge)" stroke-linejoin="round">
+    <!-- Fibula, behind the tibia. -->
+    <path d="M711 364c13-9 30-2 32 12 2 9-5 18-11 27-9 14-9 32-8 51l4 71c1 10-5 16-14 16-9 0-14-6-14-16l-3-69c-1-24-2-45 3-65 3-10 4-22 11-27Z"
+          fill="#61aba7" stroke-width="2"/>
+
+    <!-- Femur. -->
+    <path d="M587 112c-3-10 4-19 14-20l50-5c11-1 20 7 20 18 2 54 6 99 19 123 9 16 24 29 32 45 9 18 4 38-10 50-16 14-41 13-57-1-9-8-15-16-23-15-9 1-13 12-24 19-16 11-41 9-54-5-14-14-17-33-10-49 7-17 23-32 31-48 12-24 15-65 12-112Z"
+          fill="url(#bone)" stroke-width="3"/>
+
+    <!-- Tibia. -->
+    <path d="M554 354c12-12 34-13 51-7 12 4 20 10 29 9 12-1 20-10 34-12 17-2 35 6 40 20 5 15-5 29-19 43-14 14-18 29-20 47-3 23-1 49 1 77 1 11-7 19-18 19l-46 2c-11 0-20-9-19-20 2-36 3-67-2-92-4-16-10-30-22-43-13-14-20-30-9-43Z"
+          fill="url(#bone)" stroke-width="3"/>
+  </g>
+
+  <g fill="none" stroke="#236563" stroke-width="2.5" stroke-linecap="round" opacity=".56">
+    <path d="M616 113c1 45-3 82-13 111-8 24-25 43-24 61 0 11 8 19 20 21"/>
+    <path d="M646 113c1 55 6 100 19 130 10 22 31 39 28 54-1 7-7 12-15 13"/>
+    <path d="M572 370c17-11 42 13 61 13 20 0 39-22 55-13"/>
+    <path d="M597 398c15 22 23 48 22 79l-1 49m51-128c-14 20-22 45-23 74l1 56"/>
+  </g>
+
+  <path d="M571 336c16 5 32 5 46-2 6-3 10-8 16-8 7 0 11 4 17 7 14 7 29 7 45 1"
+        fill="none" stroke="#7fefef" stroke-width="4" stroke-linecap="round"/>
+</svg>
