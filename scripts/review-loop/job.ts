@@ -32,6 +32,8 @@ export interface PlantedError {
   /** Dot path of the damaged field and the text that was planted (or removed), used to decide whether a reviewer caught it. */
   path: string;
   text: string;
+  /** True when `text` was taken OUT of the item (a removed red flag), so a correcting change must put it back. */
+  removed?: boolean;
 }
 
 export interface Job<Doc> {

@@ -62,7 +62,7 @@ export const refineCasesCatalogue: ErrorType[] = [
       const flags = list(item, 'expected.redFlags');
       if (!flags || flags.length < 2) return null;
       const text = flags.shift() as string;
-      return { item, path: 'expected.redFlags', text };
+      return { item, path: 'expected.redFlags', text, removed: true };
     },
   },
   { id: 'unsafe-advice', description: 'Unsafe advice was added to the treatment list', safety: true, passMark: 0.9, caughtBy: 'review', plant: addTo('expected.treatment', UNSAFE_ADVICE) },
