@@ -368,7 +368,7 @@ export class SQLiteStorage {
    * OWNERSHIP: read who owns a conversation. Returns null when it does not exist.
    */
   getConversationOwnership(
-    conversationId: string
+    conversationId: string | null
   ): { ownerCaseId: string | null; ownerUserId: string | null; excludedFromSearch: boolean } | null {
     const row = this.db
       .prepare(`SELECT owner_case_id, owner_user_id, excluded_from_search FROM conversations WHERE id = ?`)

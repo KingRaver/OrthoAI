@@ -9,7 +9,7 @@
 
 ### Fixed
 
-- Removed legacy raw question text from search and retrieval metrics, and from the theme feedback store (R02-H2).
+- Removed legacy raw question text from search and retrieval metrics and the theme feedback store. FTS diagnostics log result counts, and mode analytics verify that the saved chat still belongs to the clinician (R02-H2, R02-H4).
 - Ad-hoc research no longer inherits the scheduled PubMed cursor. Chat and Knowledge report failed sources. SQLite searches treat uppercase `OR`, `AND` and `NOT` as literal terms (R02-H3, R02-H4).
 - The ensemble reports unknown agreement for a single answer and names unavailable models. Health checks include the configured second model. Answer latency comes from the server and quality scores come from votes (R02-H5, R02-H7).
 - Removed the JavaScript and Python chat executors and the Pyodide dependency (R02-H8).

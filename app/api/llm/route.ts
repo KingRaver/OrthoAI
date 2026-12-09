@@ -1,6 +1,6 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
-import { getMemoryManager } from '../../lib/memory';
+import { getMemoryManager, getStorage } from '../../lib/memory';
 import { getTools, executeTools } from '../../lib/tools';
 import { buildContextForLLMCall } from '../../lib/domain/contextBuilder';
 import { strategyManager } from '@/app/lib/strategy/manager';
@@ -257,6 +257,25 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     const detectedMode = llmContext.mode;
     const modeUsed = manualModeOverride || detectedMode || 'auto';
     const modeInteractionId = generateModeInteractionId();
+
+    const recordModeInteraction = async (modelUsed: string, responseTime: number, tokensUsed: number) => {
+      try {
+        // A no-store turn has no saved conversation. Recheck ownership at completion
+        // so a chat deleted while the model was running also produces no mode record.
+        const owner = getStorage().getConversationOwnership(activeConversationId);
+        if (owner?.ownerUserId !== auth.user.id) return;
+
+        await modeAnalytics.logInteraction({
+          id: modeInteractionId,
+          mode: modeUsed,
+          modelUsed,
+          responseTime,
+          tokensUsed,
+        });
+      } catch (error) {
+        console.warn('[ModeAnalytics] Error recording interaction:', error);
+      }
+    };
 
     // ============================================================
     // STRATEGY EXECUTION: Auto-select model and parameters
@@ -649,19 +668,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           }
         }
 
-        if (!noStore) {
-          try {
-            await modeAnalytics.logInteraction({
-              id: modeInteractionId,
-              mode: modeUsed,
-              modelUsed: answeringModel,
-              responseTime,
-              tokensUsed: workflowResult.tokensUsed,
-            });
-          } catch (error) {
-            console.warn('[ModeAnalytics] Error logging workflow interaction:', error);
-          }
-        }
+        await recordModeInteraction(answeringModel, responseTime, workflowResult.tokensUsed);
 
         return {
           content: answerText,
@@ -879,19 +886,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       }
     }
 
-    if (!noStore) {
-      try {
-        await modeAnalytics.logInteraction({
-          id: modeInteractionId,
-          mode: modeUsed,
-          modelUsed: model,
-          responseTime: nonStreamingResponseTime,
-          tokensUsed: nonStreamingTokensUsed,
-        });
-      } catch (error) {
-        console.warn('[ModeAnalytics] Error logging non-streaming interaction:', error);
-      }
-    }
+    await recordModeInteraction(model, nonStreamingResponseTime, nonStreamingTokensUsed);
 
     // Return response with conversation ID, auto-selected model, decision ID, and learning metadata
     type LlmResponsePayload = ChatCompletionMessage & {
@@ -1214,19 +1209,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                 }
               }
 
-              if (!noStore) {
-                try {
-                  await modeAnalytics.logInteraction({
-                    id: modeInteractionId,
-                    mode: modeUsed,
-                    modelUsed: model,
-                    responseTime,
-                    tokensUsed: Math.max(1, Math.ceil(fullContent.length / 4)),
-                  });
-                } catch (error) {
-                  console.warn('[ModeAnalytics] Error logging streaming interaction:', error);
-                }
-              }
+              await recordModeInteraction(model, responseTime, Math.max(1, Math.ceil(fullContent.length / 4)));
 
               if (DEBUG_METRICS) {
                 console.log(`[Metrics] LLM streaming latency: ${Date.now() - llmRequestStart}ms`);

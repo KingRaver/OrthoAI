@@ -310,6 +310,28 @@ describe('REVIEW_02 Phase 2 chat and evidence', () => {
     }
   });
 
+  it('H2 skips mode analytics when the saved chat is deleted during generation', async () => {
+    const manager = memoryModule.getMemoryManager();
+    const chat = manager.createConversation('Temporary fixture', 'qwen3.5-9b', null, 'test-user');
+    const fakeFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (String(url).endsWith('/chat/completions')) manager.deleteConversation(chat.id);
+      return fakeFetch(url, init);
+    });
+
+    const response = await ask('Synthetic question', { conversationId: chat.id });
+    expect(response.status).toBe(200);
+    const reply = await response.json();
+    expect(reply).toMatchObject({ content: 'an answer' });
+    expect(typeof reply.modeInteractionId).toBe('string');
+    const modes = new Database('.data/mode_analytics.db', { readonly: true });
+    try {
+      expect(modes.prepare('SELECT id FROM mode_interactions WHERE id = ?').get(reply.modeInteractionId)).toBeUndefined();
+    } finally {
+      modes.close();
+    }
+  });
+
   it('H3 searches unrelated topics without a minimum date even with an existing sync cursor', async () => {
     const { getClinicalKnowledgeBase } = await import('@/app/lib/knowledge/clinicalKnowledgeBase');
     const { PubMedClient } = await import('@/app/lib/knowledge/evidence/pubmedClient');

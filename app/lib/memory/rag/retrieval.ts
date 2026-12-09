@@ -787,7 +787,7 @@ export class ChromaRetrieval {
         .slice(0, limit);
 
       memoryDebug(
-        `[ChromaRetrieval] FTS search found ${merged.length} results for query: "${ftsQuery}"` +
+        `[ChromaRetrieval] FTS search found ${merged.length} results` +
         ` (messages=${messageResults.length}, chunks=${chunkResults.length})`
       );
 
