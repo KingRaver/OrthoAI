@@ -251,7 +251,8 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 | `npm run start` | Start production server on `127.0.0.1`. Same rules as `dev` |
 | `npm run auth:users -- <command>` | Create, disable, reset or list users (the only way to make an account) |
 | `npm run data:setup`, `data:mount`, `data:unmount`, `data:status`, `data:backup` | The encrypted data image |
-| `npm run lint` | Run ESLint **and rewrite files** (`--fix`). To check only, run `npx eslint .` |
+| `npm run lint` | Check files with ESLint |
+| `npm run lint:fix` | Apply ESLint autofixes |
 | `npm run type-check` | TypeScript type checking |
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |

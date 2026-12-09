@@ -11,7 +11,7 @@
 
 ## Test plan
 
-- [ ] `npx eslint .` (`npm run lint` passes `--fix` and rewrites files)
+- [ ] `npm run lint`
 - [ ] `npm run type-check`
 - [ ] `npm run test:run`
 - [ ] Manual verification (describe):

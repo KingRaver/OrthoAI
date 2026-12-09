@@ -1,5 +1,14 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-09 (REVIEW_02 Phase 1: critical fixes)
+
+### Fixed
+- `npm run lint` checks files in CI and locally. `npm run lint:fix` applies autofixes when requested (R02-C1).
+- Removed wildcard remote image hosts from the Next.js optimizer and removed the unused `ai` dependency (R02-C4).
+
+### Validation
+- Verified that workflow replies retain their conversation ID, that retrieval respects conversation scope with real Chroma, and that both the app and Chroma listen only on loopback. [REVIEW_02 Phase 1](plans/REVIEW_02_REMEDIATION.md#phase-1--critical).
+
 ## [Beta Testing Ongoing] - 2026-12-09 (REVIEW_01 Phase 12: review tooling and release record)
 
 ### Fixed

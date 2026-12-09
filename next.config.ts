@@ -17,7 +17,6 @@ const nextConfig: NextConfig = {
   ],
 
   images: {
-    remotePatterns: [{ protocol: 'https', hostname: '**' }],
     minimumCacheTTL: 3600
   },
 
@@ -41,7 +40,7 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  transpilePackages: ['ai', 'openai']
+  transpilePackages: ['openai']
 };
 
 export default nextConfig;
