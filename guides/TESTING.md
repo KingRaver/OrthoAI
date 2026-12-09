@@ -20,7 +20,8 @@ After switching Node versions, run `npm rebuild better-sqlite3`.
 | `npm run test` | Run Vitest in watch mode |
 | `npm run type-check` | `next typegen`, then `tsc --noEmit`; the first step makes the route types the check compares each API route against (R1-31) |
 | `npx eslint .` | Lint without changing files |
-| `npm run lint` | Lint **and rewrite files**: the script passes `--fix` |
+| `npm run lint` | Check files with ESLint using the same command as CI |
+| `npm run lint:fix` | Apply ESLint autofixes |
 | `npm run build` | Production build (`next build --webpack`) |
 
 Two other scripts do not work as defined:
@@ -39,7 +40,7 @@ Two other scripts do not work as defined:
 | Test | `npm run test:run` |
 | Build | `npm run build` with `NEXT_TELEMETRY_DISABLED=1` |
 
-Because the Lint job uses `--fix`, problems that ESLint can fix are fixed on the runner and do not fail the job.
+ESLint errors fail the Lint job. Use `npm run lint:fix` locally to apply available fixes.
 
 [`codeql.yml`](../.github/workflows/codeql.yml) analyzes JavaScript and TypeScript on pushes and pull requests to `main`, and every Monday at 04:23 UTC. It does not analyze Python.
 

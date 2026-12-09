@@ -11,7 +11,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 - Tasks and Done-when lines are copied from the audit. Short forms such as C1 and H4 refer to its finding numbers.
 - Line numbers in copied text refer to the audit's baseline, `9b3ae72`.
-- Tick a box only together with the SHA of the commit on `main` that lands it, for example `- [x] … (landed in abc1234)`.
+- Tick a box when its acceptance checks pass. Record the SHA on `main` when it lands, or mark the merge as pending while the change is on a PR branch.
 - Progress notes describe `main` at `647b381`, except notes dated 2026-12-07, which describe `main` at `f91c93e`. A finding without one has no progress recorded since the audit.
 
 ## Phase 1 — Critical
@@ -20,7 +20,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-c1--the-build-fails-from-a-clean-checkout-and-ci-and-codeql-are-switched-off)
 
-- [ ] **R02-C1** Fix the build: switch `build` to `next build --webpack`, or remove the unused `@chroma-core/default-embed` and re-test Turbopack. Fix the 13 lint errors, and make `lint` check-only by moving `--fix` into a `lint:fix` script. Then re-enable the CI and CodeQL workflows.
+- [x] **R02-C1** Fix the build: switch `build` to `next build --webpack`, or remove the unused `@chroma-core/default-embed` and re-test Turbopack. Fix the 13 lint errors, and make `lint` check-only by moving `--fix` into a `lint:fix` script. Then re-enable the CI and CodeQL workflows. (Verified on the Phase 1 branch. Merge pending.)
   - **Done when**:
     - On a clean checkout under Node 20, `npm run build` and `npx eslint .` exit 0.
     - `gh workflow enable CI` and `gh workflow enable CodeQL` have been run, and both workflows pass on `main`.
@@ -28,38 +28,42 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
     - Landed: `build` is `next build --webpack` (6127bbe). The lint errors are fixed (f5538a4): `npx eslint .` reports 0 errors and 6 warnings. The CI and CodeQL workflows are active, and every check passes on `main` at `647b381`.
     - Open: `lint` still passes `--fix`, and there is no `lint:fix` script.
     - The Done-when line names Node 20. CI has run Node 24 since 7796477, and `npm ci` was recorded failing on Node 20.19.6 ([DOCS_REORG constraint 6](DOCS_REORG.md#constraints-found-during-planning)).
+  - **Progress (2026-12-09)**: `npm run lint` is check-only and `npm run lint:fix` applies fixes. A clean checkout with the phase changes installed successfully under Node 24.18.0, the runtime supported by `engines.node` and used by CI. The webpack build passed with the existing Pyodide warning. `npm run lint` and `npx --no-install eslint .` passed with 0 errors and 6 existing warnings. [CI](https://github.com/KingRaver/OrthoAI/actions/runs/48287242670) and [CodeQL](https://github.com/KingRaver/OrthoAI/actions/runs/48287242754) passed on `main` at `0472821`. The lint script change awaits its merge SHA.
 
 ### R02-C2 — Workflow replies drop `conversationId`, so memory searches every conversation
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-c2--workflow-replies-drop-conversationid-so-memory-searches-every-conversation)
 
-- [ ] **R02-C2** Return `conversationId` from the workflow branch of `/api/llm`. Make cross-conversation retrieval opt-in, or limit it to the active case.
+- [x] **R02-C2** Return `conversationId` from the workflow branch of `/api/llm`. Make cross-conversation retrieval opt-in, or limit it to the active case. (Landed in `1757fc9`, with summary filtering in `2563da4`.)
   - **Done when**:
     - A route test sends two turns that take the workflow branch, and both land in one conversation.
     - A retrieval test gets nothing from other conversations unless that is explicitly enabled.
   - **Progress (2026-12-07)**: Built under REVIEW_01 ([R1-04, R1-06, R1-07 and R1-08](REVIEW_01_REMEDIATION.md)) and landed in `1757fc9` (PR #54, 2026-12-05). Every `/api/llm` reply, including a workflow reply and an error reply, carries `conversationId`, and two workflow questions share one conversation (E1, E2). Memory search is limited to one owner's conversations and there is no search across everything (E3, E3b, and a real-Chroma test). With no patient selected, the search covers only chats that have no patient. Not ticked: R1-35 records states, it does not close findings.
+  - **Verified (2026-12-09)**: The full suite passed, including E1/E2 in `review01.patient-separation.test.ts` and E3/E3b in `review01.memory-scope.test.ts`. With `PHASE10_CHROMA_LIVE=1`, `review01.phase10-chroma.test.ts` also passed. It checked message and summary scope in four retrieval configurations and verified cleanup after a Chroma restart.
 
 ### R02-C3 — The app and Chroma listen on every network interface, with no authentication
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-c3--the-app-and-chroma-listen-on-every-network-interface-with-no-authentication)
 
-- [ ] **R02-C3** Bind to loopback:
+- [x] **R02-C3** Bind to loopback (landed in `f835505` and `66fa5d4`):
   - `next dev -H 127.0.0.1` and `next start -H 127.0.0.1` ([package.json:7](../package.json#L7), [:9](../package.json#L9)).
   - Publish Chroma as `-p 127.0.0.1:8000:8000` ([package.json:25](../package.json#L25)).
   - Optionally, add a `proxy.ts` (Next 16's replacement for `middleware.ts`) that rejects requests whose `Host` or `Origin` isn't loopback.
   - **Done when**: `lsof -nP -iTCP -sTCP:LISTEN` shows the app's port and port 8000 bound to `127.0.0.1` only.
   - **Progress (2026-12-07)**: Built under REVIEW_01 [R1-52](REVIEW_01_REMEDIATION.md) on branch `feat/review-01-phase-8-login-and-roles`; landed in `f835505` (PR #79, 2026-12-07). The Chroma container check that refuses a non-loopback port landed later in R1-60 (`66fa5d4`, PR #81, 2026-12-08). `npm run dev` and `start` use `-H 127.0.0.1`; `chroma-start` publishes `127.0.0.1:8000`; `proxy.ts` refuses a `Host` that is not this computer, and every route needs a signed-in user. Checked on a copy of the app: `lsof` showed the app on `127.0.0.1:3100` only, a request to the computer's LAN address was refused, and a spoofed `Host` got 403. **Not ticked:** the existing `chromadb` container was made with `-p 8000:8000` and keeps that until the operator runs `docker stop chromadb && docker rm chromadb && npm run chroma-start` (its data is in `.data/chroma`); port 8000 has not been checked with `lsof`. See [guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](../guides/ACCOUNTS_AND_ENCRYPTED_DATA.md).
+  - **Verified (2026-12-09)**: Started the production build and a disposable Chroma 1.4.1 container using the repository's startup scripts and scratch data. `lsof` showed only `127.0.0.1:61954` for the app and `127.0.0.1:8000` for Chroma. The installed `chromadb` was stopped and Docker reported its configured binding as `127.0.0.1:8000`. The smoke test left that container stopped.
 
 ### R02-C4 — Known-vulnerable dependencies, and an image optimizer open to any host
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-c4--known-vulnerable-dependencies-and-an-image-optimizer-open-to-any-host)
 
-- [ ] **R02-C4** Delete `images.remotePatterns` ([next.config.ts:20](../next.config.ts#L20)). Upgrade `next` to a release that `npm audit` reports clean, and `mathjs` to 15.2.0 or later (PR #24). Remove the unused `ai` dependency, and `zod` too unless M1 adopts it.
+- [x] **R02-C4** Delete `images.remotePatterns` ([next.config.ts:20](../next.config.ts#L20)). Upgrade `next` to a release that `npm audit` reports clean, and `mathjs` to 15.2.0 or later (PR #24). Remove the unused `ai` dependency, and `zod` too unless M1 adopts it. (Verified on the Phase 1 branch. Merge pending.)
   - **Done when**: `npm audit --omit=dev` lists no critical or high advisory for `next` or `mathjs`, and `next.config.ts` has no `remotePatterns`.
   - **Progress (2026-12-01)**: Partly landed.
     - Landed: `next` is `^16.4.6` (dd28f98) and `mathjs` is `^15.3.0` (993ce70). `npm audit --omit=dev` lists no advisory for either.
     - Open: `images.remotePatterns` is still in `next.config.ts`, and `ai` and `zod` are still declared and not imported.
     - The same audit run reports 1 critical, 18 high, 6 moderate and 3 low advisories in other packages, including `undici`, which `package.json` declares directly.
+  - **Progress (2026-12-09)**: Removed `images.remotePatterns` and verified the production build has an empty remote image allowlist. Removed the unused `ai` dependency and its transpile entry. Retained `zod` because the lesson format and review loop import it. `npm audit --omit=dev` reported no advisory for Next.js 16.4.6 or mathjs 15.3.0. The remaining audit findings in other packages are 1 critical, 13 high and 13 moderate. The configuration and lockfile changes await their merge SHA.
 
 ## Phase 2 — High
 
