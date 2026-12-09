@@ -578,9 +578,7 @@ export class ChromaRetrieval {
 
       if (results.ids && results.ids.length > 0) {
         await collection.delete({ ids: results.ids });
-        memoryDebug(
-          `[ChromaRetrieval] Deleted ${results.ids.length} embeddings for conversation ${conversationId}`
-        );
+        memoryDebug(`[ChromaRetrieval] Deleted ${results.ids.length} conversation embeddings`);
       }
     } catch (error) {
       console.error('[ChromaRetrieval] Error deleting conversation embeddings:', error);
