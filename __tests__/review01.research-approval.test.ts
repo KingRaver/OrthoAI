@@ -7,7 +7,10 @@
 // stripped terms leave, and a refused or unavailable check sends nothing.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
+import Database from 'better-sqlite3';
+import { detectRedFlags } from '@/app/lib/clinical/decisionSupport';
+import type { PubMedClient as PubMed } from '@/app/lib/knowledge/evidence/pubmedClient';
 import { enterTempApp, type Review01Env } from './helpers/review01-env';
 import { decideRemote, proposeRemoteTerms } from '@/app/lib/learning/researchTerms';
 
@@ -17,6 +20,7 @@ vi.mock('@/app/lib/knowledge', () => ({ getKnowledgeManager: () => ({ search: as
 let env: Review01Env;
 let memoryModule: typeof import('@/app/lib/memory');
 let POST: (req: NextRequest) => Promise<Response>;
+let actualPubMedSearch: PubMed['search'];
 let sentOut: Array<{ source: string; query: string }>;
 let networkAttempts: string[];
 
@@ -45,6 +49,7 @@ beforeAll(async () => {
   // The two outbound clients are recorders.
   const { PubMedClient } = await import('@/app/lib/knowledge/evidence/pubmedClient');
   const { CochraneClient } = await import('@/app/lib/knowledge/evidence/cochraneClient');
+  actualPubMedSearch = PubMedClient.prototype.search;
   vi.spyOn(PubMedClient.prototype, 'search').mockImplementation(async (query: string) => {
     sentOut.push({ source: 'pubmed', query });
     return [] as never;
@@ -57,14 +62,14 @@ beforeAll(async () => {
   const { strategyManager } = await import('@/app/lib/strategy/manager');
   const { StrategyAnalytics } = await import('@/app/lib/strategy/analytics/tracker');
   let counter = 0;
-  vi.spyOn(strategyManager, 'executeStrategy').mockImplementation(async () => {
+  vi.spyOn(strategyManager, 'executeStrategy').mockImplementation(async (_strategy, _context, options) => {
     counter += 1;
     const decision = {
       id: `dec_research_${counter}`, strategyName: 'workflow', timestamp: new Date(), selectedModel: 'qwen3.5-9b', temperature: 0.3, maxTokens: 1000,
       streaming: false, enableTools: false, maxToolLoops: 0, reasoning: 'test', confidence: 0.9, complexityScore: 30,
       modelChain: { enabled: true, mergeStrategy: 'last', steps: [{ model: 'qwen3.5-9b', role: 'draft' }] }, metadata: {},
     };
-    await new StrategyAnalytics().logDecision(decision as never);
+    if (options?.recordDecision !== false) await new StrategyAnalytics().logDecision(decision as never);
     return decision as never;
   });
   POST = (await import('@/app/api/llm/route')).POST;
@@ -267,4 +272,173 @@ describe('R1-63: scheduled evidence approval at execution', () => {
     expect(await (await post({ action: 'processNext' })).json()).toMatchObject({ job: { status: 'completed' } });
     expect(sentOut.map(entry => entry.query)).toEqual([terms, 'orthopedic treatment outcomes']);
   });
+});
+
+
+describe('REVIEW_02 Phase 2 chat and evidence', () => {
+  const ask = (content: string, options: Record<string, unknown> = {}) => POST(new NextRequest('http://localhost/api/llm', {
+    method: 'POST',
+    body: JSON.stringify({ stream: false, useMemory: false, messages: [{ role: 'user', content }], ...options }),
+  }));
+
+  it.each([false, true])('H2 keeps a no-store turn out of storage with Memory set to %s', async useMemory => {
+    const db = memoryModule.getStorage().getDatabase();
+    const analytics = new Database('.data/strategy_analytics.db', { readonly: true });
+    const modes = new Database('.data/mode_analytics.db', { readonly: true });
+    try {
+      const count = (database: Database.Database, tables: string[]) => tables.map(table => database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get());
+      const snapshot = () => [
+        ...count(db, ['conversations', 'messages', 'search_queries', 'retrieval_metrics', 'embedding_metadata']),
+        ...count(analytics, ['strategy_decisions', 'strategy_outcomes']),
+        ...count(modes, ['mode_interactions']),
+      ];
+      const { RAGManager } = await import('@/app/lib/memory/rag');
+      const embed = vi.mocked(RAGManager.prototype.processMessageForRAG);
+      await memoryModule.getMemoryManager().waitForBackgroundIdle();
+      const before = snapshot();
+      const callsBefore = embed.mock.calls.length;
+      const response = await ask(QUESTION, { noStore: true, useMemory, researchMode: true, researchApproved: true });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ content: 'an answer', conversationId: null });
+      expect(await memoryModule.getMemoryManager().waitForBackgroundIdle()).toBe(true);
+      expect(embed).toHaveBeenCalledTimes(callsBefore);
+      expect(sentOut).toEqual([]);
+      expect(snapshot()).toEqual(before);
+    } finally {
+      analytics.close();
+      modes.close();
+    }
+  });
+
+  it('H2 skips mode analytics when the saved chat is deleted during generation', async () => {
+    const manager = memoryModule.getMemoryManager();
+    const chat = manager.createConversation('Temporary fixture', 'qwen3.5-9b', null, 'test-user');
+    const fakeFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (String(url).endsWith('/chat/completions')) manager.deleteConversation(chat.id);
+      return fakeFetch(url, init);
+    });
+
+    const response = await ask('Synthetic question', { conversationId: chat.id });
+    expect(response.status).toBe(200);
+    const reply = await response.json();
+    expect(reply).toMatchObject({ content: 'an answer' });
+    expect(typeof reply.modeInteractionId).toBe('string');
+    const modes = new Database('.data/mode_analytics.db', { readonly: true });
+    try {
+      expect(modes.prepare('SELECT id FROM mode_interactions WHERE id = ?').get(reply.modeInteractionId)).toBeUndefined();
+    } finally {
+      modes.close();
+    }
+  });
+
+  it('H3 searches unrelated topics without a minimum date even with an existing sync cursor', async () => {
+    const { getClinicalKnowledgeBase } = await import('@/app/lib/knowledge/clinicalKnowledgeBase');
+    const { PubMedClient } = await import('@/app/lib/knowledge/evidence/pubmedClient');
+    const knowledge = getClinicalKnowledgeBase();
+    const db = memoryModule.getStorage().getDatabase();
+    const cursor = db.prepare(`SELECT sync_cursor FROM knowledge_sources WHERE source_key = 'pubmed'`);
+    db.prepare(`UPDATE knowledge_sources SET sync_cursor = '2026-12-01' WHERE source_key = 'pubmed'`).run();
+    const urls: URL[] = [];
+    vi.mocked(PubMedClient.prototype.search).mockImplementationOnce(actualPubMedSearch).mockImplementationOnce(actualPubMedSearch);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      urls.push(new URL(url));
+      return Response.json({ esearchresult: { idlist: [] } });
+    }));
+    await knowledge.searchEvidence(QUESTION, { includeRemote: true, sourceKey: 'pubmed', remoteQuery: 'knee meniscal' });
+    await knowledge.searchEvidence('New Achilles injury', { includeRemote: true, sourceKey: 'pubmed', remoteQuery: 'achilles tendon' });
+    expect(urls.map(url => url.searchParams.get('term'))).toEqual(['knee meniscal', 'achilles tendon']);
+    expect(urls.every(url => !url.searchParams.has('mindate'))).toBe(true);
+    expect(cursor.get()).toEqual({ sync_cursor: '2026-12-01' });
+  });
+
+  it('H3 reports a failed remote source while still answering', async () => {
+    const { PubMedClient } = await import('@/app/lib/knowledge/evidence/pubmedClient');
+    vi.mocked(PubMedClient.prototype.search).mockRejectedValueOnce(new Error('Unavailable'));
+    const { status, json } = await chat(true);
+    expect(status).toBe(200);
+    expect(json.research).toMatchObject({ failedSources: ['pubmed'] });
+  });
+
+  it.each(['no fever, knee pain', 'denies numbness or weakness', 'medial compartment osteoarthritis', 'No saddle anesthesia or urinary retention. Back pain.'])('H6 leaves a red flag out for %s', complaint => {
+    expect(detectRedFlags({ complaint })).toEqual([]);
+  });
+
+  it('H6 adds a red-flag block when a later clause affirms saddle anesthesia and retention', async () => {
+    const response = await ask('No weakness, but new saddle anesthesia with urinary retention.');
+    expect(response.status).toBe(200);
+    const reply = await response.json();
+    expect(reply.redFlags).toEqual([expect.objectContaining({ id: 'rf-cauda-equina' })]);
+    expect(reply.content).toMatch(/^## Clinical red flags/);
+    expect(reply.content).toContain('Possible cauda equina syndrome');
+    const modelCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/chat/completions'));
+    expect(modelCalls.some(([, init]) => JSON.parse(String(init?.body)).messages[0].content.includes('Clinical red flags'))).toBe(true);
+  });
+
+  it('H7 records the same server-measured latency in both answer tables and ignores vote timings', async () => {
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const fakeFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) => {
+      if (String(url).endsWith('/chat/completions')) now += 900;
+      return fakeFetch(url, init);
+    });
+    try {
+      const response = await ask('A synthetic knee scenario');
+      expect(response.status).toBe(200);
+      const reply = await response.json();
+      const { POST: vote } = await import('@/app/api/feedback/route');
+      const feedback = await vote(new NextRequest('http://localhost/api/feedback', {
+        method: 'POST',
+        body: JSON.stringify({ decisionId: reply.decisionId, feedback: 'positive', responseTime: 1 }),
+      }));
+      expect(feedback.status).toBe(200);
+      const strategy = new Database('.data/strategy_analytics.db', { readonly: true });
+      const modes = new Database('.data/mode_analytics.db', { readonly: true });
+      try {
+        const outcome = strategy.prepare('SELECT response_time_ms, response_quality, user_feedback FROM strategy_outcomes WHERE decision_id = ? ORDER BY rowid').all(reply.decisionId);
+        expect(outcome).toEqual([
+          { response_time_ms: 900, response_quality: null, user_feedback: null },
+          expect.objectContaining({ response_time_ms: null, user_feedback: 'positive' }),
+        ]);
+        expect(modes.prepare('SELECT response_time_ms, response_quality FROM mode_interactions WHERE id = ?').get(reply.modeInteractionId)).toEqual({ response_time_ms: 900, response_quality: null });
+      } finally {
+        strategy.close();
+        modes.close();
+      }
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
+it('R02-H5 reports a missing or offline second model without recording agreement', async () => {
+  const { getDefaultModel } = await import('@/app/lib/llm/config');
+  const { EnsembleWorkflow } = await import('@/app/lib/strategy/workflows/ensemble');
+  const { getSystemHealthSnapshot } = await import('@/app/lib/system/health');
+  const { GET: health } = await import('@/app/api/health/route');
+  const { LocalEmbeddings } = await import('@/app/lib/memory/rag/embeddings');
+  const embeddings = vi.spyOn(LocalEmbeddings.prototype, 'checkModelAvailability').mockResolvedValue(true);
+  vi.stubEnv('LLM_SECOND_MODEL', 'second-model');
+  vi.stubEnv('LLM_BASE_URL_SECOND_MODEL', '');
+  vi.stubEnv('MODEL_ENDPOINTS', '{}');
+  try {
+    const defaultModel = getDefaultModel();
+    const config = { enabled: true, models: [defaultModel, 'second-model'], votingStrategy: 'majority' as const };
+    const run = () => EnsembleWorkflow.executeEnsemble(config, [{ role: 'user', content: 'Synthetic question' }], 'Synthetic question');
+    const unconfigured = await run();
+    expect(unconfigured).toMatchObject({ modelAgreement: null, confidence: null, failedModels: ['second-model'], voteBreakdown: { lowConsensus: true } });
+    const secondUrl = 'http://127.0.0.1:19823/v1';
+    vi.stubEnv('LLM_BASE_URL_SECOND_MODEL', secondUrl);
+    const fakeFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((url, init) =>
+      String(url).startsWith(secondUrl) ? Promise.reject(new Error('Offline test server')) : fakeFetch(url, init)
+    );
+    expect(await run()).toMatchObject({ modelAgreement: null, failedModels: ['second-model'], voteBreakdown: { lowConsensus: true } });
+    expect((await getSystemHealthSnapshot()).subsystems.llm).toMatchObject({ status: 'degraded', details: { secondary: { model: 'second-model', status: 'down' } } });
+    expect(await (await health(new Request('http://localhost/api/health'))).json()).toMatchObject({ status: 'degraded' });
+  } finally {
+    embeddings.mockRestore();
+    vi.unstubAllEnvs();
+  }
 });

@@ -1,6 +1,6 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
-import { getMemoryManager } from '../../lib/memory';
+import { getMemoryManager, getStorage } from '../../lib/memory';
 import { getTools, executeTools } from '../../lib/tools';
 import { buildContextForLLMCall } from '../../lib/domain/contextBuilder';
 import { strategyManager } from '@/app/lib/strategy/manager';
@@ -18,7 +18,6 @@ import type { ChatCompletionMessageFunctionToolCall } from 'openai/resources/cha
 import type { ChatCompletionMessage } from 'openai/resources/chat/completions';
 import type { ClinicalReferenceItem, EvidenceRecord } from '@/app/lib/knowledge/phase5Types';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
-import { qualityPredictor } from '@/app/lib/learning/qualityPredictor';
 import {
   applyMemoryRuntimePreferencesToEnv,
   getMemoryRuntimePreferencesFromEnv,
@@ -48,6 +47,7 @@ import { buildLessonBlock } from '@/app/lib/lessons/promptBlock';
 import { lessonHasEligibleSources } from '@/app/lib/learning/lessonEligibility';
 import { loadActiveLessons, loadLessonWeights } from '@/app/lib/lessons/read';
 import { noteChatActivity } from '@/app/lib/learning/scheduler';
+import { detectRedFlags } from '@/app/lib/clinical/decisionSupport';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
@@ -61,26 +61,6 @@ function truncateText(value: string, maxLength = 520): string {
 
 function generateModeInteractionId(): string {
   return `mode_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-}
-
-async function computeInitialQuality(
-  strategyDecision: StrategyDecision | null,
-  model: string,
-  temperature: number,
-  maxTokens: number,
-  enableTools: boolean,
-  fallback: number
-): Promise<number> {
-  const rawTheme = strategyDecision?.metadata?.detectedTheme;
-  const theme = typeof rawTheme === 'string' ? rawTheme : undefined;
-  const complexity = strategyDecision?.complexityScore;
-  if (!theme || complexity === undefined) return fallback;
-  try {
-    const prediction = await qualityPredictor.predictQuality(theme, complexity, model, temperature, maxTokens, enableTools);
-    return prediction.predictedQuality;
-  } catch {
-    return fallback;
-  }
 }
 
 const openai = new OpenAI({
@@ -104,7 +84,6 @@ async function describeFailure(
     try {
       await strategyManager.logOutcome(strategyDecision.id, {
         decisionId: strategyDecision.id,
-        responseQuality: 0,
         responseTime: Date.now() - strategyStartTime,
         tokensUsed: 0,
         errorOccurred: true,
@@ -143,6 +122,8 @@ export async function POST(req: NextRequest) {
   let completionDeferred = false;
   // Declare strategy variables outside try block for error handling
   let strategyDecision: StrategyDecision | null = null;
+  let noStore = false;
+  let redFlagBlock = '';
   let strategyStartTime = Date.now();
   // Declared outside the try block so error replies can carry it (R1-08).
   let currentConversationId: string | null = null;
@@ -156,6 +137,7 @@ export async function POST(req: NextRequest) {
     }
 
     const requestBody = await req.json();
+    noStore = requestBody.noStore === true;
     // R1-29: the reply is streamed as events only when the client asks for it explicitly.
     const wantsEventStream = requestBody.stream === true;
     const {
@@ -184,7 +166,7 @@ export async function POST(req: NextRequest) {
     }
     const manualModeOverride = parsedMode;
 
-    if (memoryPreferences && typeof memoryPreferences === 'object') {
+    if (!noStore && memoryPreferences && typeof memoryPreferences === 'object') {
       const normalizedMemoryPreferences = normalizeMemoryRuntimePreferences(
         memoryPreferences as Partial<MemoryRuntimePreferences>,
         getMemoryRuntimePreferencesFromEnv()
@@ -195,7 +177,7 @@ export async function POST(req: NextRequest) {
     // Initialize with requested values (may be overridden by strategy)
     let model: string = requestedModel;
     let stream = requestedStream;
-    let enableTools = requestedEnableTools;
+    let enableTools = !noStore && requestedEnableTools;
 
     const memory = getMemoryManager();
 
@@ -208,7 +190,7 @@ export async function POST(req: NextRequest) {
 
     // R1-04: refuse a patient/conversation mismatch before anything is saved,
     // searched or sent to a model.
-    currentConversationId = conversationId;
+    currentConversationId = noStore ? null : conversationId;
     const scope = validateChatScope(auth.user.id, caseId, conversationId);
     if (!scope.ok) {
       return NextResponse.json(
@@ -219,7 +201,7 @@ export async function POST(req: NextRequest) {
     const patientCase = scope.patientCase;
 
     // Create conversation if needed. R1-03: conversation, owner and link are one transaction.
-    if (!currentConversationId) {
+    if (!noStore && !currentConversationId) {
       const conversation = memory.createConversation(
         `Chat - ${new Date().toLocaleString()}`,
         model,
@@ -228,12 +210,18 @@ export async function POST(req: NextRequest) {
       );
       currentConversationId = conversation.id;
     }
-    const activeConversationId: string = currentConversationId;
+    const activeConversationId = currentConversationId;
 
     // ============================================================
     // CONTEXT BUILDING: Build domain-aware system prompt
     // ============================================================
     const lastUserMessage = messages[messages.length - 1];
+    const redFlags = lastUserMessage?.role === 'user' && typeof lastUserMessage.content === 'string'
+      ? detectRedFlags({ complaint: lastUserMessage.content })
+      : [];
+    redFlagBlock = redFlags.length
+      ? `## Clinical red flags\n\n${redFlags.map(flag => `- **${flag.title}.** ${flag.action}`).join('\n')}\n\n`
+      : '';
 
     // Build context with domain detection
     const llmContext = await buildContextForLLMCall(
@@ -244,7 +232,9 @@ export async function POST(req: NextRequest) {
 
     // Get base system prompt from domain context
     // R02-M3: the system prompt is the standing instructions only. Retrieved text goes in a context message.
-    const basePrompt = llmContext.systemPrompt + `
+    const basePrompt = llmContext.systemPrompt + (redFlagBlock
+      ? `\n\n${redFlagBlock}Address these possible urgent findings first and avoid delaying escalation.\n`
+      : '') + `
 
 Responses should be thorough and explanatory. Be clinically decisive and structured, but include full reasoning, differential considerations, and step-by-step justification. Prefer: Assessment → Recommendation → Reasoning → Next Steps.
 State level of evidence and uncertainty when relevant. If key details are missing, include 1-3 targeted clarifying questions.
@@ -260,13 +250,32 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // safely (whole blocks, least important first) and reported. The base prompt is never cut.
     const promptBlocks: PromptBlock[] = [];
     // R1-51: what, if anything, left this computer for the evidence search. Terms only; reported with the answer.
-    let research: { remote: boolean; terms: string[]; needsApproval: boolean } | null = null;
+    let research: { remote: boolean; terms: string[]; needsApproval: boolean; failedSources: string[] } | null = null;
 
     let temperature = llmContext.temperature;
     let maxTokens = llmContext.maxTokens;
     const detectedMode = llmContext.mode;
     const modeUsed = manualModeOverride || detectedMode || 'auto';
     const modeInteractionId = generateModeInteractionId();
+
+    const recordModeInteraction = async (modelUsed: string, responseTime: number, tokensUsed: number) => {
+      try {
+        // A no-store turn has no saved conversation. Recheck ownership at completion
+        // so a chat deleted while the model was running also produces no mode record.
+        const owner = getStorage().getConversationOwnership(activeConversationId);
+        if (owner?.ownerUserId !== auth.user.id) return;
+
+        await modeAnalytics.logInteraction({
+          id: modeInteractionId,
+          mode: modeUsed,
+          modelUsed,
+          responseTime,
+          tokensUsed,
+        });
+      } catch (error) {
+        console.warn('[ModeAnalytics] Error recording interaction:', error);
+      }
+    };
 
     // ============================================================
     // STRATEGY EXECUTION: Auto-select model and parameters
@@ -283,8 +292,9 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           conversationHistory: prepareHistory(messages, 10),
           manualModeOverride,
           manualModelOverride: requestedModel,
-          conversationId: currentConversationId
-        }
+          conversationId: activeConversationId ?? undefined
+        },
+        { recordDecision: !noStore }
       );
 
       // Override with strategy decision
@@ -295,7 +305,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         ? requestedStream
         : false;
       // R02-M3: the user's Tools toggle gates tools; the strategy can only allow them, never force them on.
-      enableTools = requestedEnableTools && strategyDecision.enableTools;
+      enableTools = !noStore && requestedEnableTools && strategyDecision.enableTools;
 
       const strategyTime = Date.now() - strategyStartTime;
       console.log(`[Strategy] Decision made in ${strategyTime}ms:`, {
@@ -312,7 +322,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // ============================================================
     // MEMORY AUGMENTATION: Retrieve past context
     // ============================================================
-    const useMemory = requestedUseMemory;
+    const useMemory = !noStore && requestedUseMemory;
     // Augment prompt with memory if enabled and this is a user message
     if (useMemory && lastUserMessage?.role === 'user') {
       try {
@@ -401,7 +411,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       }
 
       promptBlocks.push({ label: 'patient case', text: caseContext, priority: 100, required: true });
-      console.log(`[Case] Injected context for case: ${patientCase.title}`);
+      console.log('[Case] Injected patient context');
     }
 
     // ============================================================
@@ -419,6 +429,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         const knowledgeResults = await km.search(auth.user.id, query, {
           limit: 3,
           condition: activeCaseConditionHint,
+          lexicalOnly: noStore,
         });
         const shouldIncludeEvidence = detectedMode === 'evidence-brief' ||
           manualModeOverride === 'evidence-brief' ||
@@ -430,12 +441,13 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         if (shouldIncludeEvidence) {
           // R1-51 (D14): the question is cut down to medical terms and sent only after approval. Without approval, or if the check
           // cannot run, the search uses the local records only.
-          const remote = researchMode ? decideRemote(query, researchApproved === true) : null;
-          if (remote) research = { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval };
+          const remote = researchMode && !noStore ? decideRemote(query, researchApproved === true) : null;
+          if (remote) research = { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval, failedSources: [] };
           evidenceResults = await clinicalKnowledge.searchEvidence(query, {
             limit: researchMode ? 6 : 4,
             includeRemote: Boolean(remote?.send),
             remoteQuery: remote?.remoteQuery,
+            onRemoteFailure: source => research?.failedSources.push(source),
             minEvidenceLevel: 'level-4'
           });
         }
@@ -571,10 +583,10 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // ============================================================
     // SAVE USER MESSAGE TO MEMORY
     // ============================================================
-    if (lastUserMessage?.role === 'user') {
+    if (activeConversationId && lastUserMessage?.role === 'user') {
       try {
         await memory.saveMessage(
-          currentConversationId,
+          activeConversationId,
           'user',
           lastUserMessage.content
         );
@@ -605,18 +617,18 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           lastUserMessage?.content || '',
           run
         );
+        const responseTime = Date.now() - strategyStartTime;
         if (DEBUG_METRICS) {
           console.log(`[Metrics] Workflow latency: ${Date.now() - workflowStart}ms`);
         }
 
         // Log workflow outcome. A logging failure must never discard a finished
         // answer or start a second model call (R1-13).
-        if (strategyDecision.id) {
+        if (!noStore && strategyDecision.id) {
           try {
             await strategyManager.logOutcome(strategyDecision.id, {
               decisionId: strategyDecision.id,
-              responseQuality: 0.9, // Workflows generally produce high quality
-              responseTime: Date.now() - strategyStartTime,
+              responseTime,
               tokensUsed: workflowResult.tokensUsed,
               errorOccurred: false,
               retryCount: 0,
@@ -633,7 +645,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           : 'failedSteps' in workflowResult.workflowMetadata
             ? workflowResult.workflowMetadata.failedSteps
             : [];
-        let answerText = workflowResult.response;
+        let answerText = redFlagBlock + workflowResult.response;
         if (failedSteps.length > 0) {
           answerText += `\n\n> Note: some checks did not run (${failedSteps.map(step => step.role).join(', ')}).`;
         }
@@ -642,30 +654,21 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         // model call. The answering model is saved, not the requested one.
         const answeringModel = workflowResult.answeringModel || strategyDecision.selectedModel;
         let saveWarning: string | undefined;
-        try {
-          await memory.saveMessage(activeConversationId, 'assistant', answerText, {
-            model_used: answeringModel,
-          });
-        } catch (saveError) {
-          logger.warn('Workflow answer could not be saved', {
-            conversationId: currentConversationId,
-            error: saveError instanceof Error ? saveError.message : String(saveError),
-          }, 'llm-route');
-          saveWarning = 'This answer could not be saved to the conversation history.';
+        if (activeConversationId) {
+          try {
+            await memory.saveMessage(activeConversationId, 'assistant', answerText, {
+              model_used: answeringModel,
+            });
+          } catch (saveError) {
+            logger.warn('Workflow answer could not be saved', {
+              conversationId: currentConversationId,
+              error: saveError instanceof Error ? saveError.message : String(saveError),
+            }, 'llm-route');
+            saveWarning = 'This answer could not be saved to the conversation history.';
+          }
         }
 
-        try {
-          await modeAnalytics.logInteraction({
-            id: modeInteractionId,
-            mode: modeUsed,
-            modelUsed: strategyDecision.selectedModel,
-            responseQuality: await computeInitialQuality(strategyDecision, strategyDecision.selectedModel, temperature, maxTokens, enableTools, 0.9),
-            responseTime: Date.now() - strategyStartTime,
-            tokensUsed: workflowResult.tokensUsed,
-          });
-        } catch (error) {
-          console.warn('[ModeAnalytics] Error logging workflow interaction:', error);
-        }
+        await recordModeInteraction(answeringModel, responseTime, workflowResult.tokensUsed);
 
         return {
           content: answerText,
@@ -676,9 +679,10 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           contextNote,
           lessonsUsed,
           research,
+          redFlags,
           workflowMetadata: workflowResult.workflowMetadata,
-          decisionId: strategyDecision.id,
-          modeInteractionId,
+          decisionId: noStore ? undefined : strategyDecision.id,
+          modeInteractionId: noStore ? undefined : modeInteractionId,
           metadata: {
             detectedTheme: strategyDecision.metadata?.detectedTheme,
             complexityScore: strategyDecision.complexityScore,
@@ -840,7 +844,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       }
     }
 
-    const assistantMessage = currentCompletion.choices[0].message.content || '';
+    const nonStreamingResponseTime = Date.now() - strategyStartTime;
+    const assistantMessage = redFlagBlock + (currentCompletion.choices[0].message.content || '');
     if (DEBUG_METRICS) {
       console.log(`[Metrics] LLM latency: ${Date.now() - llmRequestStart}ms`);
     }
@@ -848,28 +853,28 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     // ============================================================
     // SAVE ASSISTANT RESPONSE TO MEMORY (non-streaming)
     // ============================================================
-    try {
-      await memory.saveMessage(
-        activeConversationId,
-        'assistant',
-        assistantMessage,
-        { model_used: model }
-      );
-    } catch (error) {
-      console.warn('[Memory] Error saving assistant message:', error);
+    if (activeConversationId) {
+      try {
+        await memory.saveMessage(
+          activeConversationId,
+          'assistant',
+          assistantMessage,
+          { model_used: model }
+        );
+      } catch (error) {
+        console.warn('[Memory] Error saving assistant message:', error);
+      }
     }
 
     const nonStreamingTokensUsed = currentCompletion.usage?.total_tokens || Math.max(1, Math.ceil(assistantMessage.length / 4));
-    const nonStreamingResponseTime = Date.now() - strategyStartTime;
 
     // ============================================================
     // LOG STRATEGY OUTCOME (non-streaming)
     // ============================================================
-    if (strategyDecision) {
+    if (!noStore && strategyDecision) {
       try {
         await strategyManager.logOutcome(strategyDecision.id, {
           decisionId: strategyDecision.id,
-          responseQuality: 0.8, // Default quality, can be improved with feedback
           responseTime: nonStreamingResponseTime,
           tokensUsed: nonStreamingTokensUsed,
           errorOccurred: false,
@@ -881,28 +886,18 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
       }
     }
 
-    try {
-      await modeAnalytics.logInteraction({
-        id: modeInteractionId,
-        mode: modeUsed,
-        modelUsed: model,
-        responseQuality: await computeInitialQuality(strategyDecision, model, temperature, maxTokens, enableTools, 0.8),
-        responseTime: nonStreamingResponseTime,
-        tokensUsed: nonStreamingTokensUsed,
-      });
-    } catch (error) {
-      console.warn('[ModeAnalytics] Error logging non-streaming interaction:', error);
-    }
+    await recordModeInteraction(model, nonStreamingResponseTime, nonStreamingTokensUsed);
 
     // Return response with conversation ID, auto-selected model, decision ID, and learning metadata
     type LlmResponsePayload = ChatCompletionMessage & {
       conversationId: string | null;
       autoSelectedModel: string;
+      redFlags: typeof redFlags;
       decisionId?: string;
-      modeInteractionId: string;
+      modeInteractionId?: string;
       contextNote?: string | null;
       lessonsUsed?: string[];
-      research?: { remote: boolean; terms: string[]; needsApproval: boolean } | null;
+      research?: { remote: boolean; terms: string[]; needsApproval: boolean; failedSources: string[] } | null;
       metadata?: {
         detectedTheme?: string;
         complexityScore: number;
@@ -914,10 +909,12 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
 
     const responsePayload: LlmResponsePayload = {
       ...currentCompletion.choices[0].message,
+      content: assistantMessage,
+      redFlags,
       conversationId: currentConversationId,
       autoSelectedModel: model,
-      decisionId: strategyDecision ? strategyDecision.id : undefined,
-      modeInteractionId,
+      decisionId: noStore ? undefined : strategyDecision?.id,
+      modeInteractionId: noStore ? undefined : modeInteractionId,
       contextNote,
       lessonsUsed,
       research,
@@ -953,8 +950,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
             try {
               send({
                 type: 'metadata',
-                decisionId: strategyDecision?.id,
-                modeInteractionId,
+                decisionId: noStore ? undefined : strategyDecision?.id,
+                modeInteractionId: noStore ? undefined : modeInteractionId,
                 modeUsed,
                 conversationId: currentConversationId,
                 theme: strategyDecision?.metadata?.detectedTheme,
@@ -967,6 +964,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                 research,
               });
 
+              if (redFlagBlock) send({ type: 'text', delta: redFlagBlock });
               let payload: Record<string, unknown>;
               try {
                 payload = await runWorkflow({
@@ -989,8 +987,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               if (abortController.signal.aborted) {
                 send({ type: 'cancelled', conversationId: currentConversationId });
               } else {
-                const failure = await describeFailure(error, strategyDecision, strategyStartTime);
-                send({ type: 'error', error: failure.message, status: failure.status, conversationId: currentConversationId });
+                const failure = await describeFailure(error, noStore ? null : strategyDecision, strategyStartTime);
+                send({ type: 'error', error: failure.message, redFlagBlock, status: failure.status, conversationId: currentConversationId });
               }
             } finally {
               try {
@@ -1111,8 +1109,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               // Send metadata first for frontend feedback tracking
               const metadataChunk = {
                 type: 'metadata',
-                decisionId: strategyDecision?.id,
-                modeInteractionId,
+                decisionId: noStore ? undefined : strategyDecision?.id,
+                modeInteractionId: noStore ? undefined : modeInteractionId,
                 modeUsed,
                 conversationId: currentConversationId,
                 theme: strategyDecision?.metadata?.detectedTheme,
@@ -1127,6 +1125,12 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               controller.enqueue(
                 new TextEncoder().encode(`data: ${JSON.stringify(metadataChunk)}\n\n`)
               );
+
+              if (redFlagBlock) {
+                fullContent = redFlagBlock;
+                const alert = { choices: [{ delta: { content: redFlagBlock } }] };
+                controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(alert)}\n\n`));
+              }
 
               const decoder = new TextDecoder();
               let buffer = '';
@@ -1173,7 +1177,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               // ============================================================
               // SAVE ASSISTANT RESPONSE TO MEMORY (after streaming)
               // ============================================================
-              if (fullContent) {
+              const responseTime = Date.now() - strategyStartTime;
+              if (activeConversationId && fullContent) {
                 try {
                   await memory.saveMessage(
                     activeConversationId,
@@ -1189,13 +1194,11 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               // ============================================================
               // LOG STRATEGY OUTCOME (streaming)
               // ============================================================
-              if (strategyDecision) {
+              if (!noStore && strategyDecision) {
                 try {
-                  const responseTime = Date.now() - strategyStartTime;
                   await strategyManager.logOutcome(strategyDecision.id, {
                     decisionId: strategyDecision.id,
-                    responseQuality: 0.8, // Default quality, can be improved with feedback
-                    responseTime: responseTime,
+                    responseTime,
                     tokensUsed: fullContent.length / 4, // Rough estimate
                     errorOccurred: false,
                     retryCount: 0
@@ -1206,18 +1209,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                 }
               }
 
-              try {
-                await modeAnalytics.logInteraction({
-                  id: modeInteractionId,
-                  mode: modeUsed,
-                  modelUsed: model,
-                  responseQuality: await computeInitialQuality(strategyDecision, model, temperature, maxTokens, enableTools, 0.8),
-                  responseTime: Date.now() - strategyStartTime,
-                  tokensUsed: Math.max(1, Math.ceil(fullContent.length / 4)),
-                });
-              } catch (error) {
-                console.warn('[ModeAnalytics] Error logging streaming interaction:', error);
-              }
+              await recordModeInteraction(model, responseTime, Math.max(1, Math.ceil(fullContent.length / 4)));
 
               if (DEBUG_METRICS) {
                 console.log(`[Metrics] LLM streaming latency: ${Date.now() - llmRequestStart}ms`);
@@ -1226,7 +1218,14 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
               controller.close();
             } catch (error) {
               console.error('[Stream] Error:', error);
-              controller.error(error);
+              if (redFlagBlock) {
+                const failure = await describeFailure(error, noStore ? null : strategyDecision, strategyStartTime);
+                const alert = { type: 'error', error: failure.message, redFlagBlock, conversationId: currentConversationId };
+                controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(alert)}\n\n`));
+                controller.close();
+              } else {
+                controller.error(error);
+              }
             }
           },
           cancel() {
@@ -1243,9 +1242,9 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
     return NextResponse.json(await runSingleModel());
   } catch (error: unknown) {
     console.error('[LLM API] Error:', error);
-    const failure = await describeFailure(error, strategyDecision, strategyStartTime);
+    const failure = await describeFailure(error, noStore ? null : strategyDecision, strategyStartTime);
     return NextResponse.json(
-      { error: failure.message, conversationId: currentConversationId },
+      { error: failure.message, redFlagBlock, conversationId: currentConversationId },
       { status: failure.status }
     );
   } finally {

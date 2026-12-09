@@ -106,7 +106,7 @@ describe('REVIEW_01 votes, statistics and settings (F2 to F10)', () => {
     expect(row.response_quality).toBe(0);
     expect(row.error_occurred).toBe(1);
 
-    // A missing quality still gets the default.
+    // A missing quality remains unknown.
     const other = newDecision('f3-strategy');
     await tracker.logDecision(other);
     await tracker.logOutcome(
@@ -116,7 +116,7 @@ describe('REVIEW_01 votes, statistics and settings (F2 to F10)', () => {
     const defaulted = (tracker as unknown as { db: import('better-sqlite3').Database }).db
       .prepare(`SELECT response_quality FROM strategy_outcomes WHERE decision_id = ?`)
       .get((other as { id: string }).id) as { response_quality: number };
-    expect(defaulted.response_quality).toBe(0.8);
+    expect(defaulted.response_quality).toBeNull();
   });
 
   it('F4: a vote for a mode record that does not exist is saved, and appears in the statistics', async () => {

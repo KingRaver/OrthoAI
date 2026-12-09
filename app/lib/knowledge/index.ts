@@ -1,3 +1,4 @@
+import { buildFtsQuery } from '@/app/lib/search/fts';
 import { getStorage } from '@/app/lib/memory';
 import { getSharedEmbeddings } from '@/app/lib/memory/rag/embeddings';
 import { ChromaRetrieval } from '@/app/lib/memory/rag/retrieval';
@@ -24,6 +25,7 @@ export interface KnowledgeSearchOptions {
   diagnosisTag?: string;
   condition?: string;
   documentId?: string;
+  lexicalOnly?: boolean;
 }
 
 const DEFAULT_CHUNK_SIZE = 1200;
@@ -259,7 +261,7 @@ export class KnowledgeManager {
   }
 
   async search(userId: string, query: string, options: KnowledgeSearchOptions = {}): Promise<KnowledgeSearchResult[]> {
-    await this.initialize();
+    if (!options.lexicalOnly) await this.initialize();
 
     const limit = options.limit || 8;
     // Only this user's documents are searched, in the vector store and in the text index.
@@ -267,7 +269,7 @@ export class KnowledgeManager {
       this.db.prepare(`SELECT id FROM knowledge_documents WHERE owner_user_id IN (?, 'shared')`).all(userId) as Array<{ id: string }>
     ).map(row => row.id);
     if (ownedIds.length === 0) return [];
-    const semanticPromise = this.semanticSearch(query, limit, options, ownedIds);
+    const semanticPromise = options.lexicalOnly ? Promise.resolve([]) : this.semanticSearch(query, limit, options, ownedIds);
     const ftsPromise = this.ftsSearch(query, limit, options, userId);
 
     const [semanticResults, ftsResults] = await Promise.all([semanticPromise, ftsPromise]);
@@ -367,10 +369,7 @@ export class KnowledgeManager {
     options: KnowledgeSearchOptions,
     userId: string
   ): Promise<RetrievalResult[]> {
-    const normalized = query.replace(/[_]+/g, ' ');
-    const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
-    const uniqueTokens = Array.from(new Set(tokens.map(term => term.trim()).filter(Boolean)));
-    const ftsQuery = uniqueTokens.map(term => term.replace(/"/g, '""')).join(' OR ');
+    const ftsQuery = buildFtsQuery(query);
 
     if (!ftsQuery) return [];
 

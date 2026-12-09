@@ -63,21 +63,13 @@ function getModelEndpointsFromJson(): Record<string, string> {
   }
 }
 
+export function getConfiguredModelBaseUrl(model: string): string | undefined {
+  const endpoint = getModelEndpointFromEnv(model)?.trim() || getModelEndpointsFromJson()?.[model];
+  return typeof endpoint === 'string' && endpoint.trim() ? normalizeBaseUrl(endpoint.trim()) : undefined;
+}
+
 export function getLlmChatUrlForModel(model: string): string {
-  // First check for model-specific env var (LLM_BASE_URL_MY_SECOND_MODEL, etc.)
-  const envEndpoint = getModelEndpointFromEnv(model);
-  if (envEndpoint) {
-    return `${normalizeBaseUrl(envEndpoint)}/chat/completions`;
-  }
-
-  // Then check MODEL_ENDPOINTS JSON
-  const jsonEndpoints = getModelEndpointsFromJson();
-  if (jsonEndpoints[model]) {
-    return `${normalizeBaseUrl(jsonEndpoints[model])}/chat/completions`;
-  }
-
-  // Fall back to default LLM_BASE_URL
-  return `${getLlmBaseUrl()}/chat/completions`;
+  return `${getConfiguredModelBaseUrl(model) ?? getLlmBaseUrl()}/chat/completions`;
 }
 
 export function getLlmApiKey(): string {

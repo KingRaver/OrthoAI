@@ -87,6 +87,18 @@ async function ask(text: string) {
 }
 
 describe('REVIEW_01 chat screen (E8, E9, F16)', () => {
+  it('R02-H5 shows unknown agreement and the unavailable second model', async () => {
+    llmHandler = () => json(200, {
+      content: 'Single draft',
+      workflowMetadata: { type: 'combined', ensemble: { agreement: null, lowConsensus: true, failedModels: ['second-model'] } },
+    });
+    render(<Chat />);
+    await ask('Synthetic question');
+    const notice = await screen.findByTestId('ensemble-consensus');
+    expect(notice).toHaveTextContent('Model agreement unknown. Only one model answered.');
+    expect(notice).toHaveTextContent('second-model');
+  });
+
   it('E8: after asking as patient A and switching to B, B\'s request holds nothing from A', async () => {
     llmHandler = request =>
       json(200, {

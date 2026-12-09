@@ -1,7 +1,7 @@
 // app/lib/strategy/workflows/ensemble.ts
 import { EnsembleConfig } from '../types';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
-import { getLlmChatUrlForModel } from '@/app/lib/llm/config';
+import { getConfiguredModelBaseUrl, getDefaultModel, getLlmChatUrlForModel } from '@/app/lib/llm/config';
 import { fetchWithModelTimeout, ModelCallCancelledError, ModelCallTimeoutError } from '@/app/lib/llm/timeout';
 import { fitRequestToModel } from '@/app/lib/llm/contextSize';
 import { getSharedEmbeddings } from '@/app/lib/memory/rag/embeddings';
@@ -35,10 +35,15 @@ export class EnsembleWorkflow {
   ): Promise<EnsembleResult> {
     const startTime = Date.now();
     if (options.signal?.aborted) throw new ModelCallCancelledError();
+    const primaryModel = getDefaultModel();
+    const models = [...new Set(config.models)];
     const results = await Promise.allSettled(
-      config.models.map(async model => {
+      models.map(async model => {
         options.onEvent?.({ type: 'progress', phase: 'ensemble', model, status: 'started' });
         try {
+          if (model !== primaryModel && !getConfiguredModelBaseUrl(model)) {
+            throw new Error('Model endpoint is not configured');
+          }
           const response = await this.runModelResponse(model, messages, options.maxTokens, options.signal);
           options.onEvent?.({ type: 'progress', phase: 'ensemble', model, status: 'done' });
           return response;
@@ -57,7 +62,7 @@ export class EnsembleWorkflow {
 
     // Log failures for debugging
     const failedResults = results
-      .map((r, i) => ({ result: r, model: config.models[i] }))
+      .map((r, i) => ({ result: r, model: models[i] }))
       .filter((r): r is { result: PromiseRejectedResult; model: string } => r.result.status === 'rejected');
 
     if (failedResults.length > 0) {
@@ -78,12 +83,13 @@ export class EnsembleWorkflow {
     const executionTime = Date.now() - startTime;
 
     const consensusThreshold = config.minConsensusThreshold || 0.7;
-    const lowConsensus = votingResult.modelAgreement < consensusThreshold;
+    const lowConsensus = votingResult.modelAgreement === null || votingResult.modelAgreement < consensusThreshold;
 
     return {
       response: votingResult.response,
       confidence: votingResult.confidence,
       votes: successfulResults,
+      failedModels: failedResults.map(({ model }) => model),
       voteBreakdown: {
         selectedModel: votingResult.selectedModel,
         strategy: config.votingStrategy,
@@ -160,11 +166,9 @@ export class EnsembleWorkflow {
 
     const response = (await fetchResponse.json()) as LlmChatResponse;
 
-    return {
-      model,
-      tokensUsed: response.usage?.total_tokens ?? 0,
-      response: response.choices?.[0]?.message?.content?.trim() || ''
-    };
+    const content = response.choices?.[0]?.message?.content?.trim();
+    if (!content) throw new Error('Model returned an empty answer');
+    return { model, tokensUsed: response.usage?.total_tokens ?? 0, response: content };
   }
 
   private static async calculateConsensus(
@@ -172,6 +176,10 @@ export class EnsembleWorkflow {
     config: EnsembleConfig
   ): Promise<ConsensusResult> {
     const weights = config.weights || {};
+
+    if (votes.length === 1) {
+      return { response: votes[0].response, confidence: null, modelAgreement: null, selectedModel: votes[0].model };
+    }
 
     const similarities: number[][] = votes.map(() => votes.map(() => 0));
     try {
@@ -198,14 +206,11 @@ export class EnsembleWorkflow {
     }
 
     const avgSimilarity = votes.map((_, i) => {
-      if (votes.length <= 1) return 1;
       const total = similarities[i].reduce((sum, val, idx) => idx === i ? sum : sum + val, 0);
       return total / (votes.length - 1);
     });
 
-    const modelAgreement = votes.length <= 1
-      ? 1
-      : (avgSimilarity.reduce((sum, v) => sum + v, 0) / avgSimilarity.length);
+    const modelAgreement = avgSimilarity.reduce((sum, v) => sum + v, 0) / avgSimilarity.length;
 
     // Score per strategy
     const scored = votes.map((vote, i) => {
@@ -271,21 +276,22 @@ export interface ModelResponse {
 
 export interface ConsensusResult {
   response: string;
-  confidence: number;
-  modelAgreement: number;
+  confidence: number | null;
+  modelAgreement: number | null;
   selectedModel: string;
 }
 
 export interface EnsembleResult {
   response: string;
-  confidence: number;
+  confidence: number | null;
   votes: ModelResponse[];
+  failedModels: string[];
   voteBreakdown: {
     selectedModel: string;
     strategy?: string;
-    modelAgreement: number;
+    modelAgreement: number | null;
     lowConsensus: boolean;
   };
   executionTime: number;
-  modelAgreement: number;
+  modelAgreement: number | null;
 }

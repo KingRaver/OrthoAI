@@ -24,18 +24,18 @@ OrthoAI automatically detects context and adapts to seven specialized workflows:
 
 ### Core Capabilities
 
-- **Workflow Strategy**: One registered strategy. Simple requests go to BioMistral alone. Others get a draft round (with an optional second model), a refine step and a review step. Votes do not change its settings (D16, [app/lib/learning/README.md](app/lib/learning/README.md))
+- **Workflow Strategy**: One registered strategy. Simple requests use the primary model, BioMistral by default. Others get a draft round (with an optional second model), a refine step and a review step. Votes do not change its settings (D16, [app/lib/learning/README.md](app/lib/learning/README.md))
 - **Accounts and Roles**: Local accounts made by the operator with a script (`clinician`, `reviewer`, `operator`), a signed-in session for every page and API route, and patient data owned per clinician ([specs/LOGIN_AND_ROLES.md](specs/LOGIN_AND_ROLES.md))
 - **Encrypted Data**: `.data` lives on an encrypted disk image that the app requires to be mounted ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md))
-- **RAG + Persistent Memory**: Long-term conversation memory with ChromaDB vector store and SQLite
+- **RAG + Persistent Memory**: Long-term conversation memory with ChromaDB and SQLite. Use **No-store chat** for a temporary conversation without saved messages, metrics or feedback. Open **Manage saved chats** to delete an individual conversation and its search copies.
 - **Knowledge Base**: Ingest and retrieve orthopedic literature (PDF parsing, chunking, embeddings)
 - **Patient Case Management**: Track cases with demographics, history, imaging, labs, and linked conversations
 - **DICOM Viewer** (not wired in yet): `components/DicomViewer.tsx` is built on Cornerstone.js, but no page uses it. The case page lists imaging study records
 - **Medical Coding**: ICD-10, CPT code lookup, and drug reference database
+- **Chat tools**: Calculator and optional weather lookup. Removed the JavaScript and Python chat executors.
 - **Voice Interface**: Speech-to-text input and text-to-speech output
-- **Feedback and Pattern Tracking**: Thumbs up/down votes are stored, and a "not helpful" vote flags the answer for review. Quality predictions are logged and do not change replies. Parameter tuning is stopped (R1-50)
+- **Feedback and Pattern Tracking**: Thumbs up/down votes are stored, and a "not helpful" vote flags the answer for review. Quality scores come from explicit votes. Answer latency is measured on the server. Parameter tuning is stopped (R1-50)
 - **Lessons (private learning)**: Reviewers' corrections become general lessons. Each one passes a local privacy check, a support check across at least 7 patients of one clinician, and a benchmark drift check before use. The operator approves lessons on the `/lessons` page. Real patients stay out of learning unless switched in on the case page ([specs/PRIVATE_LEARNING.md](specs/PRIVATE_LEARNING.md))
-- **Code Execution** (off by default, not sandboxed): JavaScript runs through Node's `node:vm`, which is not a security boundary, so leave it disabled. The Python path runs on the server through Pyodide and cannot load ([REVIEW_02 H8](audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run))
 
 ## Architecture
 
@@ -69,7 +69,7 @@ OrthoAI/
 │   │   ├── lessons/      # Lesson store, privacy and support checks, approval
 │   │   ├── benchmarks/   # Clinical reasoning benchmark and scorer
 │   │   ├── voice/        # Voice input/output
-│   │   ├── tools/        # Calculator, code execution
+│   │   ├── tools/        # Calculator and weather
 │   │   ├── system/       # Encrypted-data guard
 │   │   └── llm/          # LLM configuration
 │   ├── page.tsx          # Chat page
@@ -322,7 +322,6 @@ General lessons drawn from corrections, kept in `.data/lessons.db`:
 - **Database**: SQLite (better-sqlite3)
 - **Imaging**: Cornerstone.js, dicom-parser (viewer not wired in yet)
 - **Math**: math.js
-- **Code Execution** (off by default): `node:vm` for JavaScript; Pyodide, server-side, for Python (cannot load)
 - **3D Rendering**: Three.js
 - **Validation**: Zod
 
@@ -345,6 +344,7 @@ Every route needs a signed-in user, except `/api/auth/login`. Each route also li
 | `/api/knowledge/[id]` | GET/DELETE | One knowledge record |
 | `/api/knowledge/upload`, `/search`, `/references`, `/sources` | POST, POST, GET/POST, GET/POST | Upload, search, references and sources |
 | `/api/knowledge/evidence`, `/api/knowledge/sync` | GET/POST | Evidence search and sync. Remote queries send only approved terms |
+| `/api/memory/conversations` | GET/DELETE | List your saved chats and delete one by `id` |
 | `/api/cases` | GET/POST | Case list and creation |
 | `/api/cases/[id]` | GET/PATCH/DELETE | One case |
 | `/api/cases/[id]/chat`, `/dashboard`, `/events`, `/export`, `/link`, `/deletion-preview` | mixed | Case chat history, dashboard, timeline events, export, conversation link, and a preview of what deleting the patient removes |

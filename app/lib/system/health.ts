@@ -1,7 +1,7 @@
 import os from 'os';
 import { getMemoryManager, getStorage } from '@/app/lib/memory';
 import { getMemoryOpsSnapshot } from '@/app/lib/memory/ops';
-import { getDefaultModel, getEmbeddingModel, getEmbeddingUrl, getLlmBaseUrl } from '@/app/lib/llm/config';
+import { getConfiguredModelBaseUrl, getDefaultModel, getEmbeddingModel, getEmbeddingUrl, getLlmBaseUrl, getSecondModel } from '@/app/lib/llm/config';
 import { getSharedEmbeddings } from '@/app/lib/memory/rag/embeddings';
 import { getLlmCircuitSnapshot } from '@/app/lib/llm/resilience';
 import { getShutdownSnapshot } from './shutdownRegistry';
@@ -43,49 +43,33 @@ function statusFromFlags(flags: SubsystemStatus[]): SubsystemStatus {
   return 'ok';
 }
 
-async function checkLlmReachability(): Promise<SubsystemHealth> {
-  const url = `${getLlmBaseUrl()}/models`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2500);
+async function checkModelServer(baseUrl: string): Promise<SubsystemHealth> {
   try {
-    const response = await fetch(url, {
-      method: 'GET',
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      return {
-        status: 'degraded',
-        details: {
-          baseUrl: getLlmBaseUrl(),
-          defaultModel: getDefaultModel(),
-          httpStatus: response.status,
-          circuits: getLlmCircuitSnapshot(),
-        },
-      };
-    }
-
-    return {
-      status: 'ok',
-      details: {
-        baseUrl: getLlmBaseUrl(),
-        defaultModel: getDefaultModel(),
-        circuits: getLlmCircuitSnapshot(),
-      },
-    };
+    const response = await fetch(`${baseUrl}/models`, { signal: AbortSignal.timeout(2500) });
+    return { status: response.ok ? 'ok' : 'degraded', details: { baseUrl, httpStatus: response.status } };
   } catch (error) {
-    return {
-      status: 'down',
-      details: {
-        baseUrl: getLlmBaseUrl(),
-        defaultModel: getDefaultModel(),
-        error: error instanceof Error ? error.message : String(error),
-        circuits: getLlmCircuitSnapshot(),
-      },
-    };
-  } finally {
-    clearTimeout(timeout);
+    return { status: 'down', details: { baseUrl, error: error instanceof Error ? error.message : String(error) } };
   }
+}
+
+async function checkLlmReachability(): Promise<SubsystemHealth> {
+  const defaultModel = getDefaultModel();
+  const secondModel = getSecondModel();
+  const baseUrl = getConfiguredModelBaseUrl(defaultModel) ?? getLlmBaseUrl();
+  const secondUrl = secondModel ? getConfiguredModelBaseUrl(secondModel) : undefined;
+  const [primary, secondary] = await Promise.all([
+    checkModelServer(baseUrl),
+    secondUrl ? checkModelServer(secondUrl) : undefined,
+  ]);
+  return {
+    status: primary.status === 'ok' && secondModel && secondary?.status !== 'ok' ? 'degraded' : primary.status,
+    details: {
+      ...primary.details,
+      defaultModel,
+      ...(secondModel && { secondary: { model: secondModel, ...(secondary ?? { status: 'unconfigured' }) } }),
+      circuits: getLlmCircuitSnapshot(),
+    },
+  };
 }
 
 async function checkEmbeddingsReachability(): Promise<SubsystemHealth> {

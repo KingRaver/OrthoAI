@@ -13,13 +13,12 @@ type ToolHandler = (args: FunctionArguments) => Promise<ToolResult>;
 // Map tool names to handler file names
 const toolHandlerMap: Record<string, string> = {
   'get_weather': 'weather',
-  'calculator': 'calc',
-  'code_exec': 'code-exec'
+  'calculator': 'calc'
 };
 
 /**
  * R02-M3: a tool runs only if it is one the model was offered. The model's output is untrusted: it can
- * name any tool, so the list that `getTools()` returns (settings, ENABLE_GENERIC_TOOLS, ENABLE_CODE_EXEC)
+ * name any tool, so the list that `getTools()` returns (ENABLE_GENERIC_TOOLS)
  * decides what runs, not just what the model is told. Pass `allowedTools` to narrow it further.
  */
 export async function executeTools(

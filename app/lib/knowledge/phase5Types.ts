@@ -107,6 +107,7 @@ export interface EvidenceSearchOptions {
    * without it, so a caller can never send the question itself by mistake.
    */
   remoteQuery?: string;
+  onRemoteFailure?: (sourceKey: string) => void;
   minEvidenceLevel?: EvidenceLevel;
 }
 

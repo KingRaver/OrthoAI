@@ -8,10 +8,11 @@ import type { WorkflowRunOptions } from './workflows/events';
 type CombinedWorkflowMetadata = {
   type: 'combined';
   ensemble: {
-    confidence: number;
-    agreement: number;
+    confidence: number | null;
+    agreement: number | null;
     selectedModel: string;
     lowConsensus: boolean;
+    failedModels?: string[];
   };
   chain: {
     steps: number;
@@ -29,13 +30,14 @@ type ChainWorkflowMetadata = {
 
 type EnsembleWorkflowMetadata = {
   type: 'ensemble';
-  confidence: number;
-  agreement: number;
+  confidence: number | null;
+  agreement: number | null;
   selectedModel: string;
   lowConsensus: boolean;
+  failedModels?: string[];
 };
 
-type WorkflowMetadata = CombinedWorkflowMetadata | ChainWorkflowMetadata | EnsembleWorkflowMetadata;
+export type WorkflowMetadata = CombinedWorkflowMetadata | ChainWorkflowMetadata | EnsembleWorkflowMetadata;
 
 /**
  * Multi-Model Workflow Orchestrator
@@ -80,7 +82,8 @@ export class MultiModelOrchestrator {
             confidence: ensembleResult.confidence,
             agreement: ensembleResult.modelAgreement,
             selectedModel: ensembleResult.voteBreakdown.selectedModel,
-            lowConsensus: ensembleResult.voteBreakdown.lowConsensus
+            lowConsensus: ensembleResult.voteBreakdown.lowConsensus,
+            failedModels: ensembleResult.failedModels
           },
           chain: {
             steps: chainResult.chainResults.length,
@@ -129,7 +132,8 @@ export class MultiModelOrchestrator {
           confidence: ensembleResult.confidence,
           agreement: ensembleResult.modelAgreement,
           selectedModel: ensembleResult.voteBreakdown.selectedModel,
-          lowConsensus: ensembleResult.voteBreakdown.lowConsensus
+          lowConsensus: ensembleResult.voteBreakdown.lowConsensus,
+          failedModels: ensembleResult.failedModels
         },
         tokensUsed: ensembleResult.votes.reduce((sum, v) => sum + v.tokensUsed, 0)
       };

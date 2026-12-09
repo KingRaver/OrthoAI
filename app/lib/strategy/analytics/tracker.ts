@@ -97,9 +97,9 @@ export class StrategyAnalytics {
     stmt.run([
       `outcome_${Date.now()}_${Math.random().toString(36).slice(2)}`,
       decisionId,
-      outcome.responseQuality ?? 0.8, // R1-19: a quality of 0 is a real value
-      outcome.responseTime,
-      outcome.tokensUsed,
+      outcome.responseQuality ?? null,
+      outcome.userFeedback ? null : outcome.responseTime ?? null,
+      outcome.userFeedback ? null : outcome.tokensUsed ?? null,
       outcome.errorOccurred ? 1 : 0,
       outcome.retryCount || 0,
       outcome.userFeedback || null,
@@ -172,7 +172,7 @@ export class StrategyAnalytics {
 
   /**
    * Answer rows (outcomes that are not votes) logged since a time, for the
-   * speed figures (R1-23). Votes carry unreliable times and are left out.
+   * speed figures (R1-23). Older vote rows can carry browser timings and are left out.
    */
   getAnswerOutcomesSince(sinceIso: string): Array<{ created_at: string; response_time_ms: number | null }> {
     return this.db.prepare(`

@@ -87,7 +87,7 @@ export class ModeAnalytics {
     id: string;
     mode: string;
     modelUsed: string;
-    responseQuality: number;
+    responseQuality?: number;
     responseTime: number;
     tokensUsed: number;
     userFeedback?: 'positive' | 'negative' | 'neutral' | null;
@@ -102,7 +102,7 @@ export class ModeAnalytics {
       params.id,
       params.mode,
       params.modelUsed,
-      params.responseQuality,
+      params.responseQuality ?? null,
       params.responseTime,
       params.tokensUsed,
       params.userFeedback || null,

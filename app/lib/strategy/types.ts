@@ -192,9 +192,9 @@ export interface UserFeedback {
 
 export interface StrategyOutcome {
   decisionId: string;
-  responseQuality: number; // 0-1
-  responseTime: number; // ms
-  tokensUsed: number;
+  responseQuality?: number; // 0-1, populated by explicit feedback
+  responseTime?: number; // server-measured ms on the answer outcome
+  tokensUsed?: number;
   errorOccurred: boolean;
   retryCount: number;
   userFeedback?: 'positive' | 'negative' | 'neutral';

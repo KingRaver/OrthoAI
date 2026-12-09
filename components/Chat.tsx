@@ -1,5 +1,6 @@
 // components/Chat.tsx
 'use client';
+import type { WorkflowMetadata } from '@/app/lib/strategy/orchestrator';
 import { useState, useRef, useEffect, useCallback, memo } from 'react';
 import dynamic from 'next/dynamic';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -97,7 +98,14 @@ const AssistantMessageContent = memo(({ content }: { content: string }) => (
 AssistantMessageContent.displayName = 'AssistantMessageContent';
 
 /** R1-51: Research mode sends only the medical terms of a question, and only after the operator approves. */
-type ResearchReport = { remote: boolean; terms: string[]; needsApproval: boolean };
+type EnsembleStatus = { agreement: number | null; lowConsensus: boolean; failedModels?: string[] };
+
+function ensembleStatus(metadata?: WorkflowMetadata): EnsembleStatus | undefined {
+  if (metadata?.type === 'combined') return metadata.ensemble;
+  if (metadata?.type === 'ensemble') return metadata;
+}
+
+type ResearchReport = { remote: boolean; terms: string[]; needsApproval: boolean; failedSources?: string[] };
 
 interface Message {
   id: string;
@@ -108,6 +116,7 @@ interface Message {
   feedbackError?: string; // R1-22: the last vote did not save
   contextNote?: string; // R1-27: what was left out to fit the model's size limit
   lessonsUsed?: string[]; // R1-46: the approved lessons this answer used
+  ensemble?: EnsembleStatus;
   research?: ResearchReport; // R1-51: what Research mode did, and whether it needs approval
   decisionId?: string; // For tracking strategy decisions and manual mode feedback
   learningContext?: {
@@ -117,8 +126,8 @@ interface Message {
     maxTokens?: number;
     toolsEnabled?: boolean;
     modelUsed?: string;
-    responseTime?: number;
-    tokensUsed?: number;
+
+
     mode?: string; // Track interaction mode (clinical-consult, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief, auto)
     modeInteractionId?: string;
   };
@@ -157,9 +166,10 @@ type StreamEvent =
       contextNote?: string | null;
       lessonsUsed?: string[];
       research?: ResearchReport | null;
+      workflowMetadata?: WorkflowMetadata;
       metadata?: { detectedTheme?: string; complexityScore?: number; temperature?: number; maxTokens?: number };
     }
-  | { type: 'error'; error?: string; conversationId?: string | null }
+  | { type: 'error'; error?: string; conversationId?: string | null; redFlagBlock?: string }
   | { type: 'cancelled'; conversationId?: string | null };
 
 const PHASE_LABELS: Record<string, string> = {
@@ -241,6 +251,7 @@ export default function Chat() {
     researchMode: false,
     voiceEnabled: false,
     memoryConsent: false,
+    noStore: false,
     ragHybrid: false,
     ragChunking: false,
     ragTokenBudget: 1000,
@@ -249,14 +260,15 @@ export default function Chat() {
     microphoneSensitivity: 1,
   });
   
-  const activeKey = currentSettings.selectedCaseId ?? NO_PATIENT_KEY;
-  const chat = chats[activeKey] ?? newChatState(activeKey === NO_PATIENT_KEY ? 'ready' : 'loading');
+  const caseKey = currentSettings.selectedCaseId ?? NO_PATIENT_KEY;
+  const activeKey = currentSettings.noStore ? `temporary:${caseKey}` : caseKey;
+  const chat = chats[activeKey] ?? newChatState(currentSettings.noStore || caseKey === NO_PATIENT_KEY ? 'ready' : 'loading');
   const { messages, input, isLoading, conversationId } = chat;
 
   const updateChat = useCallback((key: string, update: (current: ChatState) => ChatState) => {
     setChats(prev => ({
       ...prev,
-      [key]: update(prev[key] ?? newChatState(key === NO_PATIENT_KEY ? 'ready' : 'loading')),
+      [key]: update(prev[key] ?? newChatState(key === NO_PATIENT_KEY || key.startsWith('temporary:') ? 'ready' : 'loading')),
     }));
   }, []);
   const setMessagesFor = useCallback(
@@ -362,11 +374,11 @@ export default function Chat() {
     // Stop speech and drop queued speech from the chat that was on screen.
     voicePanelRef.current?.stop();
     pendingSpeechRef.current = null;
-    if (activeKey !== NO_PATIENT_KEY && !requestedLoadsRef.current.has(activeKey)) {
+    if (!currentSettings.noStore && activeKey !== NO_PATIENT_KEY && !requestedLoadsRef.current.has(activeKey)) {
       requestedLoadsRef.current.add(activeKey);
       void loadPatientChat(activeKey);
     }
-  }, [activeKey, loadPatientChat]);
+  }, [activeKey, currentSettings.noStore, loadPatientChat]);
 
   // Keep the visible window no larger than the message list
   if (messages.length < visibleCount) {
@@ -422,7 +434,8 @@ export default function Chat() {
   const handleSendMessage = async (textToSend?: string) => {
     // Everything below is bound to the chat that was on screen when Send was pressed.
     const key = activeKey;
-    const sendingCaseId = key === NO_PATIENT_KEY ? null : key;
+    const sendingCaseId = currentSettings.selectedCaseId;
+    const noStore = currentSettings.noStore;
     const messageText = textToSend || input;
     if (!messageText.trim() || isLoading || chat.loadState !== 'ready') return;
 
@@ -449,6 +462,7 @@ export default function Chat() {
     let placeholderAdded = false;
     let streamingPlaceholderId: string | null = null;
     let cancelledNoted = false;
+    let redFlagBlock = '';
     const removePlaceholder = (chatKey: string) => {
       if (placeholderAdded && streamingPlaceholderId) {
         const id = streamingPlaceholderId;
@@ -488,6 +502,7 @@ export default function Chat() {
           researchMode: currentSettings.researchMode,
           researchApproved: researchApproved,
           useMemory: currentSettings.memoryConsent,
+          noStore,
           memoryPreferences: {
             rag_hybrid: currentSettings.ragHybrid,
             rag_chunking: currentSettings.ragChunking,
@@ -503,16 +518,16 @@ export default function Chat() {
       if (!response.ok) {
         // R1-08: an error reply carries the conversation ID, so a retry reuses it.
         const errorBody = (await response.json().catch(() => null)) as
-          | { error?: string; conversationId?: string | null }
+          | { error?: string; conversationId?: string | null; redFlagBlock?: string }
           | null;
         if (errorBody?.conversationId) {
           setConversationIdFor(key, errorBody.conversationId);
         }
+        redFlagBlock = errorBody?.redFlagBlock ?? '';
         throw new Error(errorBody?.error || 'API error');
       }
 
       const aiId = (Date.now() + 1).toString();
-      const requestStartTime = Date.now();
       const contentType = response.headers?.get?.('content-type') ?? '';
 
       if (!contentType.includes('text/event-stream')) {
@@ -522,7 +537,6 @@ export default function Chat() {
           setConversationIdFor(key, data.conversationId);
         }
         const content = data.content || '';
-        const responseTime = Date.now() - requestStartTime;
 
         const aiMsg: Message = {
           id: aiId,
@@ -531,7 +545,8 @@ export default function Chat() {
           contextNote: data.contextNote || undefined,
           lessonsUsed: Array.isArray(data.lessonsUsed) && data.lessonsUsed.length > 0 ? data.lessonsUsed : undefined,
           research: data.research || undefined,
-          decisionId: data.decisionId || aiId, // Use decisionId or fallback to message ID
+          ensemble: ensembleStatus(data.workflowMetadata),
+          decisionId: noStore ? undefined : data.decisionId || aiId, // Use decisionId or fallback to message ID
           learningContext: {
             theme: data.metadata?.detectedTheme,
             complexity: data.metadata?.complexityScore,
@@ -539,8 +554,6 @@ export default function Chat() {
             maxTokens: data.metadata?.maxTokens,
             toolsEnabled: currentSettings.enableTools,
             modelUsed: data.model || data.autoSelectedModel || DEFAULT_MODEL,
-            responseTime,
-            tokensUsed: Math.floor(content.length / 4), // Rough estimate
             mode: data.modeUsed || currentSettings.manualMode || 'auto', // Track which mode was used
             modeInteractionId: data.modeInteractionId || aiId,
           }
@@ -564,6 +577,7 @@ export default function Chat() {
         let streamLearningContext: LearningContext | undefined;
         let streamContextNote: string | undefined;
         let streamLessons: string[] | undefined;
+        let streamEnsemble: EnsembleStatus | undefined;
         let streamResearch: ResearchReport | undefined;
         let streamedText = '';
         let finalContent: string | null = null;
@@ -593,8 +607,6 @@ export default function Chat() {
               maxTokens: parsed.maxTokens,
               toolsEnabled: currentSettings.enableTools,
               modelUsed: parsed.modelUsed || DEFAULT_MODEL,
-              responseTime: 0,
-              tokensUsed: 0,
               mode: parsed.modeUsed || currentSettings.manualMode || 'auto',
               modeInteractionId: parsed.modeInteractionId || aiId,
             };
@@ -614,6 +626,7 @@ export default function Chat() {
             streamDecisionId = final.decisionId || streamDecisionId;
             streamContextNote = final.contextNote || streamContextNote;
             if (final.lessonsUsed?.length) streamLessons = final.lessonsUsed;
+            streamEnsemble = ensembleStatus(final.workflowMetadata);
             if (final.research) streamResearch = final.research;
             streamLearningContext = {
               theme: final.metadata?.detectedTheme,
@@ -622,14 +635,13 @@ export default function Chat() {
               maxTokens: final.metadata?.maxTokens,
               toolsEnabled: currentSettings.enableTools,
               modelUsed: final.model || final.autoSelectedModel || streamLearningContext?.modelUsed || DEFAULT_MODEL,
-              responseTime: Date.now() - requestStartTime,
-              tokensUsed: Math.floor(finalContent.length / 4),
               mode: final.modeUsed || currentSettings.manualMode || 'auto',
               modeInteractionId: final.modeInteractionId || streamLearningContext?.modeInteractionId || aiId,
             };
           } else if (event.type === 'error') {
             const failure = event as Extract<StreamEvent, { type: 'error' }>;
             if (failure.conversationId) setConversationIdFor(key, failure.conversationId);
+            redFlagBlock = failure.redFlagBlock ?? '';
             throw new Error(failure.error || 'API error');
           } else if (event.type === 'cancelled') {
             cancelledNoted = true;
@@ -679,7 +691,7 @@ export default function Chat() {
         if (!cancelledNoted) {
           // The decision ID is always set (even for manual mode) so the answer can be voted on.
           const settledContent = finalContent ?? streamedText;
-          const finalDecisionId = streamDecisionId || aiId;
+          const finalDecisionId = noStore ? undefined : streamDecisionId || aiId;
           setMessagesFor(key, prev => prev.map(msg =>
             msg.id === aiId
               ? {
@@ -688,11 +700,10 @@ export default function Chat() {
                   contextNote: streamContextNote,
                   lessonsUsed: streamLessons,
                   research: streamResearch,
+                  ensemble: streamEnsemble,
                   decisionId: finalDecisionId,
                   learningContext: streamLearningContext || {
                     modelUsed: DEFAULT_MODEL,
-                    responseTime: Date.now() - requestStartTime,
-                    tokensUsed: Math.floor(settledContent.length / 4),
                     mode: currentSettings.manualMode || 'auto',
                     modeInteractionId: aiId,
                   },
@@ -726,7 +737,7 @@ export default function Chat() {
         const errorMsg: Message = {
           id: Date.now().toString(),
           role: 'assistant',
-          content: `Error: ${(error as Error).message}`,
+          content: `${redFlagBlock}Error: ${(error as Error).message}`,
           isError: true,
         };
         setMessagesFor(key, prev => [...prev, errorMsg]);
@@ -785,8 +796,6 @@ export default function Chat() {
           decisionId: message.decisionId,
           modeInteractionId: message.learningContext?.modeInteractionId,
           feedback,
-          content: message.content,
-          timestamp: new Date().toISOString(),
           conversationId: chats[key]?.conversationId ?? undefined,
           // Learning context for continuous improvement
           userMessage: userMessage?.content,
@@ -823,9 +832,9 @@ export default function Chat() {
 
               {/* Which chat this is (R1-07) */}
               <div className="text-xs font-bold text-slate-600 tracking-wide" data-testid="chat-owner">
-                {activeKey === NO_PATIENT_KEY
+                {caseKey === NO_PATIENT_KEY
                   ? 'Chat: no patient selected'
-                  : `Chat for patient: ${chat.patientName ?? 'loading…'}`}
+                  : `Chat for patient: ${chat.patientName ?? chats[caseKey]?.patientName ?? (currentSettings.noStore ? 'selected patient' : 'loading…')}`}
               </div>
 
               {/* Messages Container */}
@@ -906,6 +915,12 @@ export default function Chat() {
                                   Used {msg.lessonsUsed.length} approved {msg.lessonsUsed.length === 1 ? 'lesson' : 'lessons'}. <a className="underline" href="/lessons">Review lessons</a>
                                 </p>
                               )}
+                              {msg.ensemble?.lowConsensus && (
+                                <p className="mt-1 ml-2 text-xs font-medium text-amber-800" data-testid="ensemble-consensus">
+                                  {msg.ensemble.agreement === null ? 'Model agreement unknown. Only one model answered.' : 'Low agreement between model drafts.'}
+                                  {Boolean(msg.ensemble.failedModels?.length) && ` Unavailable: ${msg.ensemble.failedModels?.join(', ')}.`}
+                                </p>
+                              )}
                               {msg.research?.needsApproval && msg.research.terms.length > 0 && (
                                 <p className="mt-1 ml-2 text-xs font-medium text-amber-800" data-testid="research-approval">
                                   Research mode did not search PubMed or Cochrane: it needs your approval. It would send only these terms: {msg.research.terms.join(', ')}.{' '}
@@ -914,7 +929,12 @@ export default function Chat() {
                               )}
                               {msg.research?.remote && (
                                 <p className="mt-1 ml-2 text-xs font-medium text-slate-600" data-testid="research-sent">
-                                  Searched PubMed and Cochrane with only these terms: {msg.research.terms.join(', ')}.
+                                  Research search terms: {msg.research.terms.join(', ')}.
+                                </p>
+                              )}
+                              {msg.research?.failedSources && msg.research.failedSources.length > 0 && (
+                                <p role="status" className="mt-1 ml-2 text-xs font-medium text-amber-800">
+                                  Search failed for {msg.research.failedSources.join(', ')}. Evidence for this answer may be limited.
                                 </p>
                               )}
                               {msg.feedbackError && (
@@ -1053,7 +1073,8 @@ export default function Chat() {
             } ${currentSettings.manualMode}`}
             {currentSettings.voiceEnabled && ' • 🎤 Voice Active'}
             {currentSettings.selectedCaseId && ' • 📋 Case Context Active'}
-            {currentSettings.researchMode && ' • 📚 Research Mode'}
+            {currentSettings.noStore && ' • No-store chat'}
+            {currentSettings.researchMode && !currentSettings.noStore && ' • 📚 Research Mode'}
           </div>
         </div>
       </div>

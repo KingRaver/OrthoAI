@@ -71,85 +71,84 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h1--review_01s-fixes-sit-in-an-unpushed-local-commit-while-its-checklist-reached-main-marked-done)
 
-- [ ] **R02-H1** Push `feature/updates` so the work exists somewhere other than one disk. Then port these from `2e049a0` onto `main`:
-  - the P02, P03, P05, P08 and P11 changes
-  - the four test files `main` lacks
-
-  Finish P10 too. Port hunk by hunk rather than merging: `main` has 28 commits (including merges) that the branch lacks, and the commit touches 58 files.
-  - **Done when**: every row in the reconciliation table names a commit on `main`, and `feature/updates` is either on GitHub or deliberately deleted.
-  - **Progress (2026-12-01)**: Open. The operator decided to delete `feature/updates` and not keep its code ([DOCS_REORG A7](DOCS_REORG.md#agreed-decisions-operator-2026-12-01)). What it held is recorded in [`research/FEATURE_UPDATES_BRANCH.md`](../research/FEATURE_UPDATES_BRANCH.md).
-    - Under A7, the push and the port from `2e049a0`, including its four test files, no longer apply. P02, P03, P05, P08 and P11 are still missing from `main` and P10 is still partial (see the [reconciliation table](#review_01-reconciliation)). The record describes [what the branch did for each](../research/FEATURE_UPDATES_BRANCH.md#fixes-that-main-lacks).
-    - `origin` no longer lists `feature/updates`. The local branch still exists at `2e049a0`; deleting it is an operator action.
-  - **Progress (2026-12-07)**: The note above is out of date. P02, P03, P05, P08 and P11 are all on `main`, written again under REVIEW_01 rather than ported from `2e049a0` (see the [corrected table](#review_01-reconciliation-corrected-2026-12-07)). P10 is finished by R1-36 on `feat/review-01-phase-7-records`, not yet on `main`.
-    - **H1 cannot close as written.** Its Done-when needs every row to name a commit on `main`, and P12 (`npm rebuild better-sqlite3`) has no commit: it changed `node_modules` on one computer. The only part of P12 that can be committed is the Node pin of R1-33 (`.nvmrc`, `engines`, CI reading `.nvmrc`), landed in `f91c93e` (PR #76, 2026-12-07). Either that commit is accepted as P12's row, or the Done-when is reworded; that is the operator's decision.
-    - The local `feature/updates` branch still exists at `2e049a0` (`git branch -vv` on 2026-12-07 shows its `origin` copy as gone). R1-36 corrected the one sentence in [`research/FEATURE_UPDATES_BRANCH.md`](../research/FEATURE_UPDATES_BRANCH.md) that overstated what `main` had, which had to be fixed before the branch is deleted.
+- [x] **R02-H1** Reconcile the REVIEW_01 patches against `main` and carry out decision A7 for `feature/updates`.
+  - **Done when** each repository patch has a verified commit on `main`, P12 records the local rebuild as local evidence, and `feature/updates` is deliberately deleted.
+  - **Decided 2026-12-09**. The operator approved documenting P12 as a one-machine `npm rebuild better-sqlite3` and authorized deletion of `feature/updates`. The Node 24 pin in `f91c93e` is related repository evidence for R1-33. The rebuild itself changed that machine's `node_modules` (R1-35).
+  - **Verified 2026-12-09**. `4b4d866`, `1757fc9`, `f9f637d`, and `f91c93e` from the [corrected reconciliation table](#review_01-reconciliation-corrected-2026-12-07) are ancestors of `origin/main`, together with `401751b` (PR #77), which closes P10 under R1-36. Deleted the local branch at `2e049a0` and verified GitHub has no matching branch. [Archived branch record](../research/FEATURE_UPDATES_BRANCH.md)
 
 ### R02-H2 — The Memory toggle doesn't control what is stored, and there's no way to delete data
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h2--the-memory-toggle-doesnt-control-what-is-stored-and-theres-no-way-to-delete-data)
 
-- [ ] **R02-H2** Make persistence follow the Memory setting, or add an explicit no-store mode. Stop storing raw query text in metrics tables. Add a conversation list and delete that also removes Chroma vectors, and make deleting a case delete its linked conversations.
+- [x] **R02-H2** Make persistence follow the Memory setting, or add an explicit no-store mode. Stop storing raw query text in metrics tables. Add a conversation list and delete that also removes Chroma vectors, and make deleting a case delete its linked conversations.
   - **Done when**:
-    - With Memory off, a chat turn adds no rows to messages, metrics or Chroma (route test).
+    - With No-store chat enabled, a turn adds no rows to messages, metrics or Chroma regardless of the Memory setting (route test).
     - A delete endpoint removes a conversation from both SQLite and Chroma.
   - **Progress (2026-12-07)**: Partly done under REVIEW_01. [R1-38](REVIEW_01_REMEDIATION.md) (`1757fc9`, PR #54): deleting a patient, after a confirmation that shows what will go, deletes their chats, summaries, logged search text and Chroma copies, with a retry queue. [R1-40](REVIEW_01_REMEDIATION.md) (`0c1ea54`, PR #75, 2026-12-07): the three metrics and search tables no longer store question text. Still open: Memory off still saves messages (decision Q22 keeps chats but leaves them out of search and learning), there is no delete for a single conversation, and the rows written before R1-38 and R1-40 still hold text.
+  - **Verified 2026-12-09**. Added **No-store chat** and an owner-scoped **Manage saved chats** screen. No-store turns use local keyword lookup and skip conversation persistence, metrics, Memory search, feedback, tools and remote evidence lookup. Migration `025` clears historical query text, and the theme-feedback store scrubs historical user text on open. Route tests verified no-store with Memory on and off. The migration test confirmed that the metrics were preserved and the canary text was removed, and the live Chroma test verified that deleting one chat removed its SQLite and vector copies while preserving a different user’s chat. [Route tests](../__tests__/review01.research-approval.test.ts) · [Migration test](../__tests__/review02.sqlite.test.ts) · [Chroma test](../__tests__/review01.phase10-chroma.test.ts)
 
 ### R02-H3 — Research mode sends raw messages to PubMed, and a date cursor starves later searches
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches)
 
-- [ ] **R02-H3** Build PubMed queries from extracted clinical terms instead of the raw message. Stop using the sync cursor as `mindate` for ad-hoc searches, and surface fetch failures.
+- [x] **R02-H3** Build PubMed queries from extracted clinical terms instead of the raw message. Stop using the sync cursor as `mindate` for ad-hoc searches, and surface fetch failures.
   - **Done when**:
     - A unit test shows that a second, unrelated search isn't date-limited by the first.
     - The outgoing `term` contains no free-text narrative.
   - **Progress (2026-12-07)**: The second Done-when line is covered by [R1-51](REVIEW_01_REMEDIATION.md) (`0c1ea54`, PR #75): Research mode sends at most 8 medical terms, only after the operator approves, and the knowledge sync route is held to the same rule. Still open: the sync cursor is still passed as `sinceDate` to ad-hoc searches (`clinicalKnowledgeBase.ts`, `searchEvidence`), so the first Done-when test does not exist.
+  - **Verified 2026-12-09**. Ad-hoc searches use approved medical terms without reading or updating the scheduled sync cursor. Failed sources are returned by the evidence API and displayed on the Chat and Knowledge pages while local results remain available. The test inspected the outgoing PubMed `term` and verified that two unrelated searches omitted `mindate` with an existing cursor. [Research tests](../__tests__/review01.research-approval.test.ts)
 
 ### R02-H4 — Full-text search fails on uppercase "OR", "AND" and "NOT"
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h4--full-text-search-fails-on-uppercase-or-and-and-not)
 
-- [ ] **R02-H4** Add one shared FTS5 query builder that wraps each token in double quotes, and use it in all six places.
+- [x] **R02-H4** Add one shared FTS5 query builder that wraps each token in double quotes, and use it in all six places.
   - **Done when**: unit tests run every builder on input containing `OR`, `AND`, `NOT` and `"` with no error.
+  - **Verified 2026-12-09**. Memory, knowledge, evidence and reference lookup, ICD-10, CPT, and the drug formulary use the same literal FTS5 query builder. The SQLite test returned expected hits for `"OR" AND NOT` through all six builders, including both clinical knowledge indexes. [SQLite tests](../__tests__/review02.sqlite.test.ts)
 
 ### R02-H5 — The ensemble's confidence signals overstate certainty
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h5--the-ensembles-confidence-signals-overstate-certainty)
 
-- [ ] **R02-H5** Do all of the following:
-  - Document and health-check the Meditron server.
+- [x] **R02-H5** Do all of the following:
+  - Document and health-check the optional second model server.
   - Fail, or label the run, when a model has no configured URL.
   - Report agreement as unknown when fewer than two models answered.
   - Show the low-consensus flag in the UI.
-  - **Done when**: with the Meditron server stopped, `/api/health` reports degraded, the response flags its agreement, and the UI shows low consensus.
+  - **Done when**: with the configured second model offline, `/api/health` reports degraded, the response flags its agreement, and the UI shows low consensus.
   - **Progress (2026-12-07)**: Meditron was removed from the app by [R1-56](REVIEW_01_REMEDIATION.md) (D24, `f9f637d`, PR #60), so the first bullet and the Meditron condition in the Done-when no longer apply as written. The other three bullets were not re-checked for this note.
+  - **Verified 2026-12-09**. Ensemble members beyond the primary model need an explicit endpoint. Chat reports unknown agreement when only one model answers and names unavailable models. Tests verified the unavailable second model, the degraded health endpoint, and the notice in Chat. [Model configuration](../guides/CONFIGURATION.md) · [Chat UI tests](../__tests__/review01.chat-ui.test.tsx)
 
 ### R02-H6 — A red-flag detector exists, but chat never runs it
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h6--a-red-flag-detector-exists-but-chat-never-runs-it)
 
-- [ ] **R02-H6** Make `detectRedFlags` ([decisionSupport.ts:231](../app/lib/clinical/decisionSupport.ts#L231)) negation- and context-aware. Then run it on chat input before generation, and show what it finds in the reply and the UI.
+- [x] **R02-H6** Make `detectRedFlags` ([decisionSupport.ts:231](../app/lib/clinical/decisionSupport.ts#L231)) negation- and context-aware. Then run it on chat input before generation, and show what it finds in the reply and the UI.
   - **Done when**:
     - A route test describing saddle anesthesia with urinary retention gets a red-flag block.
     - Unit tests cover the three false-positive phrasings above.
+  - **Verified 2026-12-09**. Chat evaluates the latest user turn before generation and includes any triggered alert in the model prompt and the reply. The route test verified the displayed block for saddle anesthesia with urinary retention, and unit tests covered all three false-positive examples and a negated spinal presentation. This is synthetic regression evidence. [Clinical guideline](https://gettingitrightfirsttime.co.uk/wp-content/uploads/2025/07/National-Suspected-Cauda-Equina-Pathway-September-2025.pdf#page=6) · [Regression tests](../__tests__/review01.research-approval.test.ts)
 
 ### R02-H7 — The learning loop trains on constants and on broken latency figures
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h7--the-learning-loop-trains-on-constants-and-on-broken-latency-figures)
 
-- [ ] **R02-H7** Measure latency on the server, learn quality only from explicit feedback, and remove the hard-coded quality scores.
+- [x] **R02-H7** Measure latency on the server, learn quality only from explicit feedback, and remove the hard-coded quality scores.
   - **Done when**: stored latencies match server-side timings, and no quality constants remain on the request path.
   - **Progress (2026-12-07)**: Partly done under REVIEW_01. [R1-23](REVIEW_01_REMEDIATION.md) (`1757fc9`, PR #54): the speed figures read the answer rows, which the server timed, and leave vote rows out because their times are unreliable. [R1-25](REVIEW_01_REMEDIATION.md) (`1757fc9`): scores come from votes only, and a score with no votes is not shown. [R1-50](REVIEW_01_REMEDIATION.md) (`fd24c17`, PR #58, 2026-12-05): votes no longer change temperature, token limit or tool use. Still open: the vote route still stores the response time the browser sends, and neither Done-when line has been checked against the code since.
+  - **Verified 2026-12-09**. Answer outcomes store server timing. Quality is recorded separately from explicit votes. The vote path ignores browser timings and token counts. A controlled-clock test recorded 900 ms for both strategy and mode outcomes, with empty latency on the vote row. [Regression tests](../__tests__/review01.research-approval.test.ts)
 
 ### R02-H8 — The code-execution tool's "sandbox" is `node:vm`, and its Python path can't run
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)
 
-- [ ] **R02-H8** Do this before tools are re-enabled (M3):
+- [x] **R02-H8** Do this before tools are re-enabled (M3):
   - Remove the JavaScript executor, or move it to a separate process with no host bindings.
   - Fix or remove the Pyodide path.
   - Correct the README's "Sandboxed" claim.
-  - **Done when**: no tool handler imports `node:vm`, and the README describes the isolation that actually exists.
+  - **Done when** the chat tool handlers contain neither JavaScript nor Python execution, and the README describes the available tools.
   - **Note (2026-12-01), not reproduced**: from reading the code, code execution may be reachable today: with `ENABLE_CODE_EXEC=true`, a failed combined workflow falls through to a path where tools can be on. See the [audit note](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run).
+  - **Verified 2026-12-09**. Removed the JavaScript and Python chat handlers, tool schema, environment flag, Pyodide dependency and obsolete documentation. Tests verified the legacy flag cannot expose or invoke `code_exec`. [Tool tests](../__tests__/tools.test.ts)
 
 ## Phase 3 — Medium
 

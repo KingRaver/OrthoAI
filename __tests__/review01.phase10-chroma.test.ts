@@ -142,4 +142,34 @@ describe.skipIf(process.env.PHASE10_CHROMA_LIVE !== '1')('Phase 10 with temporar
     expect(await memory.getMemoryManager().retryPendingDeletions()).toEqual({ remaining: 0 });
     expect(retryLessonRechecks()).toEqual([]);
   }, 80_000);
+
+  it('R02-H2 removes one owned chat from SQLite and Chroma and keeps a different chat', async () => {
+    const { ChromaClient } = await import('chromadb');
+    const { NextRequest } = await import('next/server');
+    const route = await import('@/app/api/memory/conversations/route');
+    const manager = memory.getMemoryManager();
+    const target = manager.createConversation('Delete just this chat', 'm', null, 'test-user');
+    const other = manager.createConversation('Keep this other user’s chat', 'm', null, 'other-user');
+    await manager.saveMessage(target.id, 'user', 'Synthetic target example.');
+    await manager.saveConversationSummary(target.id, 'Synthetic target summary.');
+    await manager.saveMessage(other.id, 'user', 'Synthetic other example.');
+    expect(await manager.waitForBackgroundIdle()).toBe(true);
+    const client = new ChromaClient({ host: '127.0.0.1', port });
+    const collection = await client.getCollection({ name: 'orthoai_conversations' });
+    const copiesOf = (id: string) => collection.get({ where: { conversation_id: id } });
+    expect((await copiesOf(target.id)).ids.length).toBeGreaterThanOrEqual(2);
+    const base = 'http://localhost/api/memory/conversations';
+    const listed = await (await route.GET(new NextRequest(base))).json();
+    expect(listed.conversations.map((chat: { id: string }) => chat.id)).toEqual([target.id]);
+    const remove = (id: string) => route.DELETE(new NextRequest(`${base}?id=${id}`, { method: 'DELETE' }));
+    expect((await remove(other.id)).status).toBe(404);
+    const response = await remove(target.id);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ deleted: true, searchCopyPending: false });
+    expect(manager.getConversation(target.id)).toBeNull();
+    expect(manager.getConversationMessages(target.id)).toEqual([]);
+    expect((await copiesOf(target.id)).ids).toEqual([]);
+    expect((await copiesOf(other.id)).ids.length).toBeGreaterThan(0);
+  });
+
 });

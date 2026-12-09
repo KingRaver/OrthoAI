@@ -1,3 +1,4 @@
+import { buildFtsQuery } from '@/app/lib/search/fts';
 import { createHash } from 'crypto';
 import { getStorage } from '@/app/lib/memory';
 import { getKnowledgeManager } from './index';
@@ -134,13 +135,6 @@ function stringify(value: unknown): string | null {
 
 function hashContent(value: string): string {
   return createHash('sha1').update(value).digest('hex');
-}
-
-function toFtsQuery(query: string): string {
-  const normalized = query.replace(/[_]+/g, ' ');
-  const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
-  const uniqueTokens = Array.from(new Set(tokens.map(term => term.trim()).filter(Boolean)));
-  return uniqueTokens.map(term => term.replace(/"/g, '""')).join(' OR ');
 }
 
 function getMostRecentDate(values: Array<string | null>): string | null {
@@ -588,16 +582,7 @@ export class ClinicalKnowledgeBaseManager {
       throw new Error(`Source ${params.sourceKey} does not support evidence sync`);
     }
 
-    const externalRecords = sourceType === 'pubmed'
-      ? await this.pubmed.search(params.query, {
-          maxResults: params.maxResults,
-          sinceDate: params.sinceDate || undefined,
-        })
-      : await this.cochrane.search(params.query, {
-          maxResults: params.maxResults,
-          sinceDate: params.sinceDate || undefined,
-        });
-
+    const externalRecords = await this.fetchEvidence(sourceType, params.query, params.maxResults, params.sinceDate);
     const ingested = this.upsertExternalEvidence(params.sourceKey, externalRecords);
     const cursorTo = getMostRecentDate(externalRecords.map(record => record.publicationDate || null));
     const now = new Date().toISOString();
@@ -616,6 +601,16 @@ export class ClinicalKnowledgeBaseManager {
       ingested,
       cursorTo: cursorTo || source.sync_cursor,
     };
+  }
+
+  private fetchEvidence(
+    sourceType: 'pubmed' | 'cochrane',
+    query: string,
+    maxResults?: number,
+    sinceDate?: string | null,
+  ): Promise<ExternalEvidenceRecord[]> {
+    const client = sourceType === 'pubmed' ? this.pubmed : this.cochrane;
+    return client.search(query, { maxResults, sinceDate });
   }
 
   private upsertExternalEvidence(sourceKey: string, records: ExternalEvidenceRecord[]): number {
@@ -678,37 +673,27 @@ export class ClinicalKnowledgeBaseManager {
   async searchEvidence(query: string, options: EvidenceSearchOptions = {}): Promise<EvidenceRecord[]> {
     this.ensureDefaults();
     const limit = Math.max(1, Math.min(options.limit || 8, 20));
-    const ftsQuery = toFtsQuery(query);
+    const ftsQuery = buildFtsQuery(query);
 
     if (!ftsQuery) return [];
 
     // R1-51: remote search sends `remoteQuery` (approved medical terms) and nothing else; without it the search stays local.
     const remoteQuery = options.remoteQuery?.trim();
     if (options.includeRemote && remoteQuery) {
-      const maxResults = Math.max(3, Math.min(limit, 12));
-      if (options.sourceKey) {
-        const source = this.getSource(options.sourceKey);
-        if (source?.enabled && source.category === 'evidence') {
-          await this.syncEvidence({
-            sourceKey: options.sourceKey,
-            query: remoteQuery,
-            maxResults,
-            sinceDate: source.sync_cursor,
-          });
+      const activeSources = this.listSources('evidence').filter(source =>
+        source.enabled && (!options.sourceKey || source.source_key === options.sourceKey)
+      );
+      const maxResults = Math.max(3, Math.floor(Math.min(limit, 12) / Math.max(1, activeSources.length)));
+      await Promise.all(activeSources.map(async source => {
+        if (source.source_type !== 'pubmed' && source.source_type !== 'cochrane') return;
+        try {
+          const records = await this.fetchEvidence(source.source_type, remoteQuery, maxResults);
+          this.upsertExternalEvidence(source.source_key, records);
+        } catch {
+          options.onRemoteFailure?.(source.source_key);
+          console.warn(`[Evidence] Remote search failed for ${source.source_key}`);
         }
-      } else {
-        const activeSources = this.listSources('evidence').filter(source => source.enabled);
-        await Promise.all(
-          activeSources.map(source =>
-            this.syncEvidence({
-              sourceKey: source.source_key,
-              query: remoteQuery,
-              maxResults: Math.max(3, Math.floor(maxResults / activeSources.length) || 3),
-              sinceDate: source.sync_cursor,
-            }).catch(() => null)
-          )
-        );
-      }
+      }));
     }
 
     let sql = `
@@ -741,7 +726,7 @@ export class ClinicalKnowledgeBaseManager {
     options: { limit?: number; category?: ClinicalReferenceCategory } = {}
   ): ClinicalReferenceItem[] {
     const limit = Math.max(1, Math.min(options.limit || 8, 25));
-    const ftsQuery = toFtsQuery(query);
+    const ftsQuery = buildFtsQuery(query);
 
     if (!ftsQuery) {
       if (options.category) {

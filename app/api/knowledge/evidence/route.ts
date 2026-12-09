@@ -31,15 +31,17 @@ export async function GET(req: NextRequest) {
   // R1-51 (D14): a remote search sends only the medical terms of the query, and only after approval (`approved=1`).
   const remote = includeRemote ? decideRemote(query, searchParams.get('approved') === '1') : null;
   const manager = getClinicalKnowledgeBase();
+  const failedSources: string[] = [];
   const results = await manager.searchEvidence(query, {
     limit,
     sourceKey,
     includeRemote: Boolean(remote?.send),
     remoteQuery: remote?.remoteQuery,
+    onRemoteFailure: source => failedSources.push(source),
     minEvidenceLevel,
   });
 
-  return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval } });
+  return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval, failedSources } });
 }
 
 export async function POST(req: NextRequest) {
@@ -54,13 +56,15 @@ export async function POST(req: NextRequest) {
 
   const remote = body?.includeRemote ? decideRemote(query, body?.approved === true) : null;
   const manager = getClinicalKnowledgeBase();
+  const failedSources: string[] = [];
   const results = await manager.searchEvidence(query, {
     limit: typeof body?.limit === 'number' ? body.limit : undefined,
     sourceKey: typeof body?.sourceKey === 'string' ? body.sourceKey : undefined,
     includeRemote: Boolean(remote?.send),
     remoteQuery: remote?.remoteQuery,
+    onRemoteFailure: source => failedSources.push(source),
     minEvidenceLevel: normalizeLevel(body?.minEvidenceLevel),
   });
 
-  return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval } });
+  return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval, failedSources } });
 }

@@ -50,7 +50,7 @@ describe('tools', () => {
 
     process.env.ENABLE_CODE_EXEC = 'true';
     const allTools = getFunctionToolNames(getTools());
-    expect(allTools).toContain('code_exec');
+    expect(allTools).not.toContain('code_exec');
   });
 
   it('executes calculator tool calls and appends tool messages', async () => {
@@ -127,9 +127,9 @@ describe('tools', () => {
       expect(reply.result).toBeUndefined();
     });
 
-    it('refuses code_exec unless code execution is switched on, and never runs its handler', async () => {
+    it('refuses the removed code_exec tool even when the legacy flag is set', async () => {
       process.env.ENABLE_GENERIC_TOOLS = 'true';
-      delete process.env.ENABLE_CODE_EXEC;
+      process.env.ENABLE_CODE_EXEC = 'true';
       const reply = await run('code_exec', { code: 'print(1)', language: 'python' });
       expect(reply.error).toBe('Tool code_exec is not enabled');
     });

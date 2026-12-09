@@ -56,7 +56,7 @@ Read in [`app/lib/llm/config.ts`](../app/lib/llm/config.ts).
 | `EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model name |
 | `EMBEDDING_CACHE_SIZE` | `1000` | Number of embeddings cached in memory ([`embeddings.ts`](../app/lib/memory/rag/embeddings.ts)) |
 
-For each model, the URL is chosen in this order: `LLM_BASE_URL_<MODEL>`, then `MODEL_ENDPOINTS`, then `LLM_BASE_URL`. A model with no URL of its own is sent to `LLM_BASE_URL`.
+For each model, the URL is chosen in this order: `LLM_BASE_URL_<MODEL>`, then `MODEL_ENDPOINTS`, then `LLM_BASE_URL`. The primary model uses `LLM_BASE_URL` when it has no URL of its own. The optional `LLM_SECOND_MODEL` needs its own mapping to participate in the ensemble. `/api/health` reports a degraded LLM subsystem if that configured second model lacks a mapping or its server fails the health check.
 
 Per-model URLs apply to the ensemble, the model chain and streaming single-model requests. Non-streaming single-model requests and conversation summaries always use `LLM_BASE_URL`.
 
@@ -203,7 +203,6 @@ Setting any of these can send data off the machine or run code on it.
 | Variable | Default | Effect |
 |----------|---------|--------|
 | `ENABLE_GENERIC_TOOLS` | off | Offer the weather and calculator tools to the model ([`tools/enabled.ts`](../app/lib/tools/enabled.ts)). A request uses tools only when the chat's Tools toggle is on and the workflow strategy allows them (R02-M3); a combined workflow reply returns before the tool loop. The executor runs only tools this list offers, so a tool the model names but was not offered is refused |
-| `ENABLE_CODE_EXEC` | off | Allow the code execution tool; it is offered only when generic tools are also on. It uses `node:vm`, which is not a security boundary ([REVIEW_02 H8](../audits/REVIEW_02.md#r02-h8--the-code-execution-tools-sandbox-is-nodevm-and-its-python-path-cant-run)) |
 | `OPENWEATHER_API_KEY` | unset | Key for the weather tool, which sends the city name to OpenWeather ([`weather.ts`](../app/lib/tools/handlers/weather.ts)) |
 | `ENABLE_DL_CODEGEN` | off | Turn on the code-completion module's two API routes, `/api/dl-codegen/train` and `/api/dl-codegen/predict`; while off they return HTTP 410 ([`config.ts`](../app/lib/dl-codegen/config.ts), [module README](../app/lib/dl-codegen/README.md)). Training runs on this machine and writes `.data/dl-model.pt` |
 | `DL_SERVER_HOST` | `http://127.0.0.1:5001` | Where the module finds its PyTorch server (`python3 app/lib/dl-codegen/server.py`) |

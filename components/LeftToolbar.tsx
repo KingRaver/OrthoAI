@@ -26,6 +26,7 @@ export interface ToolbarSettings {
   researchMode: boolean;
   voiceEnabled: boolean;
   memoryConsent: boolean;
+  noStore?: boolean;
   ragHybrid: boolean;
   ragChunking: boolean;
   ragTokenBudget: number;
@@ -58,6 +59,7 @@ export default function LeftToolbar({
     researchMode: false,
     voiceEnabled: false,
     memoryConsent: false,
+    noStore: false,
     ragHybrid: false,
     ragChunking: false,
     ragTokenBudget: 1000,
@@ -478,6 +480,17 @@ export default function LeftToolbar({
             >
               🧠 Memory {settings.memoryConsent ? 'ON' : 'OFF'}
             </button>
+
+            <button
+              type="button"
+              onClick={() => updateSetting('noStore', !settings.noStore)}
+              aria-pressed={Boolean(settings.noStore)}
+              className={toggleStyle}
+              title="Use a temporary chat with no saved messages, Memory search, feedback, or remote evidence lookup"
+            >
+              No-store chat {settings.noStore ? 'ON' : 'OFF'}
+            </button>
+            <Link href="/conversations" className="block text-sm font-medium underline">Manage saved chats</Link>
 
             <div className="rounded-2xl border-2 border-slate-900/30 bg-white/60 p-3 space-y-2">
               <div className="flex items-center justify-between text-[11px] font-bold text-slate-900">

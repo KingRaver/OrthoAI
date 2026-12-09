@@ -36,27 +36,3 @@ export const calcTool: ChatCompletionTool[] = [{
     }
   }
 }];
-
-export const codeExecTool: ChatCompletionTool[] = [{
-  type: 'function',
-  function: {
-    name: 'code_exec',
-    description: 'Execute safe Python or JavaScript code snippets in an isolated sandbox environment',
-    parameters: {
-      type: 'object',
-      properties: {
-        code: {
-          type: 'string',
-          description: 'Code to execute'
-        },
-        language: {
-          type: 'string',
-          enum: ['python', 'py', 'javascript', 'js'],
-          description: 'Programming language to use (default: python)',
-          default: 'python'
-        }
-      },
-      required: ['code']
-    }
-  }
-}];

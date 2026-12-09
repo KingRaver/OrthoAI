@@ -79,7 +79,7 @@ export default function KnowledgePage() {
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   // R1-51: a remote lookup sends only the medical terms of the query, after approval. Approval lasts for this browser session.
   const [researchApproved, setResearchApproved] = useState(false);
-  const [researchNote, setResearchNote] = useState<{ remote: boolean; terms: string[]; needsApproval: boolean } | null>(null);
+  const [researchNote, setResearchNote] = useState<{ remote: boolean; terms: string[]; needsApproval: boolean; failedSources?: string[] } | null>(null);
   const [evidenceResults, setEvidenceResults] = useState<EvidenceResult[]>([]);
   const [referenceQuery, setReferenceQuery] = useState('');
   const [referenceLoading, setReferenceLoading] = useState(false);
@@ -413,7 +413,14 @@ export default function KnowledgePage() {
               </p>
             )}
             {researchNote?.remote && (
-              <p className="mt-2 text-xs font-medium text-slate-600">Searched PubMed and Cochrane with only these terms: {researchNote.terms.join(', ')}.</p>
+              <p className="mt-2 text-xs font-medium text-slate-600">
+                Research search terms: {researchNote.terms.join(', ')}.
+              </p>
+            )}
+            {researchNote?.failedSources && researchNote.failedSources.length > 0 && (
+              <p role="status" className="mt-2 text-xs font-medium text-amber-800">
+                Search failed for {researchNote.failedSources.join(', ')}. Showing available results.
+              </p>
             )}
             {evidenceResults.length > 0 && (
               <div className="mt-4 space-y-3">

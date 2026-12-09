@@ -24,26 +24,21 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.response;
   try {
     const {
-      messageId,
       decisionId,
       modeInteractionId,
       feedback,
-      content,
-      timestamp,
       // Additional learning context
       theme,
       complexity,
       modelUsed,
-      responseTime,
-      tokensUsed,
       userMessage,
       conversationId,
       mode // Track interaction mode (clinical-consult, treatment-decision, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief, auto)
     } = await req.json();
 
-    if (!feedback) {
+    if (feedback !== 'positive' && feedback !== 'negative' && feedback !== 'neutral') {
       return NextResponse.json(
-        { error: 'Missing required field: feedback' },
+        { error: 'Feedback must be positive, negative, or neutral.' },
         { status: 400 }
       );
     }
@@ -59,7 +54,7 @@ export async function POST(req: NextRequest) {
     const qualityScore = feedback === 'positive' ? 0.95 : feedback === 'negative' ? 0.3 : 0.7;
 
     // Check if we have a valid strategy decision ID
-    const hasValidDecisionId = decisionId &&
+    const hasValidDecisionId = typeof decisionId === 'string' &&
                                 decisionId !== 'undefined' &&
                                 decisionId !== 'null' &&
                                 (decisionId.startsWith('dec_') || decisionId.startsWith('fallback_')); // Strategy decisions start with 'dec_'
@@ -90,8 +85,6 @@ export async function POST(req: NextRequest) {
         await strategyManager.logOutcome(decisionId, {
           decisionId,
           responseQuality: qualityScore,
-          responseTime: responseTime || 0,
-          tokensUsed: tokensUsed || 0,
           errorOccurred: false,
           retryCount: 0,
           userFeedback: feedback

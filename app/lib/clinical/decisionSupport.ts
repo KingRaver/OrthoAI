@@ -228,16 +228,35 @@ export function getPhysicalExamGuidance(complaint: string): string[] {
   ];
 }
 
+// Evaluate each mention within its own clause so a denial can cover paired symptoms
+// without suppressing a later positive finding or carrying between clinical fields.
+function hasCurrentFinding(clauses: string[], finding: RegExp): boolean {
+  const negated = /\b(?:no(?! (?:only|more)\b)|not(?! (?:only|just)\b)|without|den(?:y|ies|ied)|negative for|absence of|absent|ruled out)\b/;
+  const historic = /\b(?:family history of|history of|prior episode of|resolved|previously had)\b/;
+  return clauses.some(clause => {
+    if (/^\s*(?:what (?:is|are)|explain|define|list|describe (?:the|typical)|how (?:to|do you)|screen(?:ing)? for)\b/.test(clause)) return false;
+    return [...clause.matchAll(finding)].some(mention => {
+      const before = clause.slice(0, mention.index);
+      const after = clause.slice(mention.index + mention[0].length);
+      const scope = before.split(/\b(?:reports?|has|developed|now with|positive for|presents? with)\b/).at(-1) ?? '';
+      return !negated.test(scope) && !historic.test(scope) &&
+        !/^\s*(?:(?:is|are|was|were)\s+)?(?:absen[ct]|negative|denied|ruled out|resolved)\b/.test(after);
+    });
+  });
+}
+
 export function detectRedFlags(input: ClinicalInput): RedFlagAlert[] {
-  const corpus = normalizeText([
-    input.complaint,
-    input.history || '',
-    ...(input.examFindings || []),
-  ].join(' '));
+  const clauses = [input.complaint, input.history || '', ...(input.examFindings || [])].flatMap(field =>
+    normalizeText(field).split(/[.!?;\n]+|\b(?:but|however|although|except)\b/)
+  );
+  const has = (finding: RegExp) => hasCurrentFinding(clauses, finding);
+  const saddleSymptoms = has(/\bsaddle (?:anaesthesia|anesthesia|numbness|paraesthesias?|paresthesias?)\b/g);
+  const spinalSymptoms = has(/\b(?:back pain|sciatica|lumbar pain)\b/g);
+  const bladderSymptoms = has(/\b(?:urinary retention|unable to (?:urinate|void)|difficulty initiating (?:urination|micturition))\b/g);
 
   const alerts: RedFlagAlert[] = [];
 
-  if (containsAny(corpus, ['cauda equina', 'saddle anesthesia', 'urinary retention'])) {
+  if (has(/\bcauda equina(?: syndrome)?\b/g) || saddleSymptoms || (spinalSymptoms && bladderSymptoms)) {
     alerts.push({
       id: 'rf-cauda-equina',
       title: 'Possible cauda equina syndrome',
@@ -247,17 +266,19 @@ export function detectRedFlags(input: ClinicalInput): RedFlagAlert[] {
     });
   }
 
-  if (containsAny(corpus, ['fever', 'septic', 'hot joint', 'erythema']) && containsAny(corpus, ['joint', 'knee', 'hip', 'shoulder'])) {
+  if (has(/\b(?:septic (?:joint|arthritis)|hot (?:swollen )?(?:joint|knee|hip|shoulder|ankle|elbow|wrist))\b/g) ||
+      (has(/\b(?:fever|erythema)\b/g) && has(/\b(?:joint|knee|hip|shoulder|ankle|elbow|wrist)\b/g))) {
     alerts.push({
       id: 'rf-septic-joint',
       title: 'Possible septic joint',
       severity: 'critical',
       reason: 'Inflammatory joint symptoms with infectious features.',
-      action: 'Urgent arthrocentesis, labs, antibiotics after cultures, specialist escalation.',
+      action: 'Arrange urgent in-person assessment for suspected joint infection.',
     });
   }
 
-  if (containsAny(corpus, ['compartment', 'pain out of proportion', 'tense compartment'])) {
+  if (has(/\b(?:pain out of proportion|tense compartments?)\b/g) ||
+      has(/(?<!chronic )(?<!exertional )\bcompartment syndrome\b/g)) {
     alerts.push({
       id: 'rf-compartment',
       title: 'Possible compartment syndrome',
@@ -267,7 +288,7 @@ export function detectRedFlags(input: ClinicalInput): RedFlagAlert[] {
     });
   }
 
-  if (containsAny(corpus, ['numbness', 'weakness', 'foot drop', 'neurovascular'])) {
+  if (has(/\b(?:foot drop|neurovascular (?:compromise|deficit)|(?:new|progressive|worsening) (?:numbness|weakness)|(?:absent|diminished) (?:distal )?pulses?)\b/g)) {
     alerts.push({
       id: 'rf-neurovascular',
       title: 'Neurovascular compromise concern',
