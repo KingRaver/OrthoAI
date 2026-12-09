@@ -1,5 +1,19 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-09 (REVIEW_01 Phase 12: review tooling and release record)
+
+### Fixed
+- **The review loop's audit needs one verdict per entry.** Empty, incomplete, duplicate or unknown verdicts are refused and the run keeps waiting (R1-67).
+- **A stopped review run stays stopped.** `ingest`, `cross`, `decide`, `apply` and `audit` refuse it, as `prepare` already did (R1-67).
+- **Calibration credits only a valid change that corrects the planted defect.** A change at the right path that fixes nothing, or does not apply, earns nothing (R1-67).
+
+### Added
+- An opt-in release rehearsal (`RELEASE_REHEARSAL_LIVE=1`): four accounts, a real encrypted image, a real Chroma container, a lesson approved, used and withdrawn, then a backup and a restore on a separate folder (R1-68).
+- [REVIEW_01 release evidence](audits/2026-12-09_REVIEW_01_RELEASE_EVIDENCE.md): merge SHAs for each prerequisite, the D15 and D26 evidence, open decisions and skipped live checks. The accounts guide records the verified backup, restore and rollback steps.
+
+### Validation
+- The second-clinician scope passed on code and rehearsal. The real-corrections scope has not passed; its live checks and the D26 decision are open. Docker Desktop again refused a bind mount of a freshly attached image. [Phase 12 tracker](plans/REVIEW_01_REMEDIATION.md#phase-12--review-tooling-and-release-record).
+
 ## [Beta Testing Ongoing] - 2026-12-08 (README refresh)
 
 ### Fixed

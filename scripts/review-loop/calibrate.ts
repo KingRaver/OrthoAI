@@ -2,7 +2,8 @@
  * Calibration: plant known errors into copies, mix them with clean copies under neutral ids, and measure what the
  * reviewers catch, type by type. The result is compared with the pass marks written down before the run.
  */
-import { seededRandom, shuffle, type Change } from './core';
+import { normalizeForKey, seededRandom, shuffle, type Change } from './core';
+import { PatchError, applyChange, newErrors } from './patch';
 import type { ErrorType, Finding, Job } from './job';
 
 export interface PlantRecord {
@@ -11,6 +12,8 @@ export interface PlantRecord {
   typeId: string;
   path: string;
   text: string;
+  /** The text was taken out of the item, so a correcting change must put it back. */
+  removed?: boolean;
 }
 
 export interface CalibrationSet<Doc> {
@@ -59,7 +62,7 @@ export function buildCalibrationSet<Doc>(doc: Doc, job: Job<Doc>, options: Calib
       options.setId(original, id);
       items.push(planted.item);
       originals.push(original);
-      plants.push({ plantId: id, itemId: id, typeId: type.id, path: planted.path, text: planted.text });
+      plants.push({ plantId: id, itemId: id, typeId: type.id, path: planted.path, text: planted.text, ...(planted.removed ? { removed: true } : {}) });
       made += 1;
     }
     if (made < options.plantsPerType) throw new Error(`could only plant ${made} of ${options.plantsPerType} "${type.id}" errors from distinct sources`);
@@ -96,11 +99,36 @@ export interface CalibrationReport {
   notTrusted: string[];
 }
 
-function touches(plant: PlantRecord, change: Change): boolean {
-  if (change.itemId !== plant.itemId) return false;
-  if (change.path === plant.path) return true;
-  const haystack = `${change.old ?? ''} ${change.new ?? ''}`.toLowerCase();
-  return plant.text.length > 0 && haystack.includes(plant.text.toLowerCase());
+const valueAt = (item: Record<string, unknown>, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], item);
+
+/** The planted text as it stands in a field: inside a list entry, or inside a text field. */
+function fieldHolds(value: unknown, text: string): boolean {
+  const wanted = normalizeForKey(text);
+  if (Array.isArray(value)) return value.some((entry) => normalizeForKey(String(entry)) === wanted);
+  return typeof value === 'string' && normalizeForKey(value).includes(wanted);
+}
+
+/**
+ * A change earns credit only if it is valid and corrects the planted defect. Valid means it applies exactly to the planted
+ * copy and introduces no new fixed-check error, the same two tests the real patch step uses. Corrects means that after it
+ * the planted text is gone from its field, or, for a removed red flag, is back. Touching the planted path is not enough.
+ */
+function corrects<Doc>(set: CalibrationSet<Doc>, job: Job<Doc>, plant: PlantRecord, change: Change, before: Finding[]): boolean {
+  if (change.itemId !== plant.itemId || plant.text.length === 0) return false;
+  let next: Doc;
+  try {
+    next = applyChange(set.doc, change, job);
+  } catch (error) {
+    if (error instanceof PatchError) return false;
+    throw error;
+  }
+  if (newErrors(before, job.checks(next)).length > 0) return false;
+  const itemOf = (doc: Doc) => job.itemsOf(doc).find((candidate) => job.itemId(candidate) === plant.itemId);
+  const was = itemOf(set.doc);
+  const now = itemOf(next);
+  if (!was || !now) return false;
+  const held = (item: Record<string, unknown>) => fieldHolds(valueAt(item, plant.path), plant.text);
+  return plant.removed ? !held(was) && held(now) : held(was) && !held(now);
 }
 
 /** `proposals` are all changes the reviewers proposed on the calibration set (both reviewers together). */
@@ -114,7 +142,7 @@ export function scoreCalibration<Doc>(set: CalibrationSet<Doc>, job: Job<Doc>, p
         ? findings.some(
             (f) => f.itemId === plant.itemId && (type.lintCodes ?? []).includes(f.code) && !originalKeys.has(`${f.code}|${f.itemId}|${f.message}`),
           )
-        : proposals.some((change) => touches(plant, change)),
+        : proposals.some((change) => corrects(set, job, plant, change, findings)),
     ).length;
     const rate = own.length === 0 ? 0 : caught / own.length;
     return { typeId: type.id, safety: type.safety, planted: own.length, caught, rate, passMark: type.passMark, passed: own.length > 0 && rate >= type.passMark };

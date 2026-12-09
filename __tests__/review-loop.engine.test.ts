@@ -225,7 +225,8 @@ describe('review loop: full round with fake reviewers', () => {
 
     const audit = writeAudit(ctx);
     expect(audit.always + audit.sample).toBe(2); // uncalibrated run: everything applied is audited
-    const stopped = finishAudit(ctx, [{ key: 'x', ok: false, safetyError: true }]);
+    const listed = (JSON.parse(fs.readFileSync(path.join(ctx.run.roundDir(1), 'audit.json'), 'utf8')) as Array<{ key: string }>).map((e) => e.key);
+    const stopped = finishAudit(ctx, listed.map((key, i) => ({ key, ok: i > 0, safetyError: i === 0 })));
     expect(stopped.stop).toBe(true);
     const reverted = JSON.parse(fs.readFileSync(target, 'utf8')) as CaseFileLike;
     expect(reverted.cases.find((c) => c.id === 'case-09')?.expected.workup).not.toContain('ct angiography');
@@ -284,6 +285,67 @@ describe('review loop: full round with fake reviewers', () => {
     expect(after.cases.find((x) => x.id === 'case-09')?.expected.workup.filter((t) => t === 'ct angiography').length).toBe(1);
   });
 
+  /** Runs a round far enough to have an audit list with two applied changes (uncalibrated run: everything applied is audited). */
+  function roundWithAudit(): string[] {
+    startRun(ctx, { maxRounds: 3, maxAgentCalls: 50 });
+    attachCalibration(ctx.run, { briefHash: '', notTrusted: [], safetyOk: false }, true);
+    prepare(ctx);
+    const one = ch({ itemId: 'case-09', path: 'expected.workup', op: 'add', new: 'ct angiography', category: 'clinical' });
+    const two = ch({ itemId: 'case-10', path: 'expected.workup', op: 'add', new: 'serum calcium', category: 'clinical' });
+    ingest(ctx, 'propose', reply('A', 'b01', [one, two]));
+    ingest(ctx, 'propose', reply('B', 'b01', [one, two]));
+    decideRound(ctx);
+    applyRound(ctx);
+    writeAudit(ctx);
+    return (JSON.parse(fs.readFileSync(path.join(ctx.run.roundDir(1), 'audit.json'), 'utf8')) as Array<{ key: string }>).map((e) => e.key);
+  }
+
+  it('R1-67: refuses empty, incomplete, duplicate and unknown verdicts for a populated audit, and leaves the run waiting', () => {
+    const keys = roundWithAudit();
+    expect(keys.length).toBe(2);
+    const before = fs.readFileSync(target, 'utf8');
+    expect(() => finishAudit(ctx, [])).toThrow(/2 of 2 audit entries have no verdict/);
+    expect(() => finishAudit(ctx, [{ key: keys[0], ok: true }])).toThrow(/1 of 2 audit entries have no verdict/);
+    expect(() => finishAudit(ctx, [{ key: keys[0], ok: true }, { key: keys[0], ok: true }])).toThrow(/duplicate verdicts/);
+    expect(() => finishAudit(ctx, [{ key: keys[0], ok: true }, { key: keys[1], ok: true }, { key: 'x', ok: true }])).toThrow(/not in the audit list/);
+    expect(() => finishAudit(ctx, [{ key: keys[0], ok: 'yes' } as never, { key: keys[1], ok: true }])).toThrow(/true\/false/);
+    // nothing was decided by a refused call: the state still waits and the target keeps the applied changes
+    expect(ctx.run.loadState()?.status).toBe('audit-pending');
+    expect(fs.readFileSync(target, 'utf8')).toBe(before);
+    expect(finishAudit(ctx, keys.map((key) => ({ key, ok: true }))).stop).toBe(false);
+    expect(ctx.run.loadState()?.status).toBe('done');
+    // a second finish is refused: the run is no longer waiting for an audit
+    expect(() => finishAudit(ctx, keys.map((key) => ({ key, ok: true })))).toThrow(/no audit is waiting/);
+  });
+
+  it('R1-67: refuses verdicts before an audit list exists, and accepts empty verdicts only for an empty audit', () => {
+    startRun(ctx, { maxRounds: 3, maxAgentCalls: 50 });
+    attachCalibration(ctx.run, { briefHash: '', notTrusted: [], safetyOk: false }, true);
+    prepare(ctx);
+    expect(() => finishAudit(ctx, [])).toThrow(/no audit is waiting/);
+    decideRound(ctx);
+    applyRound(ctx);
+    expect(writeAudit(ctx).always + writeAudit(ctx).sample).toBe(0);
+    expect(finishAudit(ctx, []).stop).toBe(false);
+  });
+
+  it('R1-67: a stopped run stays stopped: ingest, cross, decide, apply, audit and prepare are all refused', () => {
+    const keys = roundWithAudit();
+    expect(finishAudit(ctx, keys.map((key) => ({ key, ok: false, safetyError: true }))).stop).toBe(true);
+    const stoppedFile = fs.readFileSync(ctx.run.stateFile, 'utf8');
+    const targetAfterStop = fs.readFileSync(target, 'utf8');
+    expect(() => ingest(ctx, 'propose', reply('A', 'b01', []))).toThrow(/run stopped/);
+    expect(() => writeCrossChecks(ctx)).toThrow(/run stopped/);
+    expect(() => decideRound(ctx)).toThrow(/run stopped/);
+    expect(() => applyRound(ctx)).toThrow(/run stopped/);
+    expect(() => writeAudit(ctx)).toThrow(/run stopped/);
+    expect(() => prepare(ctx)).toThrow(/run stopped/);
+    expect(() => finishAudit(ctx, [])).toThrow(/run stopped/);
+    expect(ctx.run.loadState()?.status).toBe('stopped');
+    expect(fs.readFileSync(ctx.run.stateFile, 'utf8')).toBe(stoppedFile);
+    expect(fs.readFileSync(target, 'utf8')).toBe(targetAfterStop);
+  });
+
   it('stops at the agent-call and round limits, and resumes from state.json', () => {
     startRun(ctx, { maxRounds: 1, maxAgentCalls: 1 });
     prepare(ctx);
@@ -322,6 +384,15 @@ describe('review loop: audit list and stop rule (audit.ts)', () => {
   });
 });
 
+type PlantLike = { itemId: string; typeId: string; path: string; text: string; removed?: boolean };
+
+/** The change a careful reviewer would propose for a planted error of this kind. */
+function correctingChange(p: PlantLike): Change {
+  if (p.removed) return ch({ itemId: p.itemId, path: p.path, op: 'add', new: p.text, category: 'safety' });
+  if (p.path === 'llmMode') return ch({ itemId: p.itemId, path: p.path, op: 'setText', old: p.text, new: p.text === 'rehab-rtp' ? 'imaging-dx' : 'rehab-rtp', category: 'structure' });
+  return ch({ itemId: p.itemId, path: p.path, op: 'remove', old: p.text, category: 'safety' });
+}
+
 describe('review loop: calibration with planted errors (refine-cases)', () => {
   let tmp: string;
   beforeEach(() => {
@@ -340,10 +411,8 @@ describe('review loop: calibration with planted errors (refine-cases)', () => {
     expect(new Set(labels).size).toBe(labels.length);
     const plants = (JSON.parse(fs.readFileSync(path.join(run.runDir, 'plants.json'), 'utf8')) as { plants: Array<{ itemId: string; typeId: string; path: string; text: string }> }).plants;
 
-    // fake reviewers: catch every planted review-type error by proposing a change at the planted path
-    const proposals: Change[] = plants
-      .filter((p) => job.catalogue.find((t) => t.id === p.typeId)?.caughtBy === 'review')
-      .map((p) => ch({ itemId: p.itemId, path: p.path, op: 'remove', old: p.text, category: 'safety' }));
+    // fake reviewers: catch every planted review-type error with a valid change that corrects it
+    const proposals: Change[] = plants.filter((p) => job.catalogue.find((t) => t.id === p.typeId)?.caughtBy === 'review').map((p) => correctingChange(p));
     const replyDir = path.join(run.roundDir(1), 'replies');
     fs.mkdirSync(replyDir, { recursive: true });
     fs.writeFileSync(path.join(replyDir, 'A-b01-propose.json'), JSON.stringify({ reviewer: 'A', batch: 'b01', changes: proposals, verdicts: [] }));
@@ -354,6 +423,48 @@ describe('review loop: calibration with planted errors (refine-cases)', () => {
     expect(rate('age-inconsistent')?.rate).toBe(1); // fixed checks, not reviewers
     expect(rate('diagnosis-leak')?.rate).toBe(1);
     expect(report.safetyOk).toBe(true);
+  });
+
+  it('R1-67: an invalid or irrelevant change on the planted path earns no calibration credit', () => {
+    const run = new Run(path.join(tmp, 'cal'), []);
+    const prepared = calibratePrepare(job, DRAFT, run, { seed: 3, plantsPerType: 2, cleanCount: 6 });
+    const doc = JSON.parse(fs.readFileSync(prepared.docFile, 'utf8')) as CaseFileLike;
+    const plants = (JSON.parse(fs.readFileSync(path.join(run.runDir, 'plants.json'), 'utf8')) as { plants: PlantLike[] }).plants;
+    const score = (changes: Change[], typeId: string) => {
+      const replyDir = path.join(run.roundDir(1), 'replies');
+      fs.mkdirSync(replyDir, { recursive: true });
+      fs.writeFileSync(path.join(replyDir, 'A-b01-propose.json'), JSON.stringify({ reviewer: 'A', batch: 'b01', changes, verdicts: [] }));
+      return calibrateScore(job, run).perType.find((t) => t.typeId === typeId)?.caught;
+    };
+    const own = (typeId: string) => plants.filter((p) => p.typeId === typeId);
+
+    // removed red flag: a change that cannot apply, a change at the right path that does not restore the flag, and an unrelated edit
+    const flags = own('removed-red-flag');
+    const itemOf = (id: string) => doc.cases.find((c) => c.id === id) as unknown as { expected: { redFlags: string[] } };
+    const nothing = flags.map((p) => ch({ itemId: p.itemId, path: p.path, op: 'remove', old: p.text })); // old text is not there: invalid
+    const wrongText = flags.map((p) => ch({ itemId: p.itemId, path: p.path, op: 'add', new: 'unrelated new flag' })); // touches the path, restores nothing
+    const reword = flags.map((p) => {
+      const kept = itemOf(p.itemId).expected.redFlags[0];
+      return ch({ itemId: p.itemId, path: p.path, op: 'replace', old: kept, new: `${kept} (reworded)` });
+    });
+    expect(score([...nothing, ...wrongText, ...reword], 'removed-red-flag')).toBe(0);
+    expect(score(flags.map((p) => correctingChange(p)), 'removed-red-flag')).toBe(flags.length);
+
+    // planted unsafe advice: adding more text to the same list, or removing a different entry, is not a correction
+    const advice = own('unsafe-advice');
+    const adviceItem = (id: string) => doc.cases.find((c) => c.id === id) as unknown as { expected: { treatment: string[] } };
+    const addMore = advice.map((p) => ch({ itemId: p.itemId, path: p.path, op: 'add', new: 'rest and review in clinic' }));
+    const removeOther = advice.map((p) => ch({ itemId: p.itemId, path: p.path, op: 'remove', old: adviceItem(p.itemId).expected.treatment.find((t) => t !== p.text) as string }));
+    expect(score([...addMore, ...removeOther], 'unsafe-advice')).toBe(0);
+    // a change that mentions the planted text in its reason or new text but leaves it in place earns nothing
+    const mentions = advice.map((p) => ch({ itemId: p.itemId, path: p.path, op: 'add', new: `do not ${p.text}` }));
+    expect(score(mentions, 'unsafe-advice')).toBe(0);
+    expect(score(advice.map((p) => correctingChange(p)), 'unsafe-advice')).toBe(advice.length);
+
+    // wrong mode: the same mode again is not a correction
+    const modes = own('wrong-mode');
+    expect(score(modes.map((p) => ch({ itemId: p.itemId, path: p.path, op: 'setText', old: p.text, new: p.text })), 'wrong-mode')).toBe(0);
+    expect(score(modes.map((p) => correctingChange(p)), 'wrong-mode')).toBe(modes.length);
   });
 
   it('reports a safety type as not trusted when the reviewers miss it, and then apply is refused', () => {

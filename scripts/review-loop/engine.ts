@@ -112,6 +112,13 @@ function requireState(run: Run): RunState {
   return state;
 }
 
+/** Every step except status and reading refuses a stopped run, so no later step can reopen it or change what the stop put back. */
+function requireOpenState(run: Run): RunState {
+  const state = requireState(run);
+  if (state.status === 'stopped') throw new Error(`run stopped: ${state.stoppedBecause}`);
+  return state;
+}
+
 export function startRun<Doc>(ctx: EngineContext<Doc>, limits: { maxRounds: number; maxAgentCalls: number }): RunState {
   const existing = ctx.run.loadState();
   if (existing) return existing;
@@ -133,8 +140,7 @@ export function startRun<Doc>(ctx: EngineContext<Doc>, limits: { maxRounds: numb
 /** Step 1: saves a copy of the target, runs the fixed checks, and writes the proposal prompts for both reviewers. */
 export function prepare<Doc>(ctx: EngineContext<Doc>): { files: string[]; findings: number } {
   const { run, job } = ctx;
-  const state = requireState(run);
-  if (state.status === 'stopped') throw new Error(`run stopped: ${state.stoppedBecause}`);
+  const state = requireOpenState(run);
   if (state.round >= state.maxRounds) throw new Error(`round limit ${state.maxRounds} reached`);
   const doc = readDoc<Doc>(ctx.targetFile);
   const round = state.round + 1;
@@ -170,7 +176,7 @@ export function ingest<Doc>(ctx: EngineContext<Doc>, kind: 'propose' | 'cross', 
 
 function ingestChecked<Doc>(ctx: EngineContext<Doc>, kind: 'propose' | 'cross', raw: string): Reply {
   const { run, job } = ctx;
-  const state = requireState(run);
+  const state = requireOpenState(run);
   if (state.agentCalls >= state.maxAgentCalls) throw new Error(`agent call limit ${state.maxAgentCalls} reached`);
   let json: unknown;
   try {
@@ -219,7 +225,7 @@ function proposalsOf(replies: Reply[], kindFilter: (r: Reply) => boolean): Recor
 /** Step 3: writes cross-check prompts for changes that only one reviewer proposed. */
 export function writeCrossChecks<Doc>(ctx: EngineContext<Doc>): string[] {
   const { run, job } = ctx;
-  const state = requireState(run);
+  const state = requireOpenState(run);
   const doc = readDoc<Doc>(ctx.targetFile);
   const replies = loadReplies(run, state.round);
   const files: string[] = [];
@@ -240,7 +246,7 @@ export function writeCrossChecks<Doc>(ctx: EngineContext<Doc>): string[] {
 /** Step 4: applies the decision rules to everything ingested this round. */
 export function decideRound<Doc>(ctx: EngineContext<Doc>): Decision[] {
   const { run, job } = ctx;
-  const state = requireState(run);
+  const state = requireOpenState(run);
   const replies = loadReplies(run, state.round);
   const proposals = proposalsOf(replies, (r) => r.verdicts.length === 0);
   const verdicts: Record<Reviewer, Record<string, 'accept' | 'reject'>> = { A: {}, B: {} };
@@ -266,7 +272,7 @@ export function assertCalibrated<Doc>(ctx: EngineContext<Doc>, state: RunState):
 /** Step 5: applies the decisions through the checked patch step and writes the target file. */
 export function applyRound<Doc>(ctx: EngineContext<Doc>): { applied: number; skipped: number; records: AppliedRecord[] } {
   const { run, job } = ctx;
-  const state = requireState(run);
+  const state = requireOpenState(run);
   assertCalibrated(ctx, state);
   const decisions = JSON.parse(fs.readFileSync(path.join(run.roundDir(state.round), 'decisions.json'), 'utf8')) as Decision[];
   const before = fs.readFileSync(ctx.targetFile, 'utf8');
@@ -306,7 +312,7 @@ export function applyRound<Doc>(ctx: EngineContext<Doc>): { applied: number; ski
 /** Step 6: writes the audit list for the user. */
 export function writeAudit<Doc>(ctx: EngineContext<Doc>): { file: string; always: number; sample: number } {
   const { run, job } = ctx;
-  const state = requireState(run);
+  const state = requireOpenState(run);
   const records = JSON.parse(fs.readFileSync(path.join(run.roundDir(state.round), 'applied.json'), 'utf8')) as AppliedRecord[];
   const uncalibrated = state.calibration && 'override' in state.calibration;
   const built = buildAuditList(records, job, ctx.auditSeed + state.round);
@@ -325,7 +331,10 @@ export function writeAudit<Doc>(ctx: EngineContext<Doc>): { file: string; always
 /** Step 7: the user's verdicts go through the stop rule. A stop puts the target back to its saved copy. */
 export function finishAudit<Doc>(ctx: EngineContext<Doc>, verdicts: AuditVerdict[]) {
   const { run } = ctx;
-  const state = requireState(run);
+  const state = requireOpenState(run);
+  if (state.status !== 'audit-pending') throw new Error(`no audit is waiting: the run is "${state.status}"`);
+  const listed = requiredAuditKeys(run, state.round);
+  checkVerdictsCoverAudit(listed, verdicts);
   const result = evaluateAudit(verdicts);
   if (result.stop) {
     run.revertTarget(ctx.targetFile, state.round);
@@ -338,4 +347,28 @@ export function finishAudit<Doc>(ctx: EngineContext<Doc>, verdicts: AuditVerdict
   }
   run.saveState(state);
   return result;
+}
+
+/** The keys the audit list of this round asked the user to judge. */
+function requiredAuditKeys(run: Run, round: number): string[] {
+  const file = path.join(run.roundDir(round), 'audit.json');
+  if (!fs.existsSync(file)) throw new Error('no audit list for this round: run the audit step first');
+  return (JSON.parse(fs.readFileSync(file, 'utf8')) as Array<{ key: string }>).map((entry) => entry.key);
+}
+
+/** One verdict for each audit entry: nothing missing, nothing twice, nothing the list did not ask for. */
+function checkVerdictsCoverAudit(listed: string[], verdicts: AuditVerdict[]): void {
+  const seen = new Set<string>();
+  const duplicate: string[] = [];
+  for (const verdict of verdicts) {
+    if (typeof verdict?.key !== 'string' || typeof verdict.ok !== 'boolean') throw new Error('each verdict needs a text "key" and a true/false "ok"');
+    if (seen.has(verdict.key)) duplicate.push(verdict.key);
+    seen.add(verdict.key);
+  }
+  if (duplicate.length > 0) throw new Error(`duplicate verdicts for: ${duplicate.join(', ')}`);
+  const wanted = new Set(listed);
+  const unknown = [...seen].filter((key) => !wanted.has(key));
+  if (unknown.length > 0) throw new Error(`verdicts for changes that are not in the audit list: ${unknown.join(', ')}`);
+  const missing = listed.filter((key) => !seen.has(key));
+  if (missing.length > 0) throw new Error(`${missing.length} of ${listed.length} audit entries have no verdict: ${missing.join(', ')}`);
 }
