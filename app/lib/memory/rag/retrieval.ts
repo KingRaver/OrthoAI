@@ -1,3 +1,4 @@
+import { buildFtsQuery } from '@/app/lib/search/fts';
 // app/lib/memory/rag/retrieval.ts
 // Chroma vector database integration for semantic search
 
@@ -645,15 +646,7 @@ export class ChromaRetrieval {
       const db = storage.getDatabase();
       const config = getMemoryConfig();
 
-      // Build FTS query - escape special characters
-      const normalized = query.replace(/[_]+/g, ' ');
-      const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
-      const uniqueTokens = Array.from(
-        new Set(tokens.map(term => term.trim()).filter(Boolean))
-      );
-      const ftsQuery = uniqueTokens
-        .map(term => term.replace(/"/g, '""'))
-        .join(' OR ');
+      const ftsQuery = buildFtsQuery(query);
 
       if (!ftsQuery) {
         memoryDebug('[ChromaRetrieval] FTS query too short, returning empty results');

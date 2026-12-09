@@ -1,3 +1,4 @@
+import { getDefaultModel } from '@/app/lib/llm/config';
 // app/lib/strategy/manager.ts
 import { StrategyAnalytics } from './analytics/tracker';
 import { buildStrategyContext } from './context';
@@ -31,7 +32,8 @@ export class StrategyManager {
 
   async executeStrategy(
     _strategyType: StrategyType = 'workflow',
-    rawContext: Partial<StrategyContext>
+    rawContext: Partial<StrategyContext>,
+    { recordDecision = true } = {}
   ): Promise<StrategyDecision> {
     try {
       void _strategyType;
@@ -61,7 +63,7 @@ export class StrategyManager {
 
       // Post-process & log decision (outcome will be logged later via logOutcome)
       await strategy.postProcess(decision);
-      await this.analytics.logDecision(decision);
+      if (recordDecision) await this.analytics.logDecision(decision);
 
       return decision;
     } catch (error) {
@@ -71,7 +73,7 @@ export class StrategyManager {
         id: 'fallback_' + Date.now(),
         strategyName: 'manual-fallback',
         timestamp: new Date(),
-        selectedModel: 'biomistral-7b-instruct',
+        selectedModel: getDefaultModel(),
         temperature: 0.4,
         maxTokens: 8000,
         streaming: true,

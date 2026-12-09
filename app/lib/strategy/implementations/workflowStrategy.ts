@@ -1,11 +1,10 @@
 // app/lib/strategy/implementations/workflowStrategy.ts
 import { BaseStrategy } from '../baseStrategy';
-import { StrategyAnalytics } from '../analytics/tracker';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { StrategyDecision, StrategyContext } from '../types';
 import type { ThemeDetectionResult } from '@/app/lib/learning/patternRecognition';
 import { getSubspecialtyManager } from '@/app/lib/clinical/subspecialty';
-import { getSecondModel } from '@/app/lib/llm/config';
+import { getDefaultModel, getSecondModel } from '@/app/lib/llm/config';
 
 /**
  * Workflow Strategy (Multi-Model Orchestration)
@@ -16,8 +15,6 @@ export class WorkflowStrategy extends BaseStrategy {
   name = 'workflow';
   priority = 115;
   type = 'workflow';
-
-  private analytics = new StrategyAnalytics();
 
   async decide(context: StrategyContext): Promise<StrategyDecision> {
     const complexity = context.complexityScore || 50;
@@ -65,7 +62,7 @@ export class WorkflowStrategy extends BaseStrategy {
       id: this.generateId(),
       strategyName: this.name,
       timestamp: new Date(),
-      selectedModel: 'biomistral-7b-instruct',
+      selectedModel: getDefaultModel(),
       temperature: 0.3,
       maxTokens: 8000, // Increased from 4000 to allow comprehensive responses
       streaming: true,
@@ -86,15 +83,16 @@ export class WorkflowStrategy extends BaseStrategy {
     mode: string,
     themeDetection: ThemeDetectionResult | null
   ): StrategyDecision {
-    // R1-56 (D24): BioMistral drafts alone unless the operator sets LLM_SECOND_MODEL.
+    // R1-56 (D24): the primary model drafts alone unless the operator sets LLM_SECOND_MODEL.
+    const primaryModel = getDefaultModel();
     const secondModel = getSecondModel();
     const ensembleModels = secondModel
-      ? ['biomistral-7b-instruct', secondModel]
-      : ['biomistral-7b-instruct'];
+      ? [primaryModel, secondModel]
+      : [primaryModel];
     const subspecialty = this.resolveSubspecialty(mode, themeDetection?.primaryTheme);
     const weightConfig = getSubspecialtyManager().getWeights(subspecialty);
     const weights: Record<string, number> = {
-      'biomistral-7b-instruct': weightConfig.biomistral_weight
+      [primaryModel]: weightConfig.biomistral_weight
     };
     if (secondModel) weights[secondModel] = weightConfig.second_weight;
 
@@ -105,14 +103,14 @@ export class WorkflowStrategy extends BaseStrategy {
 
     const chainSteps = [
       {
-        model: 'biomistral-7b-instruct',
+        model: primaryModel,
         role: 'refine' as const,
         maxTokens: 8000,
         temperature: 0.4,
         systemPromptSuffix: 'Refine and EXPAND the ensemble draft. Ensure comprehensive coverage of indications, techniques, outcomes, complications, and rehabilitation. Do NOT truncate - provide complete clinical detail.'
       },
       {
-        model: 'biomistral-7b-instruct',
+        model: primaryModel,
         role: 'review' as const,
         maxTokens: 8000,
         temperature: 0.3,
@@ -128,7 +126,7 @@ export class WorkflowStrategy extends BaseStrategy {
       id: this.generateId(),
       strategyName: this.name,
       timestamp: new Date(),
-      selectedModel: 'biomistral-7b-instruct',
+      selectedModel: primaryModel,
       temperature: 0.4,
       maxTokens: 16000,
       streaming: false,
@@ -171,21 +169,5 @@ export class WorkflowStrategy extends BaseStrategy {
     if (normalizedTheme.includes('spine')) return 'spine';
     if (normalizedTheme.includes('fracture') || normalizedTheme.includes('trauma')) return 'trauma';
     return 'general';
-  }
-
-  async updateFromFeedback(
-    decisionId: string,
-    feedback: 'positive' | 'negative' | 'neutral',
-    qualityScore?: number
-  ): Promise<void> {
-    await this.analytics.logOutcome(decisionId, {
-      decisionId,
-      responseQuality: qualityScore || (feedback === 'positive' ? 0.9 : feedback === 'negative' ? 0.4 : 0.7),
-      userFeedback: feedback,
-      responseTime: 0,
-      tokensUsed: 0,
-      errorOccurred: feedback === 'negative',
-      retryCount: 0
-    });
   }
 }

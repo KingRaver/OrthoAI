@@ -1,5 +1,24 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-09 (REVIEW_02 Phase 2: high-priority remediation)
+
+### Added
+
+- **No-store chat** keeps temporary turns out of saved chats, metrics and feedback. **Manage saved chats** lets clinicians delete an individual conversation and its Chroma copies (R02-H2).
+- Chat checks for clinical red flags before generation and displays the alert with the reply (R02-H6).
+
+### Fixed
+
+- Removed legacy raw question text from search and retrieval metrics, and from the theme feedback store (R02-H2).
+- Ad-hoc research no longer inherits the scheduled PubMed cursor. Chat and Knowledge report failed sources. SQLite searches treat uppercase `OR`, `AND` and `NOT` as literal terms (R02-H3, R02-H4).
+- The ensemble reports unknown agreement for a single answer and names unavailable models. Health checks include the configured second model. Answer latency comes from the server and quality scores come from votes (R02-H5, R02-H7).
+- Removed the JavaScript and Python chat executors and the Pyodide dependency (R02-H8).
+
+### Validation
+
+- Reconciled the REVIEW_01 patches, recorded the one-machine SQLite rebuild, and removed the retired `feature/updates` branch (R02-H1).
+- Verified deletion against disposable Chroma and tested the red-flag behavior with synthetic cases. [REVIEW_02 Phase 2](plans/REVIEW_02_REMEDIATION.md#phase-2--high)
+
 ## [Beta Testing Ongoing] - 2026-12-09 (REVIEW_02 Phase 1: critical fixes)
 
 ### Fixed

@@ -1,3 +1,4 @@
+import { buildFtsQuery } from '@/app/lib/search/fts';
 import { getStorage } from '@/app/lib/memory';
 import { createHash } from 'crypto';
 import type {
@@ -78,17 +79,15 @@ export class CodeLookupManager {
 
   searchICD10(query: string, options: CodeSearchOptions = {}): ICD10Code[] {
     const limit = options.limit || 20;
-    const normalized = query.replace(/[_]+/g, ' ');
-    const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
-    const ftsQuery = tokens.map(t => t.replace(/"/g, '""')).join(' OR ');
+    const ftsQuery = buildFtsQuery(query);
 
     if (!ftsQuery) return [];
 
     let sql = `
-      SELECT c.*, bm25(f) as score
+      SELECT c.*, bm25(icd10_fts) as score
       FROM icd10_fts f
       JOIN icd10_codes c ON c.code = f.code
-      WHERE f.icd10_fts MATCH ?
+      WHERE icd10_fts MATCH ?
     `;
     const params: Array<string | number> = [ftsQuery];
 
@@ -176,17 +175,15 @@ export class CodeLookupManager {
 
   searchCPT(query: string, options: CodeSearchOptions = {}): CPTCode[] {
     const limit = options.limit || 20;
-    const normalized = query.replace(/[_]+/g, ' ');
-    const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
-    const ftsQuery = tokens.map(t => t.replace(/"/g, '""')).join(' OR ');
+    const ftsQuery = buildFtsQuery(query);
 
     if (!ftsQuery) return [];
 
     let sql = `
-      SELECT c.*, bm25(f) as score
+      SELECT c.*, bm25(cpt_fts) as score
       FROM cpt_fts f
       JOIN cpt_codes c ON c.code = f.code
-      WHERE f.cpt_fts MATCH ?
+      WHERE cpt_fts MATCH ?
     `;
     const params: Array<string | number> = [ftsQuery];
 
@@ -274,17 +271,15 @@ export class CodeLookupManager {
 
   searchDrugs(query: string, options: CodeSearchOptions = {}): Drug[] {
     const limit = options.limit || 20;
-    const normalized = query.replace(/[_]+/g, ' ');
-    const tokens = normalized.match(/[A-Za-z0-9]{2,}/g) || [];
-    const ftsQuery = tokens.map(t => t.replace(/"/g, '""')).join(' OR ');
+    const ftsQuery = buildFtsQuery(query);
 
     if (!ftsQuery) return [];
 
     let sql = `
-      SELECT d.*, bm25(f) as score
+      SELECT d.*, bm25(drug_fts) as score
       FROM drug_fts f
       JOIN drug_formulary d ON d.id = f.id
-      WHERE f.drug_fts MATCH ?
+      WHERE drug_fts MATCH ?
     `;
     const params: Array<string | number> = [ftsQuery];
 

@@ -36,6 +36,7 @@ describe('strategy orchestrator', () => {
     // ensemble: 110 + 90 = 200 tokens; chain: 200 tokens; combined total = 400
     const ensembleSpy = vi.spyOn(EnsembleWorkflow, 'executeEnsemble').mockResolvedValue({
       response: 'ensemble-draft',
+      failedModels: [],
       confidence: 0.81,
       votes: [
         { model: 'biomistral-7b-instruct', response: 'r1', tokensUsed: 110 },
@@ -132,16 +133,17 @@ describe('strategy orchestrator', () => {
   it('executes ensemble-only workflow', async () => {
     vi.spyOn(EnsembleWorkflow, 'executeEnsemble').mockResolvedValue({
       response: 'ensemble-only',
-      confidence: 0.8,
+      failedModels: [],
+      confidence: null,
       votes: [{ model: 'second-model', response: 'x', tokensUsed: 77 }],
       voteBreakdown: {
         selectedModel: 'second-model',
         strategy: 'majority',
-        modelAgreement: 1,
-        lowConsensus: false,
+        modelAgreement: null,
+        lowConsensus: true,
       },
       executionTime: 10,
-      modelAgreement: 1,
+      modelAgreement: null,
     });
 
     const decision: StrategyDecision = {

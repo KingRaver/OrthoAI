@@ -140,16 +140,14 @@ The decision's model, temperature, token limit and tool setting replace the requ
 ```typescript
 await strategyManager.logOutcome(decision.id, {
   decisionId: decision.id,
-  responseQuality: 0.9,
   responseTime: 1250,
   tokensUsed: 420,
   errorOccurred: false,
-  retryCount: 0,
-  userFeedback: 'positive'
+  retryCount: 0
 });
 ```
 
-The route logs fixed quality values; votes are logged by `/api/feedback`.
+The chat route records server-measured answer latency. `/api/feedback` records explicit votes separately and assigns quality from those votes.
 
 ### Get Performance Metrics
 

@@ -582,7 +582,7 @@ export class SQLiteStorage {
     const stmt = this.db.prepare(`
       SELECT * FROM conversations
       WHERE owner_user_id = ?
-      ORDER BY updated_at DESC
+      ORDER BY updated_at DESC, id DESC
       LIMIT ? OFFSET ?
     `);
 
@@ -894,9 +894,12 @@ export class SQLiteStorage {
   /**
    * DELETE: Delete a conversation and all its messages
    */
-  deleteConversation(conversationId: string): void {
-    const stmt = this.db.prepare(`DELETE FROM conversations WHERE id = ?`);
-    stmt.run(conversationId);
+  deleteConversation(conversationId: string, ownerUserId?: string): boolean {
+    const deleted = ownerUserId === undefined
+      ? this.db.prepare(`DELETE FROM conversations WHERE id = ?`).run(conversationId)
+      : this.db.prepare(`DELETE FROM conversations WHERE id = ? AND owner_user_id = ?`).run(conversationId, ownerUserId);
+    if (deleted.changes > 0) this.db.pragma('wal_checkpoint(TRUNCATE)');
+    return deleted.changes > 0;
   }
 
   /**

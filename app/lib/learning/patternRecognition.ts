@@ -140,6 +140,9 @@ export class PatternRecognizer {
       this.db.exec(`ALTER TABLE theme_feedback ADD COLUMN conversation_id TEXT`);
     }
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_theme_feedback_conversation ON theme_feedback(conversation_id)`);
+    this.db.pragma('secure_delete = ON');
+    const scrubbed = this.db.prepare(`UPDATE theme_feedback SET user_message = '' WHERE user_message <> ''`).run();
+    if (scrubbed.changes > 0) this.db.pragma('wal_checkpoint(TRUNCATE)');
   }
 
   /**
