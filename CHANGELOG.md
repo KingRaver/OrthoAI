@@ -1,5 +1,14 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-08 (README refresh)
+
+### Fixed
+- **README privacy section matches the code.** It no longer says the app has no authentication, and Research mode and evidence search are described as sending only approved medical terms (R1-51, R1-63).
+- **README no longer claims ensemble voting, A/B testing or automatic parameter tuning.** One workflow strategy is registered, and votes do not change its settings (R1-50).
+
+### Added
+- README sections for accounts and roles, encrypted data, lessons, the full API route table, the optional privacy helper, and a documentation map. Documents only.
+
 ## [Beta Testing Ongoing] - 2026-12-08 (REVIEW_01 Phase 11: approved guidance and graded checks)
 
 ### Added
