@@ -53,6 +53,21 @@ updates:
           - '@cornerstonejs/*'
           - dicom-parser
 
+  # The Python voice workers.
+  - package-ecosystem: pip
+    directory: /scripts/voice
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - python
+    commit-message:
+      prefix: chore
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

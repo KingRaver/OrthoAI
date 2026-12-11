@@ -4,12 +4,8 @@
  * based on continuous feedback from user interactions
  */
 
-import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
-import sqlite3 from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { getAppDatabase } from '@/app/lib/memory/storage';
 
-const DB_PATH = path.join(process.cwd(), '.data', 'parameter_tuning.db');
 
 export interface ParameterProfile {
   theme: string;
@@ -66,71 +62,35 @@ type DbAnalyticsRow = {
 };
 
 export class ParameterTuner {
-  private db!: sqlite3.Database;
   private static BUCKET_COUNT = 10;
   private static BUCKET_SIZE = 10;
+  private checked?: ReturnType<typeof getAppDatabase>;
 
-  constructor() {
-    this.initDatabase();
+  /** R02-L2: tables in orthoai.db (migration 026), on the app's one connection. */
+  private get db() {
+    const db = getAppDatabase();
+    if (this.checked !== db) {
+      this.checked = db;
+      this.migrateThreeBucketProfiles(db);
+    }
+    return db;
   }
 
-  private initDatabase() {
-    const guardedPath = assertEncryptedPath(DB_PATH);
-    const dbDir = path.dirname(guardedPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-
-    this.db = sqlite3(guardedPath);
-
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS parameter_profiles (
-        id TEXT PRIMARY KEY,
-        theme TEXT NOT NULL,
-        complexity_bucket INTEGER NOT NULL,
-        optimal_temperature REAL NOT NULL,
-        optimal_max_tokens INTEGER NOT NULL,
-        enable_tools BOOLEAN NOT NULL,
-        avg_quality REAL NOT NULL,
-        sample_size INTEGER NOT NULL,
-        last_updated TEXT NOT NULL,
-        UNIQUE(theme, complexity_bucket)
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_theme_complexity ON parameter_profiles(theme, complexity_bucket);
-
-      CREATE TABLE IF NOT EXISTS parameter_experiments (
-        id TEXT PRIMARY KEY,
-        decision_id TEXT NOT NULL,
-        theme TEXT NOT NULL,
-        complexity INTEGER NOT NULL,
-        temperature REAL NOT NULL,
-        max_tokens INTEGER NOT NULL,
-        tools_enabled BOOLEAN NOT NULL,
-        quality_score REAL NOT NULL,
-        user_feedback TEXT,
-        response_time_ms INTEGER,
-        tokens_used INTEGER,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_experiments_theme ON parameter_experiments(theme);
-      CREATE INDEX IF NOT EXISTS idx_experiments_decision ON parameter_experiments(decision_id);
-    `);
-
-    const legacyStats = this.db.prepare(`
+  /** Profiles saved with three complexity buckets are moved to the ten used now. */
+  private migrateThreeBucketProfiles(db: ReturnType<typeof getAppDatabase>) {
+    const legacyStats = db.prepare(`
       SELECT COUNT(*) as count, MAX(complexity_bucket) as max_bucket
       FROM parameter_profiles
     `).get() as { count: number; max_bucket: number | null };
 
     if (legacyStats.count > 0 && (legacyStats.max_bucket ?? 0) <= 2) {
       const mapping = [1, 5, 8];
-      const rows = this.db.prepare(`SELECT id, theme, complexity_bucket FROM parameter_profiles`).all() as Array<{
+      const rows = db.prepare(`SELECT id, theme, complexity_bucket FROM parameter_profiles`).all() as Array<{
         id: string;
         theme: string;
         complexity_bucket: number;
       }>;
-      const updateStmt = this.db.prepare(`
+      const updateStmt = db.prepare(`
         UPDATE parameter_profiles
         SET id = ?, complexity_bucket = ?
         WHERE id = ?

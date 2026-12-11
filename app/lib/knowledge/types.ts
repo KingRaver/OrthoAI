@@ -9,6 +9,8 @@ export interface KnowledgeDocument {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Installed by the app and readable by every user, so no user can delete it. */
+  shared: boolean;
 }
 
 export interface KnowledgeChunk {

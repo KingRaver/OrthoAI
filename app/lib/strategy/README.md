@@ -91,10 +91,11 @@ Used when the score is below 30, or when `FORCE_SIMPLE_WORKFLOW=true`: BioMistra
 
 **Ensemble** ([`workflows/ensemble.ts`](workflows/ensemble.ts)):
 - Calls both models in parallel
-- Scores each draft by its similarity to the others (embeddings, or word overlap if embeddings fail) multiplied by the model's weight, and selects one draft
+- With two or more drafts, the main model reads them once, writes down each one's diagnosis and plan, and says whether they match ([`workflows/judge.ts`](workflows/judge.ts), R02-L5). The draft that agrees most, multiplied by the model's weight, is selected
+- Any difference in diagnosis or plan is reported as low consensus
 - Weights come from the subspecialty chosen from the mode: imaging and rehab map to `sports`, surgical to `arthroplasty`, otherwise `general`
 - Voting is `weighted`. The strategy switches to `consensus` for themes containing `guideline`, `surgery` or `comparative`, which the current theme detector does not produce
-- Agreement is reported as 1 when only one model succeeds
+- Agreement is unknown when only one model answers, or when the drafts cannot be compared: they do not fit the main model's context, the call fails, or its reply is unusable
 
 **Chain** ([`workflows/chain.ts`](workflows/chain.ts)):
 
@@ -201,7 +202,7 @@ interface StrategyDecision {
 
 ### Database
 
-`.data/strategy_analytics.db`, a fixed path. Rows older than 90 days are deleted automatically.
+The `strategy_decisions` and `strategy_outcomes` tables in the main database (R02-L2). Rows older than 90 days are deleted automatically.
 
 **strategy_decisions:**
 ```sql

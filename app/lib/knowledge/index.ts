@@ -42,6 +42,7 @@ type DbKnowledgeDocumentRow = {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+  owner_user_id: string | null;
 };
 
 type DbKnowledgeChunkRow = {
@@ -520,7 +521,8 @@ export class KnowledgeManager {
       content_type: row.content_type || 'text',
       published_at: row.published_at,
       created_at: row.created_at,
-      updated_at: row.updated_at
+      updated_at: row.updated_at,
+      shared: row.owner_user_id === SHARED_OWNER
     };
   }
 

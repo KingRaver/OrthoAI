@@ -12,6 +12,7 @@ type CombinedWorkflowMetadata = {
     agreement: number | null;
     selectedModel: string;
     lowConsensus: boolean;
+    comparisonFailed?: boolean;
     failedModels?: string[];
   };
   chain: {
@@ -34,6 +35,7 @@ type EnsembleWorkflowMetadata = {
   agreement: number | null;
   selectedModel: string;
   lowConsensus: boolean;
+  comparisonFailed?: boolean;
   failedModels?: string[];
 };
 
@@ -83,6 +85,7 @@ export class MultiModelOrchestrator {
             agreement: ensembleResult.modelAgreement,
             selectedModel: ensembleResult.voteBreakdown.selectedModel,
             lowConsensus: ensembleResult.voteBreakdown.lowConsensus,
+            comparisonFailed: ensembleResult.voteBreakdown.comparisonFailed,
             failedModels: ensembleResult.failedModels
           },
           chain: {
@@ -133,6 +136,7 @@ export class MultiModelOrchestrator {
           agreement: ensembleResult.modelAgreement,
           selectedModel: ensembleResult.voteBreakdown.selectedModel,
           lowConsensus: ensembleResult.voteBreakdown.lowConsensus,
+          comparisonFailed: ensembleResult.voteBreakdown.comparisonFailed,
           failedModels: ensembleResult.failedModels
         },
         tokensUsed: ensembleResult.votes.reduce((sum, v) => sum + v.tokensUsed, 0)

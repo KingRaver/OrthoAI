@@ -98,7 +98,7 @@ const AssistantMessageContent = memo(({ content }: { content: string }) => (
 AssistantMessageContent.displayName = 'AssistantMessageContent';
 
 /** R1-51: Research mode sends only the medical terms of a question, and only after the operator approves. */
-type EnsembleStatus = { agreement: number | null; lowConsensus: boolean; failedModels?: string[] };
+type EnsembleStatus = { agreement: number | null; lowConsensus: boolean; comparisonFailed?: boolean; failedModels?: string[] };
 
 function ensembleStatus(metadata?: WorkflowMetadata): EnsembleStatus | undefined {
   if (metadata?.type === 'combined') return metadata.ensemble;
@@ -179,6 +179,7 @@ const PHASE_LABELS: Record<string, string> = {
   review: 'Reviewing',
   validate: 'Checking',
   critique: 'Critiquing',
+  compare: 'Comparing the drafts',
 };
 
 /** One line for the reader: what the workflow is doing now. */
@@ -486,7 +487,8 @@ export default function Chat() {
       }
 
       // R1-29 (D8): ask for a stream. A workflow answers with progress and text events and a final
-      // event; a single-model answer that uses tools answers with one JSON reply. Both are handled.
+      // event; a single model answers with text as it writes it, and a workflow that failed answers
+      // with one JSON reply. All are handled.
       const controller = new AbortController();
       abortControllersRef.current[key] = controller;
 
@@ -917,7 +919,11 @@ export default function Chat() {
                               )}
                               {msg.ensemble?.lowConsensus && (
                                 <p className="mt-1 ml-2 text-xs font-medium text-amber-800" data-testid="ensemble-consensus">
-                                  {msg.ensemble.agreement === null ? 'Model agreement unknown. Only one model answered.' : 'Low agreement between model drafts.'}
+                                  {msg.ensemble.agreement !== null
+                                    ? 'The model drafts disagree on the diagnosis or the plan.'
+                                    : msg.ensemble.comparisonFailed
+                                      ? 'Model agreement unknown. The drafts could not be compared.'
+                                      : 'Model agreement unknown. Only one model answered.'}
                                   {Boolean(msg.ensemble.failedModels?.length) && ` Unavailable: ${msg.ensemble.failedModels?.join(', ')}.`}
                                 </p>
                               )}

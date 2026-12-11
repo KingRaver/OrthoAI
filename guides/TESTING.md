@@ -35,11 +35,13 @@ After switching Node versions, run `npm rebuild better-sqlite3`.
 | Lint | `npm run lint` |
 | Type check | `npm run type-check` |
 | Test | `npm run test:run` |
-| Build | `npm run build` with `NEXT_TELEMETRY_DISABLED=1` |
+| Build | `npm run build` with `NEXT_TELEMETRY_DISABLED=1`, then the decision-support benchmark |
 
 ESLint errors fail the Lint job. Use `npm run lint:fix` locally to apply available fixes.
 
-[`codeql.yml`](../.github/workflows/codeql.yml) analyzes JavaScript and TypeScript on pushes and pull requests to `main`, and every Monday at 04:23 UTC. It does not analyze Python.
+The Build job runs [`ci-decision-support-benchmark.sh`](../scripts/ci-decision-support-benchmark.sh): it creates a throwaway account, starts the built app, signs in and runs the benchmark. It fails if a request fails, not on a low score. The script refuses to run where `.data/orthoai.db` already exists.
+
+[`codeql.yml`](../.github/workflows/codeql.yml) analyzes JavaScript, TypeScript and Python on pushes and pull requests to `main`, and every Monday at 04:23 UTC.
 
 ## Test suite
 
@@ -74,7 +76,7 @@ At `647b381` there are 18 files with 91 tests, all in `__tests__/`:
 | `memory.track-c.test.ts` | Summary and profile reliability (`node` environment, real SQLite) |
 | `clinical.benchmark.scorer.test.ts` | Clinical benchmark scoring |
 
-`memory.track-c.test.ts` is skipped, not failed, when the `better-sqlite3` binary cannot load. Check the skip count.
+When the `better-sqlite3` binary cannot load, `memory.track-c.test.ts` is skipped on your computer and fails in CI. Check the skip count.
 
 No test covers an API route.
 

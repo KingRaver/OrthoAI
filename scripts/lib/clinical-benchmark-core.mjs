@@ -683,6 +683,9 @@ async function runTargetBenchmark({
 
   const caseResults = [];
   const hybridCaseResults = [];
+  // R02-L6: a request the app did not answer is still scored, and also listed, so a caller can tell
+  // a poor answer from no answer.
+  const failedRequests = [];
 
   try {
     for (const caseFixture of fixtures.cases) {
@@ -703,6 +706,7 @@ async function runTargetBenchmark({
           },
           timeoutMs,
         );
+        if (!result.ok) failedRequests.push({ caseId: caseFixture.id, status: result.status });
 
         rawResponse = result.ok
           ? result.body?.bundle ?? result.body
@@ -734,6 +738,7 @@ async function runTargetBenchmark({
           },
           timeoutMs,
         );
+        if (!result.ok) failedRequests.push({ caseId: caseFixture.id, status: result.status });
 
         rawResponse = result.ok
           ? result.body?.content ?? result.body
@@ -809,6 +814,7 @@ async function runTargetBenchmark({
       hybridCaseResults,
       dimensionRegressions,
       caseRegressions,
+      failedRequests,
     };
 
     printTargetSummary(result);

@@ -26,6 +26,14 @@ export async function initializeStorage(): Promise<void> {
 }
 
 /**
+ * R02-L2: the database connection for the stores that run their own queries (strategy, mode and
+ * learning data). One connection serves the whole app.
+ */
+export function getAppDatabase() {
+  return getStorage().connection();
+}
+
+/**
  * Close storage connection
  */
 export function closeStorage(): void {

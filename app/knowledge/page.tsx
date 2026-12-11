@@ -9,6 +9,8 @@ interface KnowledgeDocument {
   subspecialty: string | null;
   version: string | null;
   created_at: string;
+  /** Installed by the app; it cannot be deleted. */
+  shared?: boolean;
 }
 
 interface KnowledgeSearchResult {
@@ -191,6 +193,32 @@ export default function KnowledgePage() {
       setUploadMessage('Upload failed. Check the connection and try again.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  // R02-L7: deleting takes two clicks: Delete, then Confirm on the same document.
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
+
+  const deleteDocument = async (doc: KnowledgeDocument) => {
+    setDeletingId(doc.id);
+    setDeleteMessage(null);
+    try {
+      const response = await fetch(`/api/knowledge/${encodeURIComponent(doc.id)}`, { method: 'DELETE' });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        setDeleteMessage(body?.error || `Could not delete "${doc.title}" (status ${response.status}).`);
+        return;
+      }
+      setDocuments(current => current.filter(item => item.id !== doc.id));
+      setResults(current => current.filter(item => item.document.id !== doc.id));
+      setDeleteMessage(`Deleted "${doc.title}".`);
+    } catch {
+      setDeleteMessage(`Could not delete "${doc.title}". Check the connection and try again.`);
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
     }
   };
 
@@ -514,6 +542,9 @@ export default function KnowledgePage() {
 
           <div className="bg-white/90 border border-slate-200 rounded-2xl p-6 shadow-sm">
             <h2 className="text-lg font-bold text-slate-800">Ingested Documents</h2>
+            {deleteMessage && (
+              <p role="status" className="mt-2 text-xs font-medium text-slate-700">{deleteMessage}</p>
+            )}
             {loading ? (
               <div className="text-sm text-slate-500 mt-3">Loading documents...</div>
             ) : documents.length === 0 ? (
@@ -521,10 +552,37 @@ export default function KnowledgePage() {
             ) : (
               <div className="mt-3 space-y-3">
                 {documents.map(doc => (
-                  <div key={doc.id} className="border border-slate-200 rounded-xl p-4 bg-white">
-                    <div className="text-sm font-semibold text-slate-900">{doc.title}</div>
-                    <div className="text-xs text-slate-500">{doc.subspecialty || 'General'} • {doc.version || 'v1'}</div>
-                    <div className="text-xs text-slate-400">Added {new Date(doc.created_at).toLocaleDateString()}</div>
+                  <div key={doc.id} className="flex items-start justify-between gap-3 border border-slate-200 rounded-xl p-4 bg-white">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">{doc.title}</div>
+                      <div className="text-xs text-slate-500">{doc.subspecialty || 'General'} • {doc.version || 'v1'}</div>
+                      <div className="text-xs text-slate-400">Added {new Date(doc.created_at).toLocaleDateString()}</div>
+                    </div>
+                    {doc.shared ? (
+                      <span className="text-xs font-medium text-slate-500">Built in</span>
+                    ) : confirmDeleteId === doc.id ? (
+                      <div className="flex shrink-0 items-center gap-2 text-xs font-semibold">
+                        <span className="text-red-700">Delete this document?</span>
+                        <button
+                          onClick={() => deleteDocument(doc)}
+                          disabled={deletingId === doc.id}
+                          className="rounded-lg bg-red-600 px-3 py-1 text-white disabled:opacity-60"
+                        >
+                          {deletingId === doc.id ? 'Deleting...' : 'Confirm'}
+                        </button>
+                        <button onClick={() => setConfirmDeleteId(null)} className="text-slate-600 hover:underline">
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmDeleteId(doc.id)}
+                        aria-label={`Delete ${doc.title}`}
+                        className="shrink-0 text-xs font-semibold text-red-700 hover:underline"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

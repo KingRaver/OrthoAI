@@ -1,8 +1,5 @@
 // app/lib/domain/modeAnalytics.ts
-import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
-import sqlite3 from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { getAppDatabase } from '@/app/lib/memory/storage';
 
 /**
  * Mode Analytics
@@ -11,12 +8,10 @@ import fs from 'fs';
  *
  * KEY DESIGN:
  * - Mode interactions use IDs with 'mode_' prefix (e.g., mode_1234...)
- * - Stored in separate mode_analytics.db database
+ * - Stored in the mode_interactions table of the main database (R02-L2)
  * - Independent of strategy decisions (no foreign key relationships)
  * - Enables voting on ALL responses, even without Strategy enabled
  */
-
-const DB_PATH = path.join(process.cwd(), '.data', 'mode_analytics.db');
 
 export interface ModePerformance {
   mode: string;
@@ -50,37 +45,9 @@ type ModeTrendRow = {
 };
 
 export class ModeAnalytics {
-  private db!: sqlite3.Database;
-
-  constructor() {
-    this.initDatabase();
-  }
-
-  private initDatabase() {
-    const guardedPath = assertEncryptedPath(DB_PATH);
-    const dbDir = path.dirname(guardedPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-
-    this.db = sqlite3(guardedPath);
-
-    // Create tables for mode tracking
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS mode_interactions (
-        id TEXT PRIMARY KEY,
-        mode TEXT NOT NULL,
-        model_used TEXT,
-        response_quality REAL,
-        response_time_ms INTEGER,
-        tokens_used INTEGER,
-        user_feedback TEXT,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_mode_interactions_mode ON mode_interactions(mode);
-      CREATE INDEX IF NOT EXISTS idx_mode_interactions_created ON mode_interactions(created_at);
-    `);
+  /** R02-L2: tables in orthoai.db (migration 026), on the app's one connection. */
+  private get db() {
+    return getAppDatabase();
   }
 
   async logInteraction(params: {

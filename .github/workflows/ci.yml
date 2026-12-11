@@ -66,3 +66,7 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+      # R02-L6: scores the rule-based decision support through the built app. No model is called.
+      - run: bash scripts/ci-decision-support-benchmark.sh
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'

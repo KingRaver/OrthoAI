@@ -2,6 +2,7 @@
 // Production-grade SQLite wrapper using better-sqlite3
 
 import Database from 'better-sqlite3';
+import { importLegacyStores } from './legacyStores';
 import { assertEncryptedData, assertEncryptedPath } from '../../system/dataGuard';
 import fs from 'fs';
 import path from 'path';
@@ -177,11 +178,14 @@ type StrategyDecisionRow = {
 export class SQLiteStorage {
   private db: Database.Database;
   private initialized: boolean = false;
+  private migrated: boolean = false;
+  private dataDir: string;
 
   constructor(dbPath: string) {
     dbPath = assertEncryptedPath(dbPath);
     // Ensure directory exists
     const dir = path.dirname(dbPath);
+    this.dataDir = dir;
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
@@ -220,6 +224,26 @@ export class SQLiteStorage {
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
+
+    this.migrate();
+    this.assertEveryRowHasAnOwner();
+
+    this.initialized = true;
+    console.log('[SQLite] Database initialized successfully');
+  }
+
+  /**
+   * R02-L2: the one connection, with every table in place, for the strategy, mode and learning stores,
+   * which keep their own queries. It closes when the storage closes.
+   */
+  connection(): Database.Database {
+    this.migrate();
+    return this.db;
+  }
+
+  /** Runs any migration the database has not had, then copies in any old store files. */
+  private migrate(): void {
+    if (this.migrated) return;
 
     // R1-54: any process that opens the patient store (not only the server) must be on the encrypted folder.
     assertEncryptedData();
@@ -269,10 +293,8 @@ export class SQLiteStorage {
       console.log(`[SQLite] ✓ Applied migration: ${migrationFile}`);
     }
 
-    this.assertEveryRowHasAnOwner();
-
-    this.initialized = true;
-    console.log('[SQLite] Database initialized successfully');
+    importLegacyStores(this.db, this.dataDir);
+    this.migrated = true;
   }
 
   /**

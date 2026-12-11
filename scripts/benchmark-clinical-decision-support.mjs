@@ -31,6 +31,12 @@ async function main() {
       failingCases: result.caseResults.filter(item => !item.passed).map(item => item.caseId),
     }, null, 2));
 
+    // R02-L6: if the app did not answer, the scores above measure nothing.
+    if (result.failedRequests.length > 0) {
+      console.error('Requests failed:', JSON.stringify(result.failedRequests));
+      process.exit(1);
+    }
+
     if (args.enforceGates && !result.aggregate.gate.passed) {
       process.exit(2);
     }

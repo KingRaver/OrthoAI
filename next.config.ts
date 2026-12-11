@@ -41,7 +41,9 @@ const nextConfig: NextConfig = {
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'X-XSS-Protection', value: '1; mode=block' }
+          // R02-L1. The Content-Security-Policy needs a new value per request, so proxy.ts sets it.
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Permissions-Policy', value: 'microphone=(self), camera=(), geolocation=()' }
         ]
       }
     ];

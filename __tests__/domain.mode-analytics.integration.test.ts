@@ -1,7 +1,5 @@
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { enterTempApp, type Review01Env } from './helpers/review01-env';
 
 // Tests the full quality lifecycle:
 //   1. logInteraction with a predicted (mid-range) quality score
@@ -10,8 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 //   4. getModePerformance aggregates multiple interactions correctly
 //   5. getAllModesPerformance includes all tested modes
 
-const originalCwd = process.cwd();
-let tempDir = '';
+// R02-L2: mode data lives in the main database, so the temporary folder needs the app's migrations.
+let env: Review01Env;
 let ModeAnalyticsClass: (new () => {
   logInteraction: (params: {
     id: string;
@@ -37,18 +35,14 @@ let ModeAnalyticsClass: (new () => {
 });
 
 beforeAll(async () => {
-  tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orthoai-mode-integration-'));
-  process.chdir(tempDir);
+  env = enterTempApp('orthoai-mode-integration-');
 
   const modeAnalyticsModule = await import('@/app/lib/domain/modeAnalytics');
   ModeAnalyticsClass = modeAnalyticsModule.ModeAnalytics;
 });
 
 afterAll(() => {
-  process.chdir(originalCwd);
-  if (tempDir) {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  }
+  env.cleanup();
 });
 
 describe('ModeAnalytics quality lifecycle', () => {
