@@ -72,7 +72,7 @@
     "eslint": "^10",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^29.1.1",
-    "postcss": "^8.5.1",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.9"
