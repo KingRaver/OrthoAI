@@ -40,19 +40,21 @@ There is no switch for strategies. Every message goes through the combined workf
 
 | ID | Created by | Recorded in |
 |----|------------|-------------|
-| `mode_…` | The LLM route | `.data/mode_analytics.db` |
-| `dec_…` | A strategy decision | `.data/strategy_analytics.db` |
+| `mode_…` | The LLM route | `mode_interactions` table |
+| `dec_…` | A strategy decision | `strategy_decisions` and `strategy_outcomes` tables |
 | `fallback_…` | The strategy manager, when a decision fails | Treated like `dec_` by the feedback route |
 
-When the reply has a detected theme, the vote also updates the theme record in `learning_patterns.db`. The record holds the theme, model, quality score and the vote, not the text of your message (R1-40). Rows written before then still hold message text.
+The tables are in the main database, `.data/orthoai.db` (R02-L2).
 
-A vote never changes a setting. It does not change temperature, token limit or tool use, and it no longer writes to `parameter_tuning.db` or `quality_predictions.db` (R1-50, D16). Old rows in those files stay as they are. A "not helpful" vote that was stored flags the answer for your review: the feedback reply has `flaggedForReview: true`, and the answer appears on the `/lessons` screen (R1-45).
+When the reply has a detected theme, the vote also updates the theme record in the `theme_feedback` table. The record holds the theme, model, quality score and the vote, not the text of your message (R1-40).
+
+A vote never changes a setting. It does not change temperature, token limit or tool use, and it no longer writes to the parameter-tuning or quality-prediction tables (R1-50, D16). Old rows in them stay as they are. A "not helpful" vote that was stored flags the answer for your review: the feedback reply has `flaggedForReview: true`, and the answer appears on the `/lessons` screen (R1-45).
 
 The feedback reply says which parts were saved (`strategyOutcome`, `themePattern`, `modeTracking`). When some were saved it is HTTP 200 with `partial: true` and the failures. When none was saved it is HTTP 422 if no record matched, or 500 if saving was tried and failed, both with `success: false` (R1-22).
 
 ## Database
 
-**Path:** `.data/mode_analytics.db` ([`modeAnalytics.ts`](../app/lib/domain/modeAnalytics.ts))
+**Table:** `mode_interactions` in `.data/orthoai.db` ([`modeAnalytics.ts`](../app/lib/domain/modeAnalytics.ts))
 
 ```sql
 CREATE TABLE IF NOT EXISTS mode_interactions (
@@ -91,7 +93,7 @@ A mode with no votes shows "No votes yet" instead of a percentage (R1-25). A sco
 |--------|----------|------|
 | Controls | Which models run, and parameters | System prompt and clinical focus |
 | Selected by | Always the combined workflow | Toolbar selector or detection |
-| Database | `strategy_analytics.db` | `mode_analytics.db` |
+| Tables | `strategy_decisions`, `strategy_outcomes` | `mode_interactions` |
 
 One vote is recorded in both.
 
@@ -107,7 +109,13 @@ No. They are stored separately.
 
 ### How do I reset mode data?
 
-Stop the app, then delete `.data/mode_analytics.db` and its `-wal` and `-shm` files if present. This removes all mode history.
+Stop the app, then empty the table. This removes all mode history:
+
+```bash
+sqlite3 .data/orthoai.db "DELETE FROM mode_interactions;"
+```
+
+Do not delete `.data/orthoai.db`: it also holds your patients and chats.
 
 ## Troubleshooting
 

@@ -157,7 +157,7 @@ Every reply from `/api/llm`, including a combined workflow reply and an error re
 
 ### 3. Strategy Analytics
 
-Strategy decisions and outcomes are recorded by [`strategy/analytics/tracker.ts`](../strategy/analytics/tracker.ts) in `.data/strategy_analytics.db`, not by `MemoryManager`. The memory database has strategy tables and `SQLiteStorage` methods for them, which nothing calls.
+Strategy decisions and outcomes are recorded by [`strategy/analytics/tracker.ts`](../strategy/analytics/tracker.ts), not by `MemoryManager`, in the memory database's strategy tables (R02-L2). Mode and learning data are in the same database, on the same connection. `SQLiteStorage` also has strategy methods, which nothing calls.
 
 ### 4. User Preferences
 
@@ -611,7 +611,7 @@ Storage is on this machine, in SQLite and ChromaDB. Text goes to the model and e
 
 - Research mode sends at most 8 medical terms taken from the message, never the message itself, and only after you approve them once per browser session (R1-51). If the term check cannot run, nothing is sent. The date-cursor problem in [REVIEW_02 H3](../../../audits/REVIEW_02.md#r02-h3--research-mode-sends-raw-messages-to-pubmed-and-a-date-cursor-starves-later-searches) is still open
 - Scheduled literature jobs with a custom query store the approved medical terms and check that the terms still match before contacting the source (R1-63). Older custom jobs without an approval record show a review message and need to be submitted again. Jobs using the built-in public query still run.
-- Feedback votes no longer copy your message into `.data/learning_patterns.db` (R1-40); the theme record holds the theme, model, quality score and the vote. Rows written before then still hold message text
+- Feedback votes no longer copy your message into the theme record (R1-40); it holds the theme, model, quality score and the vote
 - The app has no authentication, and the default run commands and `chroma-start` listen on every network interface; see [`guides/SETUP.md`](../../../guides/SETUP.md#7-start-chromadb-vector-store)
 
 Turning memory off stops retrieval. It does **not** stop messages being saved and embedded.

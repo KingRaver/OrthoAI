@@ -1,5 +1,35 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-11 (REVIEW_02 Phase 4: low-priority remediation)
+
+**Before the first start after upgrading, back up your data (`npm run data:backup`).** The app copies the strategy, mode and learning databases into `orthoai.db` at that start.
+
+### Added
+
+- A **Delete** action for your own documents on the Knowledge page (R02-L7).
+- A Content-Security-Policy, so the browser loads from and sends to this app only. `Referrer-Policy` and `Permissions-Policy` headers (R02-L1).
+- CI runs the decision-support benchmark against the built app, CodeQL analyzes Python, and Dependabot watches the voice workers' requirements (R02-L6).
+
+### Changed
+
+- Five separate databases are now tables in `orthoai.db`. The old files are copied once and left on disk, with any message text still in `learning_patterns.db` blanked (R02-L2).
+- Ensemble agreement compares each draft's diagnosis and plan, using one extra call to the main model. It was a text similarity score, which could rate opposite plans as agreeing. Agreement shows as unknown when the drafts cannot be compared (R02-L5).
+- A single-model reply with tools on is streamed. It was sent as one JSON reply (R02-L4).
+- The chat route is split into modules under `app/lib/llm/chat/` (R02-L3).
+- Pages are rendered per request, as the Content-Security-Policy requires (R02-L1).
+- Removed the deprecated `X-XSS-Protection` header (R02-L1).
+
+### Fixed
+
+- Streamed and model-chain requests send the API key. Calls after a tool keep the temperature, `top_p` and tools of the first (R02-L4).
+- The decision-support benchmark exits with an error when the app does not answer a request. It scored the error and reported success (R02-L6).
+- The Track-C memory tests fail in CI instead of being skipped when SQLite cannot load (R02-L6).
+
+### Validation
+
+- 799 tests pass (22 skipped). Pages, document deletion and the DICOM viewer were checked in a browser against the production build with synthetic data.
+- Streamed tool calls and the draft comparison were tested with stand-in model servers, not real models. [REVIEW_02 Phase 4](plans/REVIEW_02_REMEDIATION.md#phase-4--low--enhancements)
+
 ## [Beta Testing Ongoing] - 2026-12-11 (REVIEW_02 Phase 3: medium-priority remediation)
 
 ### Added

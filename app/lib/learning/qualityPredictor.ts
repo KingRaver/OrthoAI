@@ -4,12 +4,8 @@
  * Helps with confidence scoring and model selection
  */
 
-import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
-import sqlite3 from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { getAppDatabase } from '@/app/lib/memory/storage';
 
-const DB_PATH = path.join(process.cwd(), '.data', 'quality_predictions.db');
 
 export interface QualityPrediction {
   predictedQuality: number;
@@ -62,55 +58,9 @@ type DbQualityAnalyticsRow = {
 };
 
 export class QualityPredictor {
-  private db!: sqlite3.Database;
-
-  constructor() {
-    this.initDatabase();
-  }
-
-  private initDatabase() {
-    const guardedPath = assertEncryptedPath(DB_PATH);
-    const dbDir = path.dirname(guardedPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-
-    this.db = sqlite3(guardedPath);
-
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS quality_history (
-        id TEXT PRIMARY KEY,
-        theme TEXT NOT NULL,
-        complexity INTEGER NOT NULL,
-        model TEXT NOT NULL,
-        temperature REAL NOT NULL,
-        max_tokens INTEGER NOT NULL,
-        tools_enabled BOOLEAN NOT NULL,
-        quality_score REAL NOT NULL,
-        user_feedback TEXT,
-        response_time_ms INTEGER,
-        tokens_used INTEGER,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_theme_model ON quality_history(theme, model);
-      CREATE INDEX IF NOT EXISTS idx_complexity ON quality_history(complexity);
-      CREATE INDEX IF NOT EXISTS idx_quality ON quality_history(quality_score);
-
-      CREATE TABLE IF NOT EXISTS quality_features (
-        id TEXT PRIMARY KEY,
-        theme TEXT NOT NULL,
-        complexity_bucket INTEGER NOT NULL,
-        model TEXT NOT NULL,
-        avg_quality REAL NOT NULL,
-        sample_count INTEGER NOT NULL,
-        success_rate REAL NOT NULL,
-        last_updated TEXT NOT NULL,
-        UNIQUE(theme, complexity_bucket, model)
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_features ON quality_features(theme, complexity_bucket, model);
-    `);
+  /** R02-L2: tables in orthoai.db (migration 026), on the app's one connection. */
+  private get db() {
+    return getAppDatabase();
   }
 
   /**

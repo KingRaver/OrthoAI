@@ -1,7 +1,7 @@
 // app/lib/strategy/workflows/chain.ts
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { ModelChainConfig, ModelChainStep } from '../types';
-import { getLlmChatUrlForModel } from '@/app/lib/llm/config';
+import { getLlmApiKey, getLlmChatUrlForModel } from '@/app/lib/llm/config';
 import { fetchModelStream, fetchWithModelTimeout, ModelCallCancelledError } from '@/app/lib/llm/timeout';
 import { fitRequestToModel } from '@/app/lib/llm/contextSize';
 import { readChatStream } from '@/app/lib/llm/sse';
@@ -207,6 +207,7 @@ export class ModelChainWorkflow {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getLlmApiKey()}`,
         'Connection': 'keep-alive'
       },
       signal: run.signal,

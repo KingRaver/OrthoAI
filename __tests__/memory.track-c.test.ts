@@ -79,7 +79,8 @@ const sqliteBindingAvailable = await (async () => {
   }
 })();
 
-const describeTrackC = sqliteBindingAvailable ? describe : describe.skip;
+// R02-L6: skipping is for a developer's computer only. In CI the suite runs, so a missing binding fails it.
+const describeTrackC = sqliteBindingAvailable || process.env.CI ? describe : describe.skip;
 
 describeTrackC('Track C summary/profile reliability', () => {
   let dbPath = '';

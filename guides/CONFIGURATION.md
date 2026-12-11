@@ -49,7 +49,7 @@ Read in [`app/lib/llm/config.ts`](../app/lib/llm/config.ts).
 | `LLM_BASE_URL_<MODEL>` | unset | Server for one model. `<MODEL>` is the model name in upper case with `-` replaced by `_`, for example `LLM_BASE_URL_MY_SECOND_MODEL` |
 | `MODEL_ENDPOINTS` | unset | JSON map of model name to base URL, for example `{"my-second-model":"http://127.0.0.1:8082/v1"}`. Invalid JSON is ignored with a warning |
 | `LLM_SECOND_MODEL` | unset | Alias of an optional second model that drafts beside BioMistral (R1-56, D24). Unset, or the same as `LLM_DEFAULT_MODEL`: BioMistral drafts alone. Its server is chosen as above. Which model to use is decided at the Phase 5 gate |
-| `LLM_API_KEY` | `llama.cpp` | API key for the OpenAI client (non-streaming single-model requests). The other model requests send no key |
+| `LLM_API_KEY` | `llama.cpp` | API key sent with single-model chat requests (streamed or not), the model chain, the call that compares ensemble drafts, and lesson drafting. The ensemble's draft calls, conversation summaries and embeddings send no key |
 | `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Model for requests that name none, for summaries when `SUMMARY_MODEL` is unset, and in the health report. The workflow strategy chooses its own models |
 | `LLM_REQUEST_TIMEOUT_MS` | `1800000` | Time limit for each model call, limited to 600000–1800000 (10 to 30 minutes). A larger value is reported and cut to 30 minutes |
 | `EMBEDDING_BASE_URL` | `LLM_BASE_URL`, then the default above | Embedding server |
@@ -58,7 +58,7 @@ Read in [`app/lib/llm/config.ts`](../app/lib/llm/config.ts).
 
 For each model, the URL is chosen in this order: `LLM_BASE_URL_<MODEL>`, then `MODEL_ENDPOINTS`, then `LLM_BASE_URL`. The primary model uses `LLM_BASE_URL` when it has no URL of its own. The optional `LLM_SECOND_MODEL` needs its own mapping to participate in the ensemble. `/api/health` reports a degraded LLM subsystem if that configured second model lacks a mapping or its server fails the health check.
 
-Per-model URLs apply to the ensemble, the model chain and streaming single-model requests. Non-streaming single-model requests and conversation summaries always use `LLM_BASE_URL`.
+Per-model URLs apply to the ensemble (including the call that compares its drafts), the model chain and streaming single-model requests. Non-streaming single-model requests and conversation summaries always use `LLM_BASE_URL`.
 
 ## Context size
 
@@ -79,7 +79,9 @@ When a prompt is too large, whole background blocks are left out first (referenc
 
 ## Streaming
 
-The chat screen sends `stream: true` (R1-29, D8). A combined workflow then answers with server-sent events: `metadata`, one `progress` event as each step starts, finishes or fails, `text` events as the last step writes the answer, and a last `final` event holding the finished answer, which is exactly what was saved. If the workflow fails, a single-model answer follows in the same stream. Cancel closes the connection, which aborts every model request the workflow has open (`cancelled` event; nothing is saved). Without `stream: true` the reply is one JSON answer as before.
+The chat screen sends `stream: true` (R1-29, D8). A combined workflow then answers with server-sent events: `metadata`, one `progress` event as each step starts, finishes or fails, `text` events as the last step writes the answer, and a last `final` event holding the finished answer, which is exactly what was saved. If the workflow fails, a single-model answer follows in the same stream. Cancel closes the connection, which aborts every model request the workflow has open (`cancelled` event; nothing is saved). Without `stream: true` a workflow replies with one JSON answer.
+
+A single-model reply is streamed unless the request says `stream: false`, with tools on or off (R02-L4). Tool calls run on the server, up to five in a row, and the answer that follows is streamed.
 
 ## Retries and circuit breaker
 
@@ -120,7 +122,7 @@ Read in [`app/lib/llm/resilience.ts`](../app/lib/llm/resilience.ts). These apply
 | `KNOWLEDGE_MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Largest file the knowledge upload accepts. A larger one is refused with HTTP 413 before it is read ([`limits.mjs`](../app/lib/http/limits.mjs)) |
 | `LESSONS_DB_PATH` | `./.data/lessons.db` | The lesson store: general lessons and nothing about any patient ([`store.ts`](../app/lib/lessons/store.ts)) |
 
-These databases have fixed paths under `.data/` that no variable changes: `mode_analytics.db`, `parameter_tuning.db`, `learning_patterns.db`, `quality_predictions.db` and `strategy_analytics.db`.
+The strategy, mode and learning data are tables in the main database, so `MEMORY_DB_PATH` moves them with it (R02-L2). Earlier versions kept them in five files beside it: `strategy_analytics.db`, `mode_analytics.db`, `learning_patterns.db`, `quality_predictions.db` and `parameter_tuning.db`. At the first start after upgrading, the rows of any of these found in the main database's folder are copied in, once. Any message text still in `learning_patterns.db` is blanked. The app does not use the old files again.
 
 ## Memory
 

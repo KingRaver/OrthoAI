@@ -283,8 +283,8 @@ describe('REVIEW_02 Phase 2 chat and evidence', () => {
 
   it.each([false, true])('H2 keeps a no-store turn out of storage with Memory set to %s', async useMemory => {
     const db = memoryModule.getStorage().getDatabase();
-    const analytics = new Database('.data/strategy_analytics.db', { readonly: true });
-    const modes = new Database('.data/mode_analytics.db', { readonly: true });
+    const analytics = new Database('.data/orthoai.db', { readonly: true });
+    const modes = new Database('.data/orthoai.db', { readonly: true });
     try {
       const count = (database: Database.Database, tables: string[]) => tables.map(table => database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get());
       const snapshot = () => [
@@ -324,7 +324,7 @@ describe('REVIEW_02 Phase 2 chat and evidence', () => {
     const reply = await response.json();
     expect(reply).toMatchObject({ content: 'an answer' });
     expect(typeof reply.modeInteractionId).toBe('string');
-    const modes = new Database('.data/mode_analytics.db', { readonly: true });
+    const modes = new Database('.data/orthoai.db', { readonly: true });
     try {
       expect(modes.prepare('SELECT id FROM mode_interactions WHERE id = ?').get(reply.modeInteractionId)).toBeUndefined();
     } finally {
@@ -393,8 +393,8 @@ describe('REVIEW_02 Phase 2 chat and evidence', () => {
         body: JSON.stringify({ decisionId: reply.decisionId, feedback: 'positive', responseTime: 1 }),
       }));
       expect(feedback.status).toBe(200);
-      const strategy = new Database('.data/strategy_analytics.db', { readonly: true });
-      const modes = new Database('.data/mode_analytics.db', { readonly: true });
+      const strategy = new Database('.data/orthoai.db', { readonly: true });
+      const modes = new Database('.data/orthoai.db', { readonly: true });
       try {
         const outcome = strategy.prepare('SELECT response_time_ms, response_quality, user_feedback FROM strategy_outcomes WHERE decision_id = ? ORDER BY rowid').all(reply.decisionId);
         expect(outcome).toEqual([

@@ -4,7 +4,7 @@ import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { getConfiguredModelBaseUrl, getDefaultModel, getLlmChatUrlForModel } from '@/app/lib/llm/config';
 import { fetchWithModelTimeout, ModelCallCancelledError, ModelCallTimeoutError } from '@/app/lib/llm/timeout';
 import { fitRequestToModel } from '@/app/lib/llm/contextSize';
-import { getSharedEmbeddings } from '@/app/lib/memory/rag/embeddings';
+import { judgeDrafts } from './judge';
 import type { WorkflowRunOptions } from './events';
 
 type LlmChatRequest = {
@@ -22,7 +22,7 @@ type LlmChatResponse = {
 
 /**
  * Ensemble Workflow
- * Parallel model responses → similarity-based consensus selection
+ * Parallel model responses → the main model compares their diagnoses and plans (R02-L5, judge.ts)
  * Uses fetch directly (like streaming endpoint) to avoid SDK timeout issues
  */
 
@@ -30,7 +30,7 @@ export class EnsembleWorkflow {
   static async executeEnsemble(
     config: EnsembleConfig,
     messages: ChatCompletionMessageParam[],
-    _question: string,
+    question: string,
     options: { maxTokens?: number } & WorkflowRunOptions = {},
   ): Promise<EnsembleResult> {
     const startTime = Date.now();
@@ -79,11 +79,14 @@ export class EnsembleWorkflow {
       throw new Error(`All ensemble models failed: ${failureDetails}`);
     }
 
-    const votingResult = await this.calculateConsensus(successfulResults, config);
+    const votingResult = await this.calculateConsensus(successfulResults, config, question, options);
     const executionTime = Date.now() - startTime;
 
     const consensusThreshold = config.minConsensusThreshold || 0.7;
-    const lowConsensus = votingResult.modelAgreement === null || votingResult.modelAgreement < consensusThreshold;
+    // Any difference in diagnosis or plan between two drafts is low consensus, however many others agree.
+    const lowConsensus = votingResult.modelAgreement === null
+      || votingResult.modelAgreement < consensusThreshold
+      || votingResult.disagreement;
 
     return {
       response: votingResult.response,
@@ -94,7 +97,8 @@ export class EnsembleWorkflow {
         selectedModel: votingResult.selectedModel,
         strategy: config.votingStrategy,
         modelAgreement: votingResult.modelAgreement,
-        lowConsensus
+        lowConsensus,
+        comparisonFailed: votingResult.comparisonFailed
       },
       executionTime,
       modelAgreement: votingResult.modelAgreement
@@ -173,98 +177,50 @@ export class EnsembleWorkflow {
 
   private static async calculateConsensus(
     votes: ModelResponse[],
-    config: EnsembleConfig
+    config: EnsembleConfig,
+    question: string,
+    run: WorkflowRunOptions
   ): Promise<ConsensusResult> {
     const weights = config.weights || {};
+    const weightOf = (index: number) => weights[votes[index].model] || 1.0;
 
     if (votes.length === 1) {
-      return { response: votes[0].response, confidence: null, modelAgreement: null, selectedModel: votes[0].model };
+      return { response: votes[0].response, confidence: null, modelAgreement: null, disagreement: false, comparisonFailed: false, selectedModel: votes[0].model };
     }
 
-    const similarities: number[][] = votes.map(() => votes.map(() => 0));
-    try {
-      const embeddings = getSharedEmbeddings();
-      const vectors = await Promise.all(votes.map(vote => embeddings.embed(vote.response)));
+    const judge = getDefaultModel();
+    run.onEvent?.({ type: 'progress', phase: 'compare', model: judge, status: 'started' });
+    const pairs = await judgeDrafts(judge, question, votes.map(vote => vote.response), run.signal);
+    run.onEvent?.({ type: 'progress', phase: 'compare', model: judge, status: pairs ? 'done' : 'failed' });
 
-      for (let i = 0; i < votes.length; i++) {
-        for (let j = i + 1; j < votes.length; j++) {
-          const sim = this.cosineSimilarity(vectors[i], vectors[j]);
-          similarities[i][j] = sim;
-          similarities[j][i] = sim;
-        }
-      }
-    } catch (error) {
-      void error;
-      // Fallback to lexical similarity if embeddings are unavailable
-      for (let i = 0; i < votes.length; i++) {
-        for (let j = i + 1; j < votes.length; j++) {
-          const sim = this.jaccardSimilarity(votes[i].response, votes[j].response);
-          similarities[i][j] = sim;
-          similarities[j][i] = sim;
-        }
-      }
-    }
-
-    const avgSimilarity = votes.map((_, i) => {
-      const total = similarities[i].reduce((sum, val, idx) => idx === i ? sum : sum + val, 0);
-      return total / (votes.length - 1);
+    // How far each draft agrees with the others; null when they could not be compared.
+    const support = votes.map((_, index) => {
+      if (!pairs) return null;
+      const own = pairs.filter(pair => pair.first === index || pair.second === index);
+      return own.reduce((sum, pair) => sum + pair.agreement, 0) / own.length;
     });
 
-    const modelAgreement = avgSimilarity.reduce((sum, v) => sum + v, 0) / avgSimilarity.length;
-
-    // Score per strategy
-    const scored = votes.map((vote, i) => {
-      const weight = weights[vote.model] || 1.0;
-      let score = avgSimilarity[i];
-      if (config.votingStrategy === 'weighted' || config.votingStrategy === 'consensus') {
-        score = avgSimilarity[i] * weight;
-      } else if (config.votingStrategy === 'best-of') {
-        score = weight;
-      }
-      return { index: i, model: vote.model, score };
+    // 'best-of' goes by weight alone, 'majority' by agreement alone, the others by both.
+    // Without a comparison, only the weights are left.
+    const scored = votes.map((_, index) => {
+      const agreement = support[index];
+      let score = weightOf(index);
+      if (agreement !== null && config.votingStrategy === 'majority') score = agreement;
+      else if (agreement !== null && config.votingStrategy !== 'best-of') score = agreement * weightOf(index);
+      return { index, score };
     });
-
-    // Majority strategy: pick most similar response
-    if (config.votingStrategy === 'majority') {
-      scored.forEach(s => { s.score = avgSimilarity[s.index]; });
-    }
-
-    const winner = scored.reduce((best, cur) => cur.score > best.score ? cur : best, scored[0]);
+    const winner = scored.reduce((best, cur) =>
+      cur.score > best.score || (cur.score === best.score && weightOf(cur.index) > weightOf(best.index)) ? cur : best
+    );
 
     return {
       response: votes[winner.index].response,
-      confidence: Math.min(1, avgSimilarity[winner.index]),
-      modelAgreement,
-      selectedModel: winner.model
+      confidence: support[winner.index],
+      modelAgreement: pairs ? pairs.reduce((sum, pair) => sum + pair.agreement, 0) / pairs.length : null,
+      disagreement: Boolean(pairs?.some(pair => pair.agreement < 1)),
+      comparisonFailed: !pairs,
+      selectedModel: votes[winner.index].model
     };
-  }
-
-  private static tokenize(text: string): Set<string> {
-    return new Set(
-      text
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, ' ')
-        .split(/\s+/)
-        .filter(t => t.length > 3)
-    );
-  }
-
-  private static jaccardSimilarity(a: string, b: string): number {
-    const aSet = this.tokenize(a);
-    const bSet = this.tokenize(b);
-    if (aSet.size === 0 && bSet.size === 0) return 1;
-    const intersection = new Set([...aSet].filter(x => bSet.has(x)));
-    const unionSize = new Set([...aSet, ...bSet]).size;
-    return unionSize === 0 ? 0 : intersection.size / unionSize;
-  }
-
-  private static cosineSimilarity(a: number[], b: number[]): number {
-    if (a.length !== b.length || a.length === 0) return 0;
-    let dot = 0;
-    for (let i = 0; i < a.length; i++) {
-      dot += a[i] * b[i];
-    }
-    return Math.max(0, Math.min(1, dot));
   }
 }
 
@@ -278,6 +234,10 @@ export interface ConsensusResult {
   response: string;
   confidence: number | null;
   modelAgreement: number | null;
+  /** True when two drafts differ on the diagnosis or the plan. */
+  disagreement: boolean;
+  /** True when there were two or more drafts and they could not be compared. */
+  comparisonFailed: boolean;
   selectedModel: string;
 }
 
@@ -291,6 +251,7 @@ export interface EnsembleResult {
     strategy?: string;
     modelAgreement: number | null;
     lowConsensus: boolean;
+    comparisonFailed?: boolean;
   };
   executionTime: number;
   modelAgreement: number | null;

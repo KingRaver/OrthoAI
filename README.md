@@ -28,7 +28,7 @@ OrthoAI automatically detects context and adapts to seven specialized workflows:
 - **Accounts and Roles**: Local accounts made by the operator with a script (`clinician`, `reviewer`, `operator`), a signed-in session for every page and API route, and patient data owned per clinician ([specs/LOGIN_AND_ROLES.md](specs/LOGIN_AND_ROLES.md))
 - **Encrypted Data**: `.data` lives on an encrypted disk image that the app requires to be mounted ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md))
 - **RAG + Persistent Memory**: Long-term conversation memory with ChromaDB and SQLite. Use **No-store chat** for a temporary conversation without saved messages, metrics or feedback. Open **Manage saved chats** to delete an individual conversation and its search copies.
-- **Knowledge Base**: On the Knowledge page, upload PDF, text or Markdown files or paste text, and search it. Bundled references and guideline frameworks are loaded at the first start
+- **Knowledge Base**: On the Knowledge page, upload PDF, text or Markdown files or paste text, search it, and delete your own documents. Bundled references and guideline frameworks are loaded at the first start
 - **Patient Case Management**: Track cases with demographics, history, imaging study records and linked conversations
 - **DICOM Viewer**: Open an uncompressed grayscale DICOM file on a case page and zoom it. The file is not saved. Pan, window/level adjustment and measurements are not built yet
 - **Medical Coding**: The Codes page searches ICD-10, CPT and drugs. The data is imported by you ([guides/SETUP.md](guides/SETUP.md#medical-codes)); none ships with the app
@@ -378,6 +378,7 @@ OrthoAI is designed for local-first operation:
 - Data stored locally in SQLite and ChromaDB, in `.data` on an encrypted disk image the app requires to be mounted
 - The app listens on `127.0.0.1` only. Every page and API route needs a signed-in user, and a clinician sees only their own patients
 - No external API calls for core functionality
+- A Content-Security-Policy lets the browser load from and send to this app only
 - Explicit consent required for profile memory features
 - Real patients are out of learning unless switched in on the case page. A lesson never holds patient details, and reviewers see no patient data
 

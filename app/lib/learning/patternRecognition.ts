@@ -3,13 +3,9 @@
  * Learns orthopedic clinical themes to improve model selection
  */
 
-import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
-import sqlite3 from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { getAppDatabase } from '@/app/lib/memory/storage';
 import { createHash } from 'crypto';
 
-const DB_PATH = path.join(process.cwd(), '.data', 'learning_patterns.db');
 
 export interface ConversationPattern {
   id: string;
@@ -59,7 +55,6 @@ type DbThemeAnalyticsRow = {
 };
 
 export class PatternRecognizer {
-  private db!: sqlite3.Database;
   private themeCache = new Map<string, { result: ThemeDetectionResult; messageHash: string; timestamp: number }>();
 
   // Common themes in orthopedic clinical practice
@@ -90,59 +85,9 @@ export class PatternRecognizer {
     }
   };
 
-  constructor() {
-    this.initDatabase();
-  }
-
-  private initDatabase() {
-    const guardedPath = assertEncryptedPath(DB_PATH);
-    const dbDir = path.dirname(guardedPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-
-    this.db = sqlite3(guardedPath);
-
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS conversation_patterns (
-        id TEXT PRIMARY KEY,
-        theme TEXT NOT NULL,
-        keywords TEXT NOT NULL,
-        complexity INTEGER,
-        successful_model TEXT,
-        avg_quality REAL DEFAULT 0.8,
-        occurrences INTEGER DEFAULT 1,
-        last_seen TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_theme ON conversation_patterns(theme);
-      CREATE INDEX IF NOT EXISTS idx_last_seen ON conversation_patterns(last_seen);
-
-      CREATE TABLE IF NOT EXISTS theme_feedback (
-        id TEXT PRIMARY KEY,
-        theme TEXT NOT NULL,
-        user_message TEXT NOT NULL,
-        model_used TEXT NOT NULL,
-        quality_score REAL NOT NULL,
-        user_feedback TEXT,
-        complexity INTEGER,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_theme_feedback ON theme_feedback(theme);
-    `);
-
-    // R1-38: link new rows to their conversation so they can be deleted with a
-    // patient. Older rows have no link.
-    const columns = this.db.prepare(`PRAGMA table_info(theme_feedback)`).all() as Array<{ name: string }>;
-    if (!columns.some(column => column.name === 'conversation_id')) {
-      this.db.exec(`ALTER TABLE theme_feedback ADD COLUMN conversation_id TEXT`);
-    }
-    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_theme_feedback_conversation ON theme_feedback(conversation_id)`);
-    this.db.pragma('secure_delete = ON');
-    const scrubbed = this.db.prepare(`UPDATE theme_feedback SET user_message = '' WHERE user_message <> ''`).run();
-    if (scrubbed.changes > 0) this.db.pragma('wal_checkpoint(TRUNCATE)');
+  /** R02-L2: tables in orthoai.db (migration 026), on the app's one connection. */
+  private get db() {
+    return getAppDatabase();
   }
 
   /**

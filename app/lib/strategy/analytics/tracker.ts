@@ -1,65 +1,18 @@
 // app/lib/strategy/analytics/tracker.ts
 import { StrategyDecision, StrategyOutcome, PerformanceMetrics, ModelMetrics } from '../types';
-import { assertEncryptedPath } from '@/app/lib/system/dataGuard';
-import sqlite3 from 'better-sqlite3';
-import path from 'path';
-import fs from 'fs';
+import { getAppDatabase } from '@/app/lib/memory/storage';
 
 /**
  * Strategy Analytics
  * Logs decisions and outcomes for performance tracking
  */
 
-const DB_PATH = path.join(process.cwd(), '.data', 'strategy_analytics.db');
 const STRATEGY_ANALYTICS_RETENTION_DAYS = 90;
 
 export class StrategyAnalytics {
-  private db!: sqlite3.Database; // Using definite assignment assertion
-
-  constructor() {
-    this.initDatabase();
-  }
-
-  private initDatabase() {
-    // Ensure the data directory exists
-    const guardedPath = assertEncryptedPath(DB_PATH);
-    const dbDir = path.dirname(guardedPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-
-    this.db = sqlite3(guardedPath);
-    
-    // Create tables (from migration)
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS strategy_decisions (
-        id TEXT PRIMARY KEY,
-        conversation_id TEXT,
-        strategy_name TEXT NOT NULL,
-        selected_model TEXT NOT NULL,
-        reasoning TEXT,
-        confidence REAL,
-        complexity_score INTEGER,
-        decision_time_ms INTEGER,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS strategy_outcomes (
-        id TEXT PRIMARY KEY,
-        decision_id TEXT NOT NULL,
-        response_quality REAL,
-        response_time_ms INTEGER,
-        tokens_used INTEGER,
-        error_occurred BOOLEAN,
-        retry_count INTEGER,
-        user_feedback TEXT,
-        created_at TEXT NOT NULL,
-        FOREIGN KEY (decision_id) REFERENCES strategy_decisions(id)
-      );
-    `);
-
-    // Always-on cleanup (no toggle)
-    void this.cleanupOldData(STRATEGY_ANALYTICS_RETENTION_DAYS);
+  /** R02-L2: tables in orthoai.db (migration 026), on the app's one connection. */
+  private get db() {
+    return getAppDatabase();
   }
 
   async logDecision(decision: StrategyDecision): Promise<string> {

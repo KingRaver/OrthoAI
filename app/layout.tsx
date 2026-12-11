@@ -13,6 +13,10 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 });
 
+// R02-L1: every page is rendered per request so its scripts carry that request's CSP nonce.
+// A page built ahead of time has no nonce, and the browser would block all its scripts.
+export const dynamic = 'force-dynamic';
+
 // Viewport Configuration
 export const viewport: Viewport = {
   width: 'device-width',
