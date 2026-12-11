@@ -5,6 +5,10 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMetricsSummary, getDailyMetrics, cleanupOldMetrics } from '@/app/lib/memory/metrics';
 import { getMemoryConfig } from '@/app/lib/memory/config';
+import { getStorage, initializeStorage } from '@/app/lib/memory';
+import { resolveMemoryPreferences } from '@/app/lib/memory/preferences';
+import { readJsonBody } from '@/app/lib/http/body';
+import { metricsActionRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -25,9 +29,18 @@ export async function GET(req: NextRequest) {
     const days = parseInt(searchParams.get('days') || '7', 10);
 
     if (type === 'config') {
-      // Return current memory configuration
-      const config = getMemoryConfig();
-      return NextResponse.json({ config });
+      // Return current memory configuration, with the saved settings applied
+      await initializeStorage();
+      const saved = resolveMemoryPreferences(getStorage());
+      return NextResponse.json({
+        config: {
+          ...getMemoryConfig(),
+          ragHybrid: saved.rag_hybrid,
+          ragChunking: saved.rag_chunking,
+          ragTokenBudget: saved.rag_token_budget,
+          ragSummaryFrequency: saved.rag_summary_frequency,
+        },
+      });
     }
 
     if (type === 'daily') {
@@ -73,20 +86,15 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
-    const { action } = await req.json();
+    const parsed = await readJsonBody(req, metricsActionRequest);
+    if (!parsed.ok) return parsed.response;
 
-    if (action === 'cleanup') {
-      const deleted = await cleanupOldMetrics();
-      return NextResponse.json({
-        success: true,
-        deletedCount: deleted,
-      });
-    }
-
-    return NextResponse.json(
-      { error: 'Invalid action. Supported actions: cleanup' },
-      { status: 400 }
-    );
+    // `cleanup` is the only action the schema allows.
+    const deleted = await cleanupOldMetrics();
+    return NextResponse.json({
+      success: true,
+      deletedCount: deleted,
+    });
   } catch (error) {
     console.error('[API] Error in metrics action:', error);
     return NextResponse.json(

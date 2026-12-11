@@ -292,7 +292,11 @@ export class ClinicalKnowledgeBaseManager {
     return { ingested, skipped };
   }
 
-  seedReferenceItems(force = false): { inserted: number; updated: number; skipped: number } {
+  /** `keepExisting`: add what is missing and leave every item already there as it is. */
+  seedReferenceItems(
+    force = false,
+    options: { keepExisting?: boolean } = {}
+  ): { inserted: number; updated: number; skipped: number } {
     this.ensureDefaults();
     const now = new Date().toISOString();
     let inserted = 0;
@@ -316,6 +320,10 @@ export class ClinicalKnowledgeBaseManager {
         | undefined;
 
       const metadataJson = stringify(item.metadata || null);
+      if (existing && options.keepExisting && !force) {
+        skipped += 1;
+        continue;
+      }
       if (
         existing &&
         !force &&

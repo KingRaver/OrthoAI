@@ -1,6 +1,8 @@
 // app/api/tts/route.ts
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
+import { readJsonBody } from '@/app/lib/http/body';
+import { ttsRequest } from '@/app/lib/http/schemas';
 
 /**
  * TTS API - Returns instructions for client-side speech synthesis
@@ -15,13 +17,6 @@ import { NextRequest, NextResponse } from 'next/server';
  * - Third-party APIs (ElevenLabs, OpenAI TTS, etc.)
  */
 
-interface TTSRequest {
-  text: string;
-  voice?: string;
-  rate?: number;
-  pitch?: number;
-}
-
 /**
  * POST /api/tts
  * Body: { text: string, voice?: string, rate?: number, pitch?: number }
@@ -31,9 +26,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
-    const { text, voice, rate = 1.0, pitch = 1.0 } = await req.json() as TTSRequest;
+    const parsed = await readJsonBody(req, ttsRequest);
+    if (!parsed.ok) return parsed.response;
+    const { text, voice, rate = 1.0, pitch = 1.0 } = parsed.data;
 
-    if (!text || typeof text !== 'string') {
+    if (!text) {
       return NextResponse.json(
         { error: 'No text provided' },
         { status: 400 }

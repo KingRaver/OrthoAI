@@ -22,6 +22,7 @@ import { getMemoryConfig } from './config';
 import { getDefaultModel, getLlmChatUrl } from '@/app/lib/llm/config';
 import { createHash } from 'crypto';
 import { fetchWithTimeoutAndRetry } from './fetch';
+import { ContextTooSmallError, fitRequestToModel } from '@/app/lib/llm/contextSize';
 import { memoryDebug } from './debug';
 
 /** R1-53: profile consent is kept per user. */
@@ -29,12 +30,7 @@ function profileConsentKey(userId: string): string {
   return `memory_profile_consent:${userId}`;
 }
 import { recordMemoryFailure, recordMemorySuccess } from './ops';
-import {
-  applyMemoryRuntimePreferencesToEnv,
-  getMemoryRuntimePreferencesFromEnv,
-  normalizeMemoryRuntimePreferences,
-  readMemoryRuntimePreferencesFromStorage,
-} from './preferences';
+import { resolveMemoryPreferences, type MemoryRuntimePreferences } from './preferences';
 
 type SummaryCircuitState = {
   consecutiveFailures: number;
@@ -42,6 +38,44 @@ type SummaryCircuitState = {
 };
 
 const SUMMARY_NO_CONSENT_REASON = 'Summary skipped: memory profile consent not granted';
+const SUMMARY_MAX_TOKENS = 300;
+
+/**
+ * R02-M4: the summary request has to fit the model like any other. The oldest messages are
+ * left out until it does; a single message that cannot fit fails the summary.
+ */
+async function fitSummaryRequest(model: string, recentMessages: Message[]) {
+  for (let first = 0; ; first += 1) {
+    const conversation = recentMessages
+      .slice(first)
+      .map(msg => `${msg.role.toUpperCase()}: ${msg.content}`)
+      .join('\n\n');
+    const messages = [
+      {
+        role: 'system' as const,
+        content: 'You are OrthoAI. Produce a concise research summary with key topics, evidence, and hypotheses.',
+      },
+      {
+        role: 'user' as const,
+        content: `Please provide a concise summary of this conversation focusing on:
+1. Key clinical or research topics discussed
+2. Evidence or studies referenced (if any)
+3. Hypotheses, mechanisms, or study design ideas worth tracking
+
+Conversation:
+${conversation}
+
+Summary (2-3 sentences):`,
+      },
+    ];
+    try {
+      const { maxTokens } = await fitRequestToModel(model, messages, SUMMARY_MAX_TOKENS);
+      return { messages, maxTokens };
+    } catch (error) {
+      if (!(error instanceof ContextTooSmallError) || first >= recentMessages.length - 1) throw error;
+    }
+  }
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -148,12 +182,6 @@ export class MemoryManager {
 
     try {
       await this.storage.initialize();
-      const persistedPreferences = readMemoryRuntimePreferencesFromStorage(this.storage);
-      const normalizedPreferences = normalizeMemoryRuntimePreferences(
-        persistedPreferences,
-        getMemoryRuntimePreferencesFromEnv()
-      );
-      applyMemoryRuntimePreferencesToEnv(normalizedPreferences);
       await this.rag.initialize();
       this.initialized = true;
       memoryDebug('[MemoryManager] Memory system initialized');
@@ -195,7 +223,8 @@ export class MemoryManager {
       model_used?: string;
       tokens_used?: number;
       temperature?: number;
-    }
+    },
+    preferences: MemoryRuntimePreferences = resolveMemoryPreferences(this.storage)
   ): Promise<Message> {
     const codeIdentifiers = extractCodeIdentifiers(content);
     const message = this.storage.saveMessage({
@@ -226,7 +255,7 @@ export class MemoryManager {
       try {
         await withCopyOperation(`conversation:${conversationId}`, async () => {
           const owner = this.storage.getConversationOwnership(conversationId);
-          if (owner && !owner.excludedFromSearch) await this.rag.processMessageForRAG(message);
+          if (owner && !owner.excludedFromSearch) await this.rag.processMessageForRAG(message, preferences);
         });
       } catch (error) {
         recordMemoryFailure('embedding', 'MemoryManager.saveMessage.embeddingQueue', error);
@@ -236,8 +265,7 @@ export class MemoryManager {
 
     // Phase 2: Auto-generate conversation summary after N assistant messages
     if (role === 'assistant') {
-      const config = getMemoryConfig();
-      const freq = config.ragSummaryFrequency;
+      const freq = preferences.rag_summary_frequency;
 
       if (freq > 0) {
         const count = this.getConversationMessageCount(conversationId, 'assistant');
@@ -443,7 +471,8 @@ export class MemoryManager {
     userMessage: string,
     topK: number = 5,
     conversationId?: string,
-    ownerUserId?: string
+    ownerUserId?: string,
+    preferences: MemoryRuntimePreferences = resolveMemoryPreferences(this.storage)
   ): Promise<AugmentedPrompt> {
     try {
       if (this.storage.listPendingChromaDeletions().length > 0) {
@@ -455,7 +484,7 @@ export class MemoryManager {
         : null;
       const userId = conversationOwner ?? ownerUserId ?? null;
       const includeProfile = userId ? this.isProfileConsentGranted(userId) : false;
-      return await this.rag.augmentPrompt(userMessage, topK, conversationId, includeProfile, ownerUserId);
+      return await this.rag.augmentPrompt(userMessage, topK, conversationId, includeProfile, ownerUserId, preferences);
     } catch (error) {
       console.error('[MemoryManager] Error augmenting with memory:', error);
       return {
@@ -537,24 +566,9 @@ export class MemoryManager {
         return;
       }
 
-      // Format messages for summarization
-      const messageText = recentMessages
-        .map(msg => `${msg.role.toUpperCase()}: ${msg.content}`)
-        .join('\n\n');
-
-      // Build summarization prompt
-      const summaryPrompt = `Please provide a concise summary of this conversation focusing on:
-1. Key clinical or research topics discussed
-2. Evidence or studies referenced (if any)
-3. Hypotheses, mechanisms, or study design ideas worth tracking
-
-Conversation:
-${messageText}
-
-Summary (2-3 sentences):`;
-
       // Call LLM API to generate summary
       const summaryModel = process.env.SUMMARY_MODEL || getDefaultModel();
+      const { messages, maxTokens } = await fitSummaryRequest(summaryModel, recentMessages);
       const response = await fetchWithTimeoutAndRetry(
         getLlmChatUrl(),
         {
@@ -562,18 +576,9 @@ Summary (2-3 sentences):`;
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model: summaryModel,
-            messages: [
-              {
-                role: 'system',
-                content: 'You are OrthoAI. Produce a concise research summary with key topics, evidence, and hypotheses.'
-              },
-              {
-                role: 'user',
-                content: summaryPrompt
-              }
-            ],
+            messages,
             temperature: 0.2,
-            max_tokens: 300,
+            max_tokens: maxTokens,
             stream: false,
           }),
         },
@@ -905,10 +910,14 @@ Summary (2-3 sentences):`;
   /**
    * Build a memory context block to append to system prompts
    */
-  buildMemoryContextBlock(augmented: AugmentedPrompt): string {
+  buildMemoryContextBlock(
+    augmented: AugmentedPrompt,
+    preferences: MemoryRuntimePreferences = resolveMemoryPreferences(this.storage)
+  ): string {
     return this.rag.buildMemoryContextBlock(
       augmented.retrieved_context,
-      augmented.original_query
+      augmented.original_query,
+      preferences
     );
   }
 

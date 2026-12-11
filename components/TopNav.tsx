@@ -44,6 +44,9 @@ export default function TopNav({
                 <Link href="/knowledge" className="hover:text-slate-700 transition-colors">
                   Knowledge
                 </Link>
+                <Link href="/codes" className="hover:text-slate-700 transition-colors">
+                  Codes
+                </Link>
                 <Link href="/lessons" className="hover:text-slate-700 transition-colors">
                   Lessons
                 </Link>

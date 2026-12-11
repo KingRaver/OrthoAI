@@ -4,6 +4,8 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemoryManager } from '@/app/lib/memory';
+import { readJsonBody } from '@/app/lib/http/body';
+import { profileRequest } from '@/app/lib/http/schemas';
 
 /**
  * GET /api/profile
@@ -55,8 +57,9 @@ export async function POST(request: NextRequest) {
   const auth = await requireUser(request, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
-    const body = await request.json();
-    const { profile, consent } = body;
+    const parsed = await readJsonBody(request, profileRequest);
+    if (!parsed.ok) return parsed.response;
+    const { profile, consent } = parsed.data;
 
     if (!consent) {
       return NextResponse.json(
@@ -65,7 +68,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!profile || typeof profile !== 'string') {
+    if (!profile) {
       return NextResponse.json(
         { error: 'Invalid profile data' },
         { status: 400 }

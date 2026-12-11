@@ -9,8 +9,8 @@ Every environment variable the code reads, outside `__tests__/` and `scripts/leg
 ## How values are set
 
 - The app reads `.env.local` through Next.js. Restart the app after a change.
-- `.env*` files are git-ignored. The repository has no `.env.example`.
-- Scripts under `scripts/` do not load `.env` files. Export variables in the shell that runs them.
+- `.env*` files are git-ignored, except [`.env.example`](../.env.example), which lists every variable. A test fails if the code reads one it does not list.
+- Of the scripts under `scripts/`, only `npm run memory:reindex` and `npm run codes:import` load `.env` and `.env.local`. For the others, export variables in the shell that runs them.
 - `NEXT_PUBLIC_*` values are built into the browser bundle, so a production build must be rebuilt after a change.
 - Unless a table says otherwise, a switch is on only when its value is exactly `true`.
 - Limits shown in the tables are applied by the code. The range checks in [`app/lib/memory/config.ts`](../app/lib/memory/config.ts) are not run by the app, so other memory values are used as given.
@@ -117,6 +117,7 @@ Read in [`app/lib/llm/resilience.ts`](../app/lib/llm/resilience.ts). These apply
 | `CHROMA_HOST` | `localhost` | ChromaDB host ([`retrieval.ts`](../app/lib/memory/rag/retrieval.ts)) |
 | `CHROMA_PORT` | `8000` | ChromaDB port. `npm run chroma-start` always publishes 8000, on `127.0.0.1` only |
 
+| `KNOWLEDGE_MAX_UPLOAD_BYTES` | `26214400` (25 MiB) | Largest file the knowledge upload accepts. A larger one is refused with HTTP 413 before it is read ([`limits.mjs`](../app/lib/http/limits.mjs)) |
 | `LESSONS_DB_PATH` | `./.data/lessons.db` | The lesson store: general lessons and nothing about any patient ([`store.ts`](../app/lib/lessons/store.ts)) |
 
 These databases have fixed paths under `.data/` that no variable changes: `mode_analytics.db`, `parameter_tuning.db`, `learning_patterns.db`, `quality_predictions.db` and `strategy_analytics.db`.
@@ -134,10 +135,10 @@ Read in [`app/lib/memory/config.ts`](../app/lib/memory/config.ts) unless noted.
 | `RAG_TOKEN_BUDGET` | `1000` | 100–5000 | Token budget for memory context in the prompt |
 | `RAG_SUMMARY_FREQUENCY` | `5` | 0–100 | Summarize after this many assistant messages; `0` disables |
 
-These four are starting values only. Two things replace them while the app runs:
+These four are starting values only:
 
-1. Preferences saved in the database replace them when memory initializes.
-2. The values sent with a chat request replace them for the whole server. The chat screen sends its toolbar values with every message.
+1. Preferences saved in the database replace them.
+2. The values sent with a chat request replace them for that request only. The chat screen sends its toolbar values with every message. No request changes another's settings (R02-M2).
 
 ### Ranking
 
@@ -309,6 +310,7 @@ Do not set these.
 | Variable | Set by | Purpose |
 |----------|--------|---------|
 | `NEXT_RUNTIME` | Next.js | Startup code runs only in the `nodejs` runtime |
+| `ANALYZE` | `npm run analyze` | Writes bundle reports to `.next/analyze/` |
 | `PIPER_MODEL_PATH` | The app | Voice file passed to the Piper worker |
 | `PIPER_CONFIG_PATH` | The app | Voice config passed to the Piper worker. If the voice has no `.onnx.json` file, a value already in the environment is passed through |
 

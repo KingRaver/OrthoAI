@@ -69,6 +69,13 @@ export async function register() {
         error: error instanceof Error ? error.message : String(error),
       }, 'instrumentation');
     }
+    // R02-M6: the bundled references and guideline templates are there from the first start.
+    // Not awaited: the guidelines wait on the embedding server, and start-up does not.
+    const { seedBundledKnowledge } = await import('./app/lib/knowledge/seedBundled');
+    void seedBundledKnowledge()
+      .then(summary => logger.info('Bundled knowledge ready', summary, 'instrumentation'))
+      .catch(error => logger.warn('Bundled knowledge was not seeded', { error: String(error) }, 'instrumentation'));
+
     let cleanup: Promise<void> | undefined;
     const runCleanup = () => {
       cleanup ??= Promise.resolve().then(async () => {

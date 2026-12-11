@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { ClinicalReferenceCategory } from '@/app/lib/knowledge/phase5Types';
+import { readJsonBody } from '@/app/lib/http/body';
+import { referencesRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -37,15 +39,17 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
+  const parsed = await readJsonBody(req, referencesRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const manager = getClinicalKnowledgeBase();
 
-  if (body?.seedDefaults) {
+  if (body.seedDefaults) {
     const summary = manager.seedReferenceItems(Boolean(body.force));
     return NextResponse.json({ summary });
   }
 
-  if (!Array.isArray(body?.items) || body.items.length === 0) {
+  if (!body.items || body.items.length === 0) {
     return NextResponse.json(
       { error: 'Provide items array or seedDefaults=true' },
       { status: 400 }

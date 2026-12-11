@@ -2,6 +2,8 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getImagingManager, ImagingNotFoundError } from '@/app/lib/imaging';
+import { readJsonBody } from '@/app/lib/http/body';
+import { studyCreateRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -27,26 +29,25 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
-  if (typeof body?.study_type !== 'string' || body.study_type.trim().length === 0) {
-    return NextResponse.json({ error: 'study_type is required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, studyCreateRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const imaging = getImagingManager();
   let study;
   try {
     study = imaging.createStudy(auth.user.id, {
-    case_id: typeof body?.case_id === 'string' ? body.case_id : null,
+    case_id: body.case_id ?? null,
     study_type: body.study_type,
-    modality: typeof body?.modality === 'string' ? body.modality : null,
-    body_part: typeof body?.body_part === 'string' ? body.body_part : null,
-    laterality: body?.laterality ?? null,
-    study_date: typeof body?.study_date === 'string' ? body.study_date : null,
-    description: typeof body?.description === 'string' ? body.description : null,
-    file_path: typeof body?.file_path === 'string' ? body.file_path : null,
-    dicom_metadata: typeof body?.dicom_metadata === 'object' ? body.dicom_metadata : null,
-    findings: typeof body?.findings === 'string' ? body.findings : null,
-    impression: typeof body?.impression === 'string' ? body.impression : null,
+    modality: body.modality ?? null,
+    body_part: body.body_part ?? null,
+    laterality: body.laterality ?? null,
+    study_date: body.study_date ?? null,
+    description: body.description ?? null,
+    file_path: body.file_path ?? null,
+    dicom_metadata: body.dicom_metadata ?? null,
+    findings: body.findings ?? null,
+    impression: body.impression ?? null,
     });
   } catch (error) {
     if (error instanceof ImagingNotFoundError) return NextResponse.json({ error: error.message }, { status: 404 });

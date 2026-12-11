@@ -4,6 +4,8 @@ import { initializeStorage } from '@/app/lib/memory';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
 import { DEFAULT_EVIDENCE_QUERY, getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { KnowledgeSyncJobType } from '@/app/lib/knowledge/phase5Types';
+import { readJsonBody } from '@/app/lib/http/body';
+import { syncRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -29,8 +31,10 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
-  const action = typeof body?.action === 'string' ? body.action : 'enqueue';
+  const parsed = await readJsonBody(req, syncRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const action = body.action ?? 'enqueue';
   const manager = getClinicalKnowledgeBase();
 
   if (action === 'processNext') {

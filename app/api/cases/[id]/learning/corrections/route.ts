@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getCaseManager } from '@/app/lib/cases';
 import { getClinicalLearningManager } from '@/app/lib/clinical/learning';
+import { readJsonBody } from '@/app/lib/http/body';
+import { correctionRequest } from '@/app/lib/http/schemas';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -37,21 +39,17 @@ export async function POST(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
-  const body = await req.json();
-  if (typeof body?.sourceMessage !== 'string' || typeof body?.correctedRecommendation !== 'string') {
-    return NextResponse.json(
-      { error: 'sourceMessage and correctedRecommendation are required' },
-      { status: 400 }
-    );
-  }
+  const parsed = await readJsonBody(req, correctionRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const learning = getClinicalLearningManager();
   const correction = learning.addCorrection({
     caseId: id,
     sourceMessage: body.sourceMessage,
     correctedRecommendation: body.correctedRecommendation,
-    subspecialty: typeof body?.subspecialty === 'string' ? body.subspecialty : null,
-    diagnosisTag: typeof body?.diagnosisTag === 'string' ? body.diagnosisTag : null,
+    subspecialty: body.subspecialty ?? null,
+    diagnosisTag: body.diagnosisTag ?? null,
   });
 
   return NextResponse.json({ correction }, { status: 201 });

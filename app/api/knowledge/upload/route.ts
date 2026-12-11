@@ -4,6 +4,8 @@ import { getKnowledgeManager } from '@/app/lib/knowledge';
 import { getPdfParser } from '@/app/lib/knowledge/parsers/pdfParser';
 import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
+import { readLimitedFormData } from '@/app/lib/http/body';
+import { maxKnowledgeUploadBytes, MULTIPART_OVERHEAD_BYTES } from '@/app/lib/http/limits.mjs';
 
 export const runtime = 'nodejs';
 
@@ -11,9 +13,14 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
+    // R02-M1: refused by its declared size before the body is read.
+    const maxBytes = maxKnowledgeUploadBytes();
+    const form = await readLimitedFormData(req, maxBytes + MULTIPART_OVERHEAD_BYTES);
+    if (!form.ok) return form.response;
+    const formData = form.data;
+
     await initializeStorage();
 
-    const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const title = formData.get('title') as string | null;
     const subspecialty = formData.get('subspecialty') as string | null;
@@ -26,6 +33,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'No file provided' },
         { status: 400 }
+      );
+    }
+
+    if (file.size > maxBytes) {
+      return NextResponse.json(
+        { error: `The file is too large (max ${maxBytes} bytes).` },
+        { status: 413 }
       );
     }
 

@@ -52,7 +52,7 @@ type DbKnowledgeChunkRow = {
   created_at: string;
 };
 
-function chunkText(text: string, chunkSize = DEFAULT_CHUNK_SIZE, overlap = DEFAULT_CHUNK_OVERLAP): string[] {
+export function chunkText(text: string, chunkSize = DEFAULT_CHUNK_SIZE, overlap = DEFAULT_CHUNK_OVERLAP): string[] {
   if (!text.trim()) return [];
   const chunks: string[] = [];
   let start = 0;
@@ -60,9 +60,9 @@ function chunkText(text: string, chunkSize = DEFAULT_CHUNK_SIZE, overlap = DEFAU
     const end = Math.min(text.length, start + chunkSize);
     const chunk = text.slice(start, end).trim();
     if (chunk) chunks.push(chunk);
-    start = end - overlap;
-    if (start < 0) start = 0;
-    if (start >= text.length) break;
+    // The last chunk ends the text. Stepping back by the overlap here would repeat it forever.
+    if (end >= text.length) break;
+    start = Math.max(end - overlap, start + 1);
   }
   return chunks;
 }
@@ -201,13 +201,31 @@ export class KnowledgeManager {
     return this.ingest(userId, input);
   }
 
-  /** For the guidelines the app installs itself: readable by every user. */
+  /**
+   * For the guidelines the app installs itself: readable by every user. They are installed even when
+   * Chroma or the embedding server is off; keyword search works at once, and `npm run memory:reindex`
+   * adds the search copies later.
+   */
   async ingestSharedDocument(input: KnowledgeIngestInput): Promise<KnowledgeDocument> {
-    return this.ingest(SHARED_OWNER, input);
+    return this.ingest(SHARED_OWNER, input, { searchCopyOptional: true });
   }
 
-  private async ingest(ownerId: string, input: KnowledgeIngestInput): Promise<KnowledgeDocument> {
-    await this.initialize();
+  private async ingest(
+    ownerId: string,
+    input: KnowledgeIngestInput,
+    options: { searchCopyOptional?: boolean } = {}
+  ): Promise<KnowledgeDocument> {
+    let searchCopies = true;
+    const skipSearchCopies = (error: unknown) => {
+      if (!options.searchCopyOptional) throw error;
+      searchCopies = false;
+      console.warn(`[Knowledge] "${input.title}" was saved without its search copy. Run npm run memory:reindex later.`);
+    };
+    try {
+      await this.initialize();
+    } catch (error) {
+      skipSearchCopies(error);
+    }
 
     const id = generateId('doc');
     const now = new Date().toISOString();
@@ -244,20 +262,78 @@ export class KnowledgeManager {
       const chunkId = generateId('chunk');
       const chunk = chunks[i];
       chunkStmt.run(chunkId, id, i, chunk, now);
+      if (!searchCopies) continue;
 
-      await this.retrieval.upsertDocumentEmbedding(`knowledge_${chunkId}`, chunk, {
-        document_id: id,
-        chunk_id: chunkId,
-        chunk_index: i,
-        title: input.title,
-        subspecialty: input.subspecialty || null,
-        diagnosis_tags: diagnosisTags.join(', '),
-        content_type: 'knowledge_chunk',
-        created_at: now
-      });
+      try {
+        await this.writeSearchCopy({
+          chunkId,
+          documentId: id,
+          index: i,
+          content: chunk,
+          title: input.title,
+          subspecialty: input.subspecialty || null,
+          diagnosisTags,
+          createdAt: now,
+        });
+      } catch (error) {
+        skipSearchCopies(error);
+      }
     }
 
     return this.getDocument(ownerId, id)!;
+  }
+
+  private async writeSearchCopy(chunk: {
+    chunkId: string;
+    documentId: string;
+    index: number;
+    content: string;
+    title: string;
+    subspecialty: string | null;
+    diagnosisTags: string[];
+    createdAt: string;
+  }): Promise<void> {
+    await this.retrieval.upsertDocumentEmbedding(`knowledge_${chunk.chunkId}`, chunk.content, {
+      document_id: chunk.documentId,
+      chunk_id: chunk.chunkId,
+      chunk_index: chunk.index,
+      title: chunk.title,
+      subspecialty: chunk.subspecialty,
+      diagnosis_tags: chunk.diagnosisTags.join(', '),
+      content_type: 'knowledge_chunk',
+      created_at: chunk.createdAt
+    });
+  }
+
+  /** R02-M5: writes the search copy of every stored chunk again. For `npm run memory:reindex`. */
+  async rebuildSearchCopies(): Promise<{ written: number; failed: number }> {
+    await this.initialize();
+    const rows = this.db.prepare(`
+      SELECT c.id, c.document_id, c.chunk_index, c.content, c.created_at, d.title, d.subspecialty, d.diagnosis_tags
+      FROM knowledge_chunks c
+      JOIN knowledge_documents d ON d.id = c.document_id
+    `).all() as Array<DbKnowledgeChunkRow & { title: string; subspecialty: string | null; diagnosis_tags: string | null }>;
+
+    let written = 0;
+    let failed = 0;
+    for (const row of rows) {
+      try {
+        await this.writeSearchCopy({
+          chunkId: row.id,
+          documentId: row.document_id,
+          index: row.chunk_index,
+          content: row.content,
+          title: row.title,
+          subspecialty: row.subspecialty,
+          diagnosisTags: parseJson<string[]>(row.diagnosis_tags) ?? [],
+          createdAt: row.created_at,
+        });
+        written += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    return { written, failed };
   }
 
   async search(userId: string, query: string, options: KnowledgeSearchOptions = {}): Promise<KnowledgeSearchResult[]> {

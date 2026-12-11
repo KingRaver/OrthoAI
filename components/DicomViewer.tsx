@@ -22,8 +22,6 @@ interface MeasurementData {
   handles: { x: number; y: number }[];
 }
 
-type Tool = 'pan' | 'zoom' | 'wwwc' | 'length' | 'angle' | 'ellipse' | 'rectangle';
-
 type CornerstoneCore = {
   init: () => boolean;
 };
@@ -45,9 +43,12 @@ type DicomParserModule = {
   parseDicom: (byteArray: Uint8Array) => DicomDataSet;
 };
 
+/** The transfer syntaxes whose pixel data can be read as it is. */
+const UNCOMPRESSED = ['1.2.840.10008.1.2', '1.2.840.10008.1.2.1'];
+
 function renderImage(
   canvas: HTMLCanvasElement,
-  pixelData: Int16Array,
+  pixelData: Int16Array | Uint16Array,
   imgData: ImageData,
   cols: number,
   rows: number,
@@ -100,7 +101,6 @@ export default function DicomViewer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTool, setActiveTool] = useState<Tool>('pan');
   const [windowWidth, setWindowWidth] = useState(400);
   const [windowCenter, setWindowCenter] = useState(40);
   const [zoom, setZoom] = useState(1);
@@ -183,11 +183,15 @@ export default function DicomViewer({
         const rows = dataSet.uint16('x00280010') || 512;
         const cols = dataSet.uint16('x00280011') || 512;
         const bitsAllocated = dataSet.uint16('x00280100') || 16;
-        const bitsStored = dataSet.uint16('x00280101') || 12;
         const pixelRepresentation = dataSet.uint16('x00280103') || 0;
-        void bitsAllocated;
-        void bitsStored;
-        void pixelRepresentation;
+        // Anything else would be drawn as noise that looks like an image.
+        const transferSyntax = dataSet.string('x00020010');
+        if (transferSyntax && !UNCOMPRESSED.includes(transferSyntax)) {
+          throw new Error('This file is compressed. Only uncompressed images can be shown.');
+        }
+        if (bitsAllocated !== 16 || (dataSet.uint16('x00280002') || 1) !== 1) {
+          throw new Error('Only 16-bit grayscale images can be shown.');
+        }
         const rescaleIntercept = parseFloat(dataSet.string('x00281052') || '0');
         const rescaleSlope = parseFloat(dataSet.string('x00281053') || '1');
         const ww = parseFloat(dataSet.string('x00281051') || '400');
@@ -202,11 +206,12 @@ export default function DicomViewer({
           throw new Error('No pixel data found');
         }
 
-        const pixelData = new Int16Array(
-          arrayBuffer,
+        // The slice also puts the pixels on an even byte boundary.
+        const bytes = arrayBuffer.slice(
           pixelDataElement.dataOffset,
-          pixelDataElement.length / 2
+          pixelDataElement.dataOffset + pixelDataElement.length
         );
+        const pixelData = pixelRepresentation === 1 ? new Int16Array(bytes) : new Uint16Array(bytes);
 
         // Create ImageData for canvas rendering
         const canvas = canvasRef.current;
@@ -242,10 +247,6 @@ export default function DicomViewer({
     // For now, this is a placeholder for the full implementation
   }, [windowWidth, windowCenter, imageData]);
 
-  const handleToolSelect = useCallback((tool: Tool) => {
-    setActiveTool(tool);
-  }, []);
-
   const handleZoomIn = useCallback(() => {
     setZoom(z => Math.min(z * 1.2, 5));
   }, []);
@@ -280,30 +281,30 @@ export default function DicomViewer({
   return (
     <div className={`flex flex-col bg-gray-900 ${className}`}>
       {/* Toolbar */}
-      <div className="flex items-center gap-2 p-2 bg-gray-800 border-b border-gray-700">
+      <div className="flex flex-wrap items-center gap-2 p-2 bg-gray-800 border-b border-gray-700">
         <div className="flex items-center gap-1">
           <ToolButton
-            active={activeTool === 'pan'}
-            onClick={() => handleToolSelect('pan')}
-            title="Pan"
+            active={false}
+            disabled
+            title="Pan (not built yet)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
             </svg>
           </ToolButton>
           <ToolButton
-            active={activeTool === 'zoom'}
-            onClick={() => handleToolSelect('zoom')}
-            title="Zoom"
+            active={false}
+            disabled
+            title="Zoom by dragging (not built yet; use + and −)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
             </svg>
           </ToolButton>
           <ToolButton
-            active={activeTool === 'wwwc'}
-            onClick={() => handleToolSelect('wwwc')}
-            title="Window/Level"
+            active={false}
+            disabled
+            title="Window/level adjustment (not built yet)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
@@ -315,36 +316,36 @@ export default function DicomViewer({
 
         <div className="flex items-center gap-1">
           <ToolButton
-            active={activeTool === 'length'}
-            onClick={() => handleToolSelect('length')}
-            title="Length Measurement"
+            active={false}
+            disabled
+            title="Length measurement (not built yet)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
             </svg>
           </ToolButton>
           <ToolButton
-            active={activeTool === 'angle'}
-            onClick={() => handleToolSelect('angle')}
-            title="Angle Measurement"
+            active={false}
+            disabled
+            title="Angle measurement (not built yet)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21l6-6m0 0l6-6m-6 6l6 6m-6-6l-6-6" />
             </svg>
           </ToolButton>
           <ToolButton
-            active={activeTool === 'ellipse'}
-            onClick={() => handleToolSelect('ellipse')}
-            title="Ellipse ROI"
+            active={false}
+            disabled
+            title="Ellipse region (not built yet)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <ellipse cx="12" cy="12" rx="8" ry="5" strokeWidth={2} />
             </svg>
           </ToolButton>
           <ToolButton
-            active={activeTool === 'rectangle'}
-            onClick={() => handleToolSelect('rectangle')}
-            title="Rectangle ROI"
+            active={false}
+            disabled
+            title="Rectangle region (not built yet)"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <rect x="4" y="6" width="16" height="12" strokeWidth={2} rx="1" />
@@ -397,7 +398,9 @@ export default function DicomViewer({
         className="flex-1 flex items-center justify-center overflow-hidden bg-black"
         style={{ minHeight: '400px' }}
       >
-        {isLoading ? (
+        {error ? (
+          <p role="alert" className="px-4 text-center text-sm text-amber-300">{error}</p>
+        ) : isLoading ? (
           <div className="text-gray-400 flex flex-col items-center">
             <div className="w-8 h-8 border-2 border-gray-600 border-t-blue-500 rounded-full animate-spin mb-2" />
             <span>Loading...</span>
@@ -424,7 +427,6 @@ export default function DicomViewer({
       {/* Status Bar */}
       <div className="flex items-center justify-between px-3 py-1.5 bg-gray-800 border-t border-gray-700 text-xs text-gray-400">
         <span>{studyId ? `Study: ${studyId}` : 'No study loaded'}</span>
-        <span>Tool: {activeTool}</span>
       </div>
     </div>
   );
@@ -433,19 +435,22 @@ export default function DicomViewer({
 function ToolButton({
   active,
   onClick,
+  disabled,
   title,
   children
 }: {
   active: boolean;
-  onClick: () => void;
+  onClick?: () => void;
+  disabled?: boolean;
   title: string;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       title={title}
-      className={`p-1.5 rounded ${
+      className={`p-1.5 rounded disabled:cursor-not-allowed disabled:opacity-40 ${
         active
           ? 'bg-blue-600 text-white'
           : 'text-gray-300 hover:bg-gray-700'

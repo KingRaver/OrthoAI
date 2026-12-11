@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import CaseForm from '@/components/CaseForm';
 import CaseTimeline from '@/components/CaseTimeline';
+import DicomPanel from '@/components/DicomPanel';
 import type { PatientCase, CaseEvent } from '@/app/lib/cases/types';
 
 interface ConversationLink {
@@ -609,6 +610,8 @@ export default function CaseDetailPage() {
                     {addingStudy ? 'Adding...' : 'Add Imaging Study'}
                   </button>
                 </div>
+
+                <DicomPanel />
               </div>
 
               {/* Quick Actions */}

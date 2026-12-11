@@ -70,15 +70,6 @@ export function normalizeMemoryRuntimePreferences(
   };
 }
 
-export function applyMemoryRuntimePreferencesToEnv(
-  preferences: MemoryRuntimePreferences
-): void {
-  process.env.RAG_HYBRID = String(preferences.rag_hybrid);
-  process.env.RAG_CHUNKING = String(preferences.rag_chunking);
-  process.env.RAG_TOKEN_BUDGET = String(preferences.rag_token_budget);
-  process.env.RAG_SUMMARY_FREQUENCY = String(preferences.rag_summary_frequency);
-}
-
 export function readMemoryRuntimePreferencesFromStorage(
   storage: SQLiteStorage
 ): Partial<MemoryRuntimePreferences> {
@@ -95,6 +86,23 @@ export function readMemoryRuntimePreferencesFromStorage(
     result.rag_summary_frequency = ragSummaryFrequency.value as unknown as number;
   }
   return result;
+}
+
+/**
+ * The settings for one piece of work: the environment defaults, then what is saved, then what this
+ * request sent. Nothing is written, so one request cannot change another's settings (R02-M2).
+ */
+export function resolveMemoryPreferences(
+  storage: SQLiteStorage,
+  requested?: unknown
+): MemoryRuntimePreferences {
+  const saved = normalizeMemoryRuntimePreferences(
+    readMemoryRuntimePreferencesFromStorage(storage),
+    getMemoryRuntimePreferencesFromEnv()
+  );
+  return requested && typeof requested === 'object'
+    ? normalizeMemoryRuntimePreferences(requested as Partial<MemoryRuntimePreferences>, saved)
+    : saved;
 }
 
 export function persistMemoryRuntimePreferences(

@@ -1,6 +1,8 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCodeLookupManager } from '@/app/lib/codes';
+import { readJsonBody } from '@/app/lib/http/body';
+import { drugsRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -63,15 +65,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
-    const body = await req.json();
-    const { drugs } = body;
-
-    if (!drugs || !Array.isArray(drugs)) {
-      return NextResponse.json(
-        { error: 'Provide drugs array in request body' },
-        { status: 400 }
-      );
-    }
+    const parsed = await readJsonBody(req, drugsRequest);
+    if (!parsed.ok) return parsed.response;
+    const { drugs } = parsed.data;
 
     const manager = getCodeLookupManager();
     const count = manager.bulkAddDrugs(drugs);

@@ -3,15 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPiperService } from '@/app/lib/voice/server/piperService';
 import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRegistry';
 import { logger } from '@/app/lib/system/logger';
+import { readJsonBody } from '@/app/lib/http/body';
+import { piperRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
-
-interface PiperTTSRequest {
-  text: string;
-  voice?: string;
-}
 
 function classifyTtsError(errorMessage: string): { status: number; message: string } {
   const normalized = errorMessage.toLowerCase();
@@ -92,14 +89,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const { text, voice = 'en_US-libritts-high' } = await req.json() as PiperTTSRequest;
-
-    if (typeof text !== 'string') {
-      return NextResponse.json(
-        { error: 'No text provided' },
-        { status: 400 }
-      );
-    }
+    const parsed = await readJsonBody(req, piperRequest);
+    if (!parsed.ok) return parsed.response;
+    const { text, voice = 'en_US-libritts-high' } = parsed.data;
 
     const result = await getPiperService().synthesize(text, voice);
     const totalDurationMs = Date.now() - requestStart;

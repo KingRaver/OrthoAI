@@ -4,29 +4,34 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSttService } from '@/app/lib/voice/server/sttService';
 import { beginTrackedRequest, isShuttingDown } from '@/app/lib/system/shutdownRegistry';
 import { logger } from '@/app/lib/system/logger';
+import { readLimitedBody, readLimitedFormData, type Parsed } from '@/app/lib/http/body';
+import { maxAudioBytes, MULTIPART_OVERHEAD_BYTES } from '@/app/lib/http/limits.mjs';
 
 export const runtime = 'nodejs';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
-const MAX_AUDIO_BYTES = Number(process.env.STT_MAX_AUDIO_BYTES || 15 * 1024 * 1024);
+const MAX_AUDIO_BYTES = maxAudioBytes();
 
-async function extractAudioBuffer(req: NextRequest): Promise<Buffer> {
+// R02-M1: the size limit is applied while the body is read, not after it is all in memory.
+async function extractAudioBuffer(req: NextRequest): Promise<Parsed<Buffer>> {
   const contentType = req.headers.get('content-type') || '';
 
   if (contentType.includes('multipart/form-data')) {
-    const formData = await req.formData();
-    const audioFile = formData.get('audio');
+    const form = await readLimitedFormData(req, MAX_AUDIO_BYTES + MULTIPART_OVERHEAD_BYTES);
+    if (!form.ok) return form;
+    const audioFile = form.data.get('audio');
 
     if (!(audioFile instanceof Blob)) {
       throw new Error('No audio file provided');
     }
 
     const arrayBuffer = await audioFile.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    return { ok: true, data: Buffer.from(arrayBuffer) };
   }
 
-  const body = await req.arrayBuffer();
-  return Buffer.from(body);
+  const body = await readLimitedBody(req, MAX_AUDIO_BYTES);
+  if (!body.ok) return body;
+  return { ok: true, data: Buffer.from(body.data) };
 }
 
 function classifySttError(errorMessage: string): { status: number; message: string } {
@@ -59,7 +64,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const audioBuffer = await extractAudioBuffer(req);
+    const audio = await extractAudioBuffer(req);
+    if (!audio.ok) return audio.response;
+    const audioBuffer = audio.data;
 
     if (audioBuffer.length === 0) {
       return NextResponse.json(

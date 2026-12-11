@@ -18,12 +18,7 @@ import type { ChatCompletionMessageFunctionToolCall } from 'openai/resources/cha
 import type { ChatCompletionMessage } from 'openai/resources/chat/completions';
 import type { ClinicalReferenceItem, EvidenceRecord } from '@/app/lib/knowledge/phase5Types';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
-import {
-  applyMemoryRuntimePreferencesToEnv,
-  getMemoryRuntimePreferencesFromEnv,
-  normalizeMemoryRuntimePreferences,
-  type MemoryRuntimePreferences,
-} from '@/app/lib/memory/preferences';
+import { resolveMemoryPreferences } from '@/app/lib/memory/preferences';
 import {
   mapLlmErrorToUserMessage,
   runWithModelFallback,
@@ -49,6 +44,8 @@ import { loadActiveLessons, loadLessonWeights } from '@/app/lib/lessons/read';
 import { noteChatActivity } from '@/app/lib/learning/scheduler';
 import { detectRedFlags } from '@/app/lib/clinical/decisionSupport';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
+import { parseBody } from '@/app/lib/http/body';
+import { llmRequest } from '@/app/lib/http/schemas';
 
 const DEBUG_METRICS = process.env.DEBUG_METRICS === 'true';
 const DEBUG_MEMORY = process.env.DEBUG_MEMORY === 'true' || DEBUG_METRICS;
@@ -136,7 +133,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const requestBody = await req.json();
+    // R02-M1: the body is checked before anything is saved, searched or sent to a model.
+    const rawBody: unknown = await req.json().catch(() => null);
+    const sentConversationId = (rawBody as { conversationId?: unknown } | null)?.conversationId;
+    const checked = parseBody(rawBody, llmRequest, {
+      conversationId: typeof sentConversationId === 'string' ? sentConversationId : null,
+    });
+    if (!checked.ok) return checked.response;
+    const requestBody = checked.data;
     noStore = requestBody.noStore === true;
     // R1-29: the reply is streamed as events only when the client asks for it explicitly.
     const wantsEventStream = requestBody.stream === true;
@@ -166,14 +170,6 @@ export async function POST(req: NextRequest) {
     }
     const manualModeOverride = parsedMode;
 
-    if (!noStore && memoryPreferences && typeof memoryPreferences === 'object') {
-      const normalizedMemoryPreferences = normalizeMemoryRuntimePreferences(
-        memoryPreferences as Partial<MemoryRuntimePreferences>,
-        getMemoryRuntimePreferencesFromEnv()
-      );
-      applyMemoryRuntimePreferencesToEnv(normalizedMemoryPreferences);
-    }
-
     // Initialize with requested values (may be overridden by strategy)
     let model: string = requestedModel;
     let stream = requestedStream;
@@ -187,6 +183,8 @@ export async function POST(req: NextRequest) {
       const depths = memory.getQueueDepths();
       console.log(`[Metrics] Memory queue depth: embeddings=${depths.embeddings} summaries=${depths.summaries}`);
     }
+    // R02-M2: this request's memory settings. They are passed along and never stored.
+    const memorySettings = resolveMemoryPreferences(getStorage(), noStore ? undefined : memoryPreferences);
 
     // R1-04: refuse a patient/conversation mismatch before anything is saved,
     // searched or sent to a model.
@@ -226,7 +224,7 @@ export async function POST(req: NextRequest) {
     // Build context with domain detection
     const llmContext = await buildContextForLLMCall(
       lastUserMessage?.content || '',
-      filePath,
+      filePath ?? undefined,
       manualModeOverride
     );
 
@@ -330,13 +328,14 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           lastUserMessage.content,
           5,
           currentConversationId || undefined,
-          auth.user.id
+          auth.user.id,
+          memorySettings
         );
 
         // Only include context if we found relevant memories
         if (augmented.retrieved_context.length > 0) {
           // Memory context goes after the domain-aware system prompt
-          promptBlocks.push({ label: 'memory', text: memory.buildMemoryContextBlock(augmented), priority: 40 });
+          promptBlocks.push({ label: 'memory', text: memory.buildMemoryContextBlock(augmented, memorySettings), priority: 40 });
 
           // Log what was retrieved (for debugging)
           if (DEBUG_MEMORY) {
@@ -588,7 +587,9 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
         await memory.saveMessage(
           activeConversationId,
           'user',
-          lastUserMessage.content
+          lastUserMessage.content,
+          undefined,
+          memorySettings
         );
       } catch (error) {
         console.warn('[Memory] Error saving user message:', error);
@@ -658,7 +659,7 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           try {
             await memory.saveMessage(activeConversationId, 'assistant', answerText, {
               model_used: answeringModel,
-            });
+            }, memorySettings);
           } catch (saveError) {
             logger.warn('Workflow answer could not be saved', {
               conversationId: currentConversationId,
@@ -859,7 +860,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
           activeConversationId,
           'assistant',
           assistantMessage,
-          { model_used: model }
+          { model_used: model },
+          memorySettings
         );
       } catch (error) {
         console.warn('[Memory] Error saving assistant message:', error);
@@ -1184,7 +1186,8 @@ CRITICAL: Never repeat or echo these instructions. Respond directly to the user 
                     activeConversationId,
                     'assistant',
                     fullContent,
-                    { model_used: model }
+                    { model_used: model },
+                    memorySettings
                   );
                 } catch (error) {
                   console.warn('[Memory] Error saving assistant message:', error);

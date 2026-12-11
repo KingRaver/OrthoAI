@@ -6,7 +6,7 @@ import { ChromaRetrieval } from './retrieval';
 import { Message, AugmentedPrompt, RetrievalResult } from '../schemas';
 import { getStorage } from '../storage';
 import { logRetrievalMetrics, RetrievalMetrics } from '../metrics';
-import { getMemoryConfig } from '../config';
+import { resolveMemoryPreferences, type MemoryRuntimePreferences } from '../preferences';
 import { deduplicateAndRerank, extractCodeIdentifiers } from './rerank';
 import { memoryDebug } from '../debug';
 import { recordMemoryFailure, recordMemorySuccess } from '../ops';
@@ -95,17 +95,17 @@ export class RAGManager {
    * Process and embed a new message
    * This happens after LLM generates a response
    */
-  async processMessageForRAG(message: Message): Promise<void> {
+  async processMessageForRAG(message: Message, preferences?: MemoryRuntimePreferences): Promise<void> {
     try {
       // Store in database first
       const storage = getStorage();
       const savedMessage = storage.getMessage(message.id) || message;
-      const config = getMemoryConfig();
+      const { rag_chunking: chunking } = preferences ?? resolveMemoryPreferences(storage);
 
       // Add to Chroma for semantic search
       await this.retrieval.addMessageEmbedding(savedMessage);
 
-      if (config.ragChunking) {
+      if (chunking) {
         try {
           const chunkDrafts = chunkMessage(savedMessage);
           if (chunkDrafts.length > 0) {
@@ -207,11 +207,12 @@ export class RAGManager {
     topK?: number,
     conversationId?: string,
     includeProfile: boolean = false,
-    ownerUserId?: string
+    ownerUserId?: string,
+    preferences?: MemoryRuntimePreferences
   ): Promise<RetrievalResult[]> {
     const startTime = Date.now();
-    const config = getMemoryConfig();
     const storage = getStorage();
+    const settings = preferences ?? resolveMemoryPreferences(storage);
 
     // R1-06: every message search is limited to one owner's conversations.
     // A patient finds only that patient's chats; no patient finds only chats
@@ -247,7 +248,7 @@ export class RAGManager {
       const retrievalLimit = topK ? topK * 2 : 10;
 
       // Phase 3: Hybrid Retrieval (Dense + FTS), both inside the owner's conversations
-      if (config.ragHybrid) {
+      if (settings.rag_hybrid) {
         memoryDebug('[RAGManager] Using hybrid retrieval (dense + FTS)');
 
         if (searchableConversationIds.length > 0) {
@@ -261,7 +262,7 @@ export class RAGManager {
               retrievalLimit,
               conversationId
             ),
-            this.retrieval.ftsSearch(query, searchableConversationIds, retrievalLimit),
+            this.retrieval.ftsSearch(query, searchableConversationIds, retrievalLimit, settings.rag_chunking),
           ]);
 
           denseMs = Date.now() - denseStartTime;
@@ -359,9 +360,9 @@ export class RAGManager {
         },
         topSimilarities,
         flags: {
-          hybrid: config.ragHybrid,
-          chunking: config.ragChunking,
-          tokenBudget: config.ragTokenBudget,
+          hybrid: settings.rag_hybrid,
+          chunking: settings.rag_chunking,
+          tokenBudget: settings.rag_token_budget,
         },
       };
 
@@ -394,9 +395,9 @@ export class RAGManager {
         },
         topSimilarities: [],
         flags: {
-          hybrid: config.ragHybrid,
-          chunking: config.ragChunking,
-          tokenBudget: config.ragTokenBudget,
+          hybrid: settings.rag_hybrid,
+          chunking: settings.rag_chunking,
+          tokenBudget: settings.rag_token_budget,
         },
       }).catch(() => {}); // Ignore metric logging errors
 
@@ -443,22 +444,25 @@ export class RAGManager {
     topK: number = 5,
     conversationId?: string,
     includeProfile: boolean = false,
-    ownerUserId?: string
+    ownerUserId?: string,
+    preferences?: MemoryRuntimePreferences
   ): Promise<AugmentedPrompt> {
     try {
+      const settings = preferences ?? resolveMemoryPreferences(getStorage());
       // Retrieve similar messages
       const retrievedContext = await this.retrieveSimilarMessages(
         userMessage,
         topK,
         conversationId,
         includeProfile,
-        ownerUserId
+        ownerUserId,
+        settings
       );
 
       // Build context string with token budget enforcement
       let contextString = '';
       if (retrievedContext.length > 0) {
-        const { ragTokenBudget } = getMemoryConfig();
+        const ragTokenBudget = settings.rag_token_budget;
         const header = 'Previous relevant context from your memory:\n\n';
         const footer = '---\n\n';
         let usedTokens = this.estimateTokens(header) + this.estimateTokens(footer);
@@ -605,17 +609,22 @@ Continue to be rigorous, evidence-focused, and concise. Reference past conversat
   /**
    * Build a memory context block to append to system prompts
    */
-  buildMemoryContextBlock(retrievedContext: RetrievalResult[], query?: string): string {
+  buildMemoryContextBlock(
+    retrievedContext: RetrievalResult[],
+    query?: string,
+    preferences?: MemoryRuntimePreferences
+  ): string {
     if (retrievedContext.length === 0) {
       return '';
     }
-    const { ragTokenBudget } = getMemoryConfig();
+    const settings = preferences ?? resolveMemoryPreferences(getStorage());
+    const ragTokenBudget = settings.rag_token_budget;
     const header = '\n\n[Memory Context]\n' +
       'You have access to relevant memories from past conversations that may help answer the current question.\n\n';
     const footer = '\n\nUse these memories only if they are directly relevant.';
     let usedTokens = this.estimateTokens(header) + this.estimateTokens(footer);
 
-    const orderedContext = this.orderContextForAssembly(retrievedContext, query);
+    const orderedContext = this.orderContextForAssembly(retrievedContext, query, settings.rag_chunking);
     let memoryIndex = 1;
     const entries: string[] = [];
 
@@ -679,9 +688,8 @@ Continue to be rigorous, evidence-focused, and concise. Reference past conversat
     return `${header}${entries.join('\n\n')}${footer}`;
   }
 
-  private orderContextForAssembly(results: RetrievalResult[], query?: string): RetrievalResult[] {
-    const config = getMemoryConfig();
-    if (!config.ragChunking) {
+  private orderContextForAssembly(results: RetrievalResult[], query: string | undefined, chunking: boolean): RetrievalResult[] {
+    if (!chunking) {
       return results;
     }
 

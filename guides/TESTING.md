@@ -23,11 +23,8 @@ After switching Node versions, run `npm rebuild better-sqlite3`.
 | `npm run lint` | Check files with ESLint using the same command as CI |
 | `npm run lint:fix` | Apply ESLint autofixes |
 | `npm run build` | Production build (`next build --webpack`) |
-
-Two other scripts do not work as defined:
-
-- `npm run test:coverage` needs `@vitest/coverage-v8`, which `package.json` does not declare.
-- `npm run analyze` calls `@next/bundle-analyzer` as a command, but that package has none.
+| `npm run test:coverage` | Run the suite once and report coverage |
+| `npm run analyze` | Production build with bundle size reports in `.next/analyze/` |
 
 ## CI
 

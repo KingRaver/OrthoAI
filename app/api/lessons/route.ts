@@ -16,6 +16,8 @@ import { approveAfterDrift, testEditedLesson } from '@/app/lib/learning/rounds';
 import { editLesson, policyFromEnv, rejectLesson, undoLesson } from '@/app/lib/lessons/approval';
 import { LessonStore, LessonStoreRefusal } from '@/app/lib/lessons/store';
 import { makePrivacyCheck } from '@/app/lib/lessons/privacyStack';
+import { readJsonBody } from '@/app/lib/http/body';
+import { lessonActionRequest } from '@/app/lib/http/schemas';
 
 export async function GET(request: Request) {
   const auth = await requireUser(request, { roles: ['reviewer', 'operator'] });
@@ -57,10 +59,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['operator'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = (await req.json().catch(() => null)) as { action?: string; lessonId?: string; situation?: string; advice?: string; reason?: string } | null;
-  if (!body || typeof body.lessonId !== 'string' || typeof body.action !== 'string') {
-    return NextResponse.json({ error: 'action and lessonId are required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, lessonActionRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const { lessonId } = body;
   try {
     if (body.action === 'approve') {

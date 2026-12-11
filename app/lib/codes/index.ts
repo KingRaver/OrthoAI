@@ -137,9 +137,11 @@ export class CodeLookupManager {
 
     const now = new Date().toISOString();
     let count = 0;
+    const unique = [...new Map(codes.map(input => [input.code, input])).values()];
 
     const transaction = this.db.transaction(() => {
-      for (const input of codes) {
+      this.removeBeforeReplace('icd10', unique.map(input => input.code));
+      for (const input of unique) {
         stmt.run(
           input.code,
           input.short_description,
@@ -155,6 +157,16 @@ export class CodeLookupManager {
 
     transaction();
     return count;
+  }
+
+  /**
+   * Replacing a row does not run its delete trigger, which left a second copy in the search index.
+   * The old rows are removed first, the index in one pass so a full re-import stays fast.
+   */
+  private removeBeforeReplace(set: 'icd10' | 'cpt', codes: string[]): void {
+    const list = JSON.stringify(codes);
+    this.db.prepare(`DELETE FROM ${set}_fts WHERE code IN (SELECT value FROM json_each(?))`).run(list);
+    this.db.prepare(`DELETE FROM ${set}_codes WHERE code IN (SELECT value FROM json_each(?))`).run(list);
   }
 
   private mapICD10(row: DbICD10Row): ICD10Code {
@@ -233,9 +245,11 @@ export class CodeLookupManager {
 
     const now = new Date().toISOString();
     let count = 0;
+    const unique = [...new Map(codes.map(input => [input.code, input])).values()];
 
     const transaction = this.db.transaction(() => {
-      for (const input of codes) {
+      this.removeBeforeReplace('cpt', unique.map(input => input.code));
+      for (const input of unique) {
         stmt.run(
           input.code,
           input.description,

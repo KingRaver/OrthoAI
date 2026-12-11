@@ -2,6 +2,8 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getImagingManager, ImagingNotFoundError } from '@/app/lib/imaging';
+import { readJsonBody } from '@/app/lib/http/body';
+import { comparisonRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -24,10 +26,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
-  if (typeof body?.studyId1 !== 'string' || typeof body?.studyId2 !== 'string') {
-    return NextResponse.json({ error: 'studyId1 and studyId2 are required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, comparisonRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const imaging = getImagingManager();
   let comparison;
@@ -36,8 +37,8 @@ export async function POST(req: NextRequest) {
       auth.user.id,
       body.studyId1,
       body.studyId2,
-      body.comparisonType,
-      typeof body?.notes === 'string' ? body.notes : undefined
+      body.comparisonType ?? undefined,
+      body.notes ?? undefined
     );
   } catch (error) {
     if (error instanceof ImagingNotFoundError) return NextResponse.json({ error: error.message }, { status: 404 });

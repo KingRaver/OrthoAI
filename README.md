@@ -28,10 +28,10 @@ OrthoAI automatically detects context and adapts to seven specialized workflows:
 - **Accounts and Roles**: Local accounts made by the operator with a script (`clinician`, `reviewer`, `operator`), a signed-in session for every page and API route, and patient data owned per clinician ([specs/LOGIN_AND_ROLES.md](specs/LOGIN_AND_ROLES.md))
 - **Encrypted Data**: `.data` lives on an encrypted disk image that the app requires to be mounted ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md))
 - **RAG + Persistent Memory**: Long-term conversation memory with ChromaDB and SQLite. Use **No-store chat** for a temporary conversation without saved messages, metrics or feedback. Open **Manage saved chats** to delete an individual conversation and its search copies.
-- **Knowledge Base**: Ingest and retrieve orthopedic literature (PDF parsing, chunking, embeddings)
-- **Patient Case Management**: Track cases with demographics, history, imaging, labs, and linked conversations
-- **DICOM Viewer** (not wired in yet): `components/DicomViewer.tsx` is built on Cornerstone.js, but no page uses it. The case page lists imaging study records
-- **Medical Coding**: ICD-10, CPT code lookup, and drug reference database
+- **Knowledge Base**: On the Knowledge page, upload PDF, text or Markdown files or paste text, and search it. Bundled references and guideline frameworks are loaded at the first start
+- **Patient Case Management**: Track cases with demographics, history, imaging study records and linked conversations
+- **DICOM Viewer**: Open an uncompressed grayscale DICOM file on a case page and zoom it. The file is not saved. Pan, window/level adjustment and measurements are not built yet
+- **Medical Coding**: The Codes page searches ICD-10, CPT and drugs. The data is imported by you ([guides/SETUP.md](guides/SETUP.md#medical-codes)); none ships with the app
 - **Chat tools**: Calculator and optional weather lookup. Removed the JavaScript and Python chat executors.
 - **Voice Interface**: Speech-to-text input and text-to-speech output
 - **Feedback and Pattern Tracking**: Thumbs up/down votes are stored, and a "not helpful" vote flags the answer for review. Quality scores come from explicit votes. Answer latency is measured on the server. Parameter tuning is stopped (R1-50)
@@ -77,12 +77,13 @@ OrthoAI/
 │   ├── analytics/        # Analytics page
 │   ├── cases/            # Case list and case pages
 │   ├── clinical/         # Clinical page
+│   ├── codes/            # Medical code lookup page
 │   ├── knowledge/        # Knowledge page
 │   └── lessons/          # Lessons review page (reviewer and operator)
 ├── components/           # React components
 │   ├── Chat.tsx          # Main chat interface
 │   ├── CaseForm.tsx      # Case management UI
-│   ├── DicomViewer.tsx   # DICOM image viewer (not used by a page yet)
+│   ├── DicomViewer.tsx   # DICOM image viewer, opened from a case page (DicomPanel.tsx)
 │   ├── LearningDashboard.tsx  # Analytics dashboard
 │   └── ...
 ├── proxy.ts              # Guards every page and API request (host check, session cookie)
@@ -167,7 +168,7 @@ llama-server \
 
 ### 6. Configure Environment
 
-Create `.env.local` in the project root:
+Create `.env.local` in the project root ([.env.example](.env.example) lists every variable):
 
 ```bash
 # LLM Configuration
@@ -256,7 +257,10 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 | `npm run type-check` | TypeScript type checking |
 | `npm run test` | Run tests in watch mode |
 | `npm run test:run` | Run tests once |
-| `npm run test:coverage` | Does not run: `@vitest/coverage-v8` is not declared |
+| `npm run test:coverage` | Run tests once with a coverage report |
+| `npm run preview` | Build, then start the production server |
+| `npm run codes:import -- icd10\|cpt\|drugs <file>` | Load medical codes ([guides/SETUP.md](guides/SETUP.md#medical-codes)) |
+| `npm run memory:reindex` | Rebuild the vector database from SQLite ([guides/SETUP.md](guides/SETUP.md#rebuilding-the-vector-database)) |
 | `npm run chroma-start` | Create or start the ChromaDB container. Refuses unless `.data` is on the encrypted image, and refuses an existing container whose image, mount, data path or port is not the expected one (R1-60) |
 | `npm run chroma-stop` | Stop ChromaDB container |
 | `npm run memory:fts:check` | Check full-text index integrity |
@@ -269,7 +273,7 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 | `npm run benchmark:clinical:gate` | Release gate: fail on threshold miss or regression |
 | `npm run benchmark:cases:lint` | Check the benchmark case files |
 | `npm run review-loop` | Build-time review loop for developers ([guides/REVIEW_LOOP.md](guides/REVIEW_LOOP.md)) |
-| `npm run analyze` | Does not work: it calls `@next/bundle-analyzer`, which has no command |
+| `npm run analyze` | Build and write bundle size reports to `.next/analyze/` |
 
 ## Key Modules
 
@@ -320,7 +324,7 @@ General lessons drawn from corrections, kept in `.data/lessons.db`:
 - **LLM**: llama.cpp (OpenAI-compatible API)
 - **Vector Store**: ChromaDB
 - **Database**: SQLite (better-sqlite3)
-- **Imaging**: Cornerstone.js, dicom-parser (viewer not wired in yet)
+- **Imaging**: Cornerstone.js, dicom-parser
 - **Math**: math.js
 - **3D Rendering**: Three.js
 - **Validation**: Zod

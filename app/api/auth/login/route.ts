@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_ABSOLUTE_MS, SESSION_COOKIE } from '@/app/lib/auth/constants';
 import { isAllowedHost, isSameOriginRequest, requestHost } from '@/app/lib/auth/host';
 import { login } from '@/app/lib/auth/store';
+import { readJsonBody } from '@/app/lib/http/body';
+import { loginRequest } from '@/app/lib/http/schemas';
 
 /** Public route (R1-52): the only way in. Accounts are created by the operator, not here. */
 export async function POST(request: NextRequest) {
@@ -11,10 +13,9 @@ export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: 'Cross-site request refused.' }, { status: 403 });
   }
-  const body = (await request.json().catch(() => null)) as { name?: unknown; password?: unknown } | null;
-  if (!body || typeof body.name !== 'string' || typeof body.password !== 'string' || !body.name.trim()) {
-    return NextResponse.json({ error: 'name and password are required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(request, loginRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const result = await login(body.name, body.password);
   if (!result.ok) {
     const response = NextResponse.json({ error: result.error }, { status: result.status });

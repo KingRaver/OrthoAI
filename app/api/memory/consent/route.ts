@@ -1,6 +1,8 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemoryManager } from '@/app/lib/memory';
+import { readJsonBody } from '@/app/lib/http/body';
+import { consentRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -19,8 +21,10 @@ export async function POST(req: NextRequest) {
   const memory = getMemoryManager();
   await memory.initialize();
 
-  const { consent } = await req.json();
-  const consentValue = Boolean(consent);
+  const parsed = await readJsonBody(req, consentRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const consentValue = body.consent;
   await memory.updateProfileConsent(auth.user.id, consentValue);
 
   return NextResponse.json({ consent: consentValue });
