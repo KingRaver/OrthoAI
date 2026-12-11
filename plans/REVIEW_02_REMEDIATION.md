@@ -270,14 +270,14 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l1--modernize-the-security-headers)
 
-- [x] **R02-L1** (Verified on the Phase 4 branch. Merge pending.) Drop the deprecated `X-XSS-Protection` header ([next.config.ts:38](../next.config.ts#L38)). Add `Content-Security-Policy`, `Referrer-Policy: no-referrer` and `Permissions-Policy: microphone=(self), camera=(), geolocation=()`.
+- [x] **R02-L1** (Landed in `7a2dbc6`.) Drop the deprecated `X-XSS-Protection` header ([next.config.ts:38](../next.config.ts#L38)). Add `Content-Security-Policy`, `Referrer-Policy: no-referrer` and `Permissions-Policy: microphone=(self), camera=(), geolocation=()`.
   - **Verified 2026-12-11**. `X-XSS-Protection` is gone; `Referrer-Policy` and `Permissions-Policy` are sent from `next.config.ts`. The `Content-Security-Policy` is set in `proxy.ts` with a new script nonce for each request, so every page is now rendered per request. In a browser against the production build, every page, the DICOM viewer and the voice recorder's worklet worked with no violation, and a request to an outside address and an injected inline script were both blocked. Microphone recording itself was not exercised. [Test](../__tests__/review02.l1.test.ts)
 
 ### R02-L2 — Consolidate the six SQLite files
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l2--consolidate-the-six-sqlite-files)
 
-- [x] **R02-L2** (Verified on the Phase 4 branch. Merge pending.) Move the auxiliary stores into `orthoai.db`, or at least honor `MEMORY_DB_PATH`. Close connections on shutdown, reuse one connection in analytics, and delete the orphaned files.
+- [x] **R02-L2** (Landed in `7a2dbc6`.) Move the auxiliary stores into `orthoai.db`, or at least honor `MEMORY_DB_PATH`. Close connections on shutdown, reuse one connection in analytics, and delete the orphaned files.
   - **Decided 2026-12-11**. The operator chose to merge the five files into `orthoai.db`; to blank the question text still in the old `learning_patterns.db` and otherwise leave the old files; and to back up, then delete, the four orphaned files. `lessons.db` stays separate on purpose (R1-41).
   - **Verified 2026-12-11**. Migration `026` adds the tables and rebuilds the two strategy tables, which required a conversation the tracker never records. The five old files are copied in once, at the next start. All stores use the storage's one connection, which closes on shutdown. Tests cover the copy with synthetic old files, and the built app copied one. The orphaned files were copied to `.data/backups/orphaned-databases-2026-12-11/`, compared byte for byte, then deleted. The copy has not yet run on the operator's own data. [Test](../__tests__/review02.l2.test.ts)
 
@@ -285,7 +285,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l3--split-the-llm-route-handler-and-delete-the-dead-client-code)
 
-- [x] **R02-L3** (Verified on the Phase 4 branch. Merge pending.) Split the `POST` handler ([llm/route.ts:77-981](../app/api/llm/route.ts#L77-L981)) into separate modules:
+- [x] **R02-L3** (Landed in `7a2dbc6`.) Split the `POST` handler ([llm/route.ts:77-981](../app/api/llm/route.ts#L77-L981)) into separate modules:
   - request parsing
   - context assembly
   - the workflow branch
@@ -301,14 +301,14 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l4--bring-the-streaming-path-up-to-parity)
 
-- [x] **R02-L4** (Verified on the Phase 4 branch. Merge pending.) Send the `Authorization` header on streaming fetches ([llm/route.ts:561-569](../app/api/llm/route.ts#L561-L569)). Support streamed tool calls. Keep `temperature`, `top_p` and `tools` on tool-loop follow-up calls ([llm/route.ts:783-788](../app/api/llm/route.ts#L783-L788)).
+- [x] **R02-L4** (Landed in `7a2dbc6`.) Send the `Authorization` header on streaming fetches ([llm/route.ts:561-569](../app/api/llm/route.ts#L561-L569)). Support streamed tool calls. Keep `temperature`, `top_p` and `tools` on tool-loop follow-up calls ([llm/route.ts:783-788](../app/api/llm/route.ts#L783-L788)).
   - **Verified 2026-12-11**. Streamed model calls send `Authorization`, as do the chain's calls. A streamed reply now runs tool calls, including one written as text, with the same five-call limit as the JSON path; every follow-up keeps `temperature`, `top_p` and `tools`. Tested against a stand-in model server, not a real model. With today's strategy a single-model reply does not enable tools, so the chat screen reaches the streamed tool path only when strategy selection fails. Not changed: the ensemble's draft calls send no `Authorization` header. [Test](../__tests__/review02.l4.test.ts)
 
 ### R02-L5 — The consensus score measures topic similarity, not agreement
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l5--the-consensus-score-measures-topic-similarity-not-agreement)
 
-- [x] **R02-L5** (Verified on the Phase 4 branch. Merge pending.) Compare the diagnosis and plan extracted from each ensemble answer, instead of the similarity of the whole responses.
+- [x] **R02-L5** (Landed in `7a2dbc6`.) Compare the diagnosis and plan extracted from each ensemble answer, instead of the similarity of the whole responses.
   - **Decided 2026-12-11**. The operator chose to have the main model extract and compare.
   - **Verified 2026-12-11**. With two or more drafts, one extra call to the main model returns each draft's diagnosis and plan and whether they match. Any difference shows as disagreement in Chat. If the drafts do not fit that model's context, or the reply cannot be used, agreement shows as unknown. Tested with a stand-in judge; how well a real model judges has not been measured. Full-length drafts are unlikely to fit BioMistral's 2,048 tokens, so with it as the main model expect unknown. [Test](../__tests__/review02.l5.test.ts)
 
@@ -316,18 +316,19 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l6--extra-ci-checks)
 
-- [ ] **R02-L6** Add these checks:
+- [x] **R02-L6** (Landed in `7a2dbc6`.) Add these checks:
   - Run `npm run benchmark:clinical:decision-support` in CI. It scores the rule-based engine and makes no model calls.
   - Add `python` to CodeQL's language matrix ([codeql.yml:22](../.github/workflows/codeql.yml#L22)).
   - Add a `pip` entry to Dependabot once M8 adds a requirements file.
   - Make the Track-C tests fail in CI instead of skipping.
   - **Progress (2026-12-11)**: All four are written, on the Phase 4 branch. The benchmark needs a running, signed-in app, so CI starts the built app with a throwaway account (`scripts/ci-decision-support-benchmark.sh`). The benchmark now exits non-zero when a request fails; before, it scored the error and exited 0. The script passed locally: all 8 requests answered, average score 1.1, automatic gate FAIL (the gate is not enforced, R1-64). Dependabot covers `scripts/voice`. The Track-C tests pass with `CI=true`. **Not ticked:** the workflow, CodeQL Python and Dependabot changes have not run on GitHub.
+  - **Verified 2026-12-11**. Every check passed on PR #98 at `cbcfe5e`, including the [Build job](https://github.com/KingRaver/OrthoAI/actions/runs/48796303860/job/150022258316) with the benchmark step, the [Test job](https://github.com/KingRaver/OrthoAI/actions/runs/48796303860/job/150022258300) and the new [Python analysis](https://github.com/KingRaver/OrthoAI/actions/runs/48796303929/job/150022258415). Merged as `7a2dbc6`. Dependabot runs on its weekly schedule; no `pip` run has been checked.
 
 ### R02-L7 — Small fixes
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-l7--small-fixes)
 
-- [x] **R02-L7** (Verified on the Phase 4 branch. Merge pending.) Add a delete action for knowledge documents in the UI, and log case titles only in debug mode ([llm/route.ts:303](../app/api/llm/route.ts#L303)).
+- [x] **R02-L7** (Landed in `7a2dbc6`.) Add a delete action for knowledge documents in the UI, and log case titles only in debug mode ([llm/route.ts:303](../app/api/llm/route.ts#L303)).
   - **Verified 2026-12-11**. The Knowledge page deletes your own documents after a Confirm step; bundled documents are marked Built in. Checked in a browser. The chat route no longer logs case titles at all, with or without debug mode. [UI test](../__tests__/review02.l7-ui.test.tsx) · [Log test](../__tests__/review02.l4.test.ts)
 
 ## REVIEW_01 reconciliation
