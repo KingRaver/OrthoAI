@@ -4,6 +4,8 @@ import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { EvidenceLevel } from '@/app/lib/knowledge/phase5Types';
 import { decideRemote } from '@/app/lib/learning/researchTerms';
+import { readJsonBody } from '@/app/lib/http/body';
+import { evidenceRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -48,22 +50,21 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
-  const query = typeof body?.query === 'string' ? body.query.trim() : '';
-  if (!query) {
-    return NextResponse.json({ error: 'query is required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, evidenceRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const query = body.query.trim();
 
-  const remote = body?.includeRemote ? decideRemote(query, body?.approved === true) : null;
+  const remote = body.includeRemote ? decideRemote(query, body.approved === true) : null;
   const manager = getClinicalKnowledgeBase();
   const failedSources: string[] = [];
   const results = await manager.searchEvidence(query, {
-    limit: typeof body?.limit === 'number' ? body.limit : undefined,
-    sourceKey: typeof body?.sourceKey === 'string' ? body.sourceKey : undefined,
+    limit: body.limit,
+    sourceKey: body.sourceKey ?? undefined,
     includeRemote: Boolean(remote?.send),
     remoteQuery: remote?.remoteQuery,
     onRemoteFailure: source => failedSources.push(source),
-    minEvidenceLevel: normalizeLevel(body?.minEvidenceLevel),
+    minEvidenceLevel: normalizeLevel(body.minEvidenceLevel),
   });
 
   return NextResponse.json({ results, count: results.length, research: remote && { remote: remote.send, terms: remote.terms, needsApproval: remote.needsApproval, failedSources } });

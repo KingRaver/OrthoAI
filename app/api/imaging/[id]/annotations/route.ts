@@ -2,6 +2,8 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getImagingManager } from '@/app/lib/imaging';
+import { parseBody } from '@/app/lib/http/body';
+import { annotationCreateRequest } from '@/app/lib/http/schemas';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -28,24 +30,22 @@ export async function POST(req: NextRequest, context: RouteContext) {
   if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
-  const body = await req.json();
+  const raw: unknown = await req.json().catch(() => null);
   const imaging = getImagingManager();
   const study = imaging.getStudy(auth.user.id, id);
   if (!study) {
     return NextResponse.json({ error: 'study not found' }, { status: 404 });
   }
 
-  if (typeof body?.annotation_type !== 'string') {
-    return NextResponse.json({ error: 'annotation_type is required' }, { status: 400 });
-  }
-  if (typeof body?.data !== 'object' || body.data === null) {
-    return NextResponse.json({ error: 'annotation data is required' }, { status: 400 });
-  }
+  // Checked after the study, so another user's study looks absent whatever was sent.
+  const parsed = parseBody(raw, annotationCreateRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const annotation = imaging.createAnnotation(auth.user.id, {
     study_id: id,
     annotation_type: body.annotation_type,
-    label: typeof body?.label === 'string' ? body.label : null,
+    label: body.label ?? null,
     data: body.data,
   });
 

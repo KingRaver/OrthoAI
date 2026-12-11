@@ -107,7 +107,8 @@ Expected `id`:
 
 ## 5) Configure the app
 
-Create `.env.local` in the repo root:
+Create `.env.local` in the repo root. [`.env.example`](../.env.example) lists every variable the app reads; the
+ones below are all a normal setup needs.
 
 ```zsh
 cat <<'EOF' > .env.local
@@ -209,6 +210,62 @@ This creates a Python environment in `.data/privacy-venv` (ignored by git) with 
 `scripts/privacy/requirements.txt`, and downloads the OpenMed PII model once (about 1.7 GB, into the Hugging Face cache).
 After that the helper runs offline and nothing about any patient leaves the computer. Real patients are out of learning by
 default; see [CONFIGURATION](CONFIGURATION.md#learning-lessons) for the approval level and the schedule.
+
+## Medical codes
+
+No codes ship with the app. Load them with the data folder mounted. Running an import again replaces what it loaded.
+
+**ICD-10-CM** is public domain. Download "Code Descriptions in Tabular Order" for the current year from
+[CMS](https://www.cms.gov/medicare/coding-billing/icd-10-codes), unzip it, and import the *order* file:
+
+```zsh
+npm run codes:import -- icd10 ~/Downloads/icd10cm_order_2026.txt
+```
+
+**CPT** is licensed by the American Medical Association, so it is not bundled. Export your licensed data as a JSON list
+and import it. `code` and `description` are required; `long_description`, `category`, `subcategory` and
+`relative_value_units` are optional.
+
+```json
+[{ "code": "00000", "description": "Your licensed description", "category": "Surgery" }]
+```
+
+```zsh
+npm run codes:import -- cpt ~/Downloads/cpt.json
+```
+
+**Drugs**: a JSON list from your own formulary. `name` is required; `generic_name`, `drug_class`, `route`,
+`typical_dosing` and `max_dose` are text, and `brand_names`, `dosage_forms`, `contraindications`, `interactions`,
+`warnings` and `orthopedic_uses` are lists of text. A drug whose name is already there is skipped.
+
+```json
+[{ "name": "Example drug", "drug_class": "Example class", "orthopedic_uses": ["Example use"] }]
+```
+
+```zsh
+npm run codes:import -- drugs ~/Downloads/drugs.json
+```
+
+## Rebuilding the vector database
+
+SQLite holds the originals; ChromaDB holds a search copy. If that copy is lost or damaged, stop the app, make sure
+ChromaDB and the embedding server are running, and rebuild it:
+
+```zsh
+npm run memory:reindex
+```
+
+It replaces the collection with every searchable message, summary, profile and knowledge chunk, and reports how many
+failed. Chats left out of search stay out.
+
+## Optional: voice
+
+```zsh
+python3 -m pip install -r scripts/voice/requirements.txt
+python3 -m piper.download_voices en_US-libritts-high --data-dir ~/.piper/models
+```
+
+More in [the voice notes](../app/lib/voice/README.md).
 
 ## Notes
 

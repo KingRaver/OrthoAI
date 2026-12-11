@@ -1,6 +1,8 @@
 import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCodeLookupManager } from '@/app/lib/codes';
+import { readJsonBody } from '@/app/lib/http/body';
+import { icd10Request } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -52,15 +54,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
-    const body = await req.json();
-    const { codes } = body;
-
-    if (!codes || !Array.isArray(codes)) {
-      return NextResponse.json(
-        { error: 'Provide codes array in request body' },
-        { status: 400 }
-      );
-    }
+    const parsed = await readJsonBody(req, icd10Request);
+    if (!parsed.ok) return parsed.response;
+    const { codes } = parsed.data;
 
     const manager = getCodeLookupManager();
     const count = manager.bulkAddICD10(codes);

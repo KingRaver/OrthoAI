@@ -4,6 +4,8 @@ import { strategyManager } from '@/app/lib/strategy/manager';
 import { patternRecognizer } from '@/app/lib/learning/patternRecognition';
 import { modeAnalytics } from '@/app/lib/domain/modeAnalytics';
 import { getStorage } from '@/app/lib/memory';
+import { readJsonBody } from '@/app/lib/http/body';
+import { feedbackRequest } from '@/app/lib/http/schemas';
 
 /**
  * Feedback API Endpoint
@@ -23,6 +25,8 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   try {
+    const parsed = await readJsonBody(req, feedbackRequest);
+    if (!parsed.ok) return parsed.response;
     const {
       decisionId,
       modeInteractionId,
@@ -34,14 +38,7 @@ export async function POST(req: NextRequest) {
       userMessage,
       conversationId,
       mode // Track interaction mode (clinical-consult, treatment-decision, surgical-planning, complications-risk, imaging-dx, rehab-rtp, evidence-brief, auto)
-    } = await req.json();
-
-    if (feedback !== 'positive' && feedback !== 'negative' && feedback !== 'neutral') {
-      return NextResponse.json(
-        { error: 'Feedback must be positive, negative, or neutral.' },
-        { status: 400 }
-      );
-    }
+    } = parsed.data;
 
     // R1-53: a vote can only be tied to a conversation the signed-in user owns.
     const ownedConversationId =
@@ -103,7 +100,7 @@ export async function POST(req: NextRequest) {
           modelUsed || 'unknown',
           qualityScore,
           feedback,
-          complexity,
+          complexity ?? undefined,
           ownedConversationId
         )
       );
@@ -124,7 +121,7 @@ export async function POST(req: NextRequest) {
       await attempt('modeTracking', async () => {
         const result = await modeAnalytics.updateFeedback(resolvedModeInteractionId, feedback, {
           mode,
-          modelUsed,
+          modelUsed: modelUsed ?? undefined,
         });
         console.log(`[Feedback] Mode ${mode} feedback: ${feedback} (quality: ${qualityScore}) via ${resolvedModeInteractionId}`);
         return result.saved;

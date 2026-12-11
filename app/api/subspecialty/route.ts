@@ -2,6 +2,8 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getSubspecialtyManager } from '@/app/lib/clinical/subspecialty';
+import { readJsonBody } from '@/app/lib/http/body';
+import { subspecialtyRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -26,12 +28,10 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.response;
   await initializeStorage();
   const manager = getSubspecialtyManager();
-  const body = await req.json();
-  const action = body?.action as string | undefined;
-
-  if (!action) {
-    return NextResponse.json({ error: 'action is required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, subspecialtyRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const { action } = body;
 
   if (action === 'add_model_version') {
     if (typeof body?.subspecialty !== 'string' || typeof body?.modelName !== 'string' || typeof body?.modelVersion !== 'string') {

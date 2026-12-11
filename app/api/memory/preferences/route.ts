@@ -2,12 +2,12 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemoryManager, getStorage } from '@/app/lib/memory';
 import {
-  applyMemoryRuntimePreferencesToEnv,
-  getMemoryRuntimePreferencesFromEnv,
   normalizeMemoryRuntimePreferences,
   persistMemoryRuntimePreferences,
-  readMemoryRuntimePreferencesFromStorage,
+  resolveMemoryPreferences,
 } from '@/app/lib/memory/preferences';
+import { readJsonBody } from '@/app/lib/http/body';
+import { memoryPreferencesRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -16,15 +16,7 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
   const memory = getMemoryManager();
   await memory.initialize();
-  const storage = getStorage();
-
-  const fromStorage = readMemoryRuntimePreferencesFromStorage(storage);
-  const current = normalizeMemoryRuntimePreferences(
-    fromStorage,
-    getMemoryRuntimePreferencesFromEnv()
-  );
-
-  return NextResponse.json({ preferences: current });
+  return NextResponse.json({ preferences: resolveMemoryPreferences(getStorage()) });
 }
 
 export async function POST(req: NextRequest) {
@@ -34,23 +26,18 @@ export async function POST(req: NextRequest) {
   await memory.initialize();
   const storage = getStorage();
 
-  const body = await req.json().catch(() => ({}));
-  const updates = body?.preferences && typeof body.preferences === 'object'
-    ? body.preferences
-    : body;
+  const parsed = await readJsonBody(req, memoryPreferencesRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const updates = body.preferences ?? body;
 
-  const fromStorage = readMemoryRuntimePreferencesFromStorage(storage);
-  const baseline = normalizeMemoryRuntimePreferences(
-    fromStorage,
-    getMemoryRuntimePreferencesFromEnv()
-  );
+  const baseline = resolveMemoryPreferences(storage);
   const next = normalizeMemoryRuntimePreferences(
     { ...baseline, ...updates },
     baseline
   );
 
   persistMemoryRuntimePreferences(storage, next);
-  applyMemoryRuntimePreferencesToEnv(next);
 
   return NextResponse.json({ preferences: next });
 }

@@ -2,6 +2,8 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager, CaseLinkError } from '@/app/lib/cases';
 import { initializeStorage } from '@/app/lib/memory';
+import { readJsonBody } from '@/app/lib/http/body';
+import { caseLinkRequest } from '@/app/lib/http/schemas';
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -12,10 +14,9 @@ export async function POST(req: NextRequest, context: Params) {
   if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
-  const body = await req.json();
-  if (!body?.conversationId) {
-    return NextResponse.json({ error: 'conversationId is required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, caseLinkRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const manager = getCaseManager();
   try {

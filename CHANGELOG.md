@@ -1,5 +1,38 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-11 (REVIEW_02 Phase 3: medium-priority remediation)
+
+### Added
+
+- A **Codes** page that searches ICD-10, CPT and drugs, and `npm run codes:import` to load them. No code data ships with the app (R02-M6, R02-M7).
+- The DICOM viewer opens from a case page for uncompressed grayscale images. The file is not saved, and pan, window/level and measurement tools are not built yet (R02-M7).
+- File upload (PDF, text, Markdown) on the Knowledge page (R02-M7).
+- Bundled reference items and guideline templates load at start-up. Later starts add only what is missing (R02-M6).
+- `npm run memory:reindex` rebuilds the vector database from SQLite (R02-M5).
+- Error and not-found pages (R02-M9).
+- `.env.example`, listing every variable the code reads, and `scripts/voice/requirements.txt` (R02-M8).
+
+### Changed
+
+- API routes check their request bodies and answer 400 for one that does not match. `/api/llm` accepts only `user` and `assistant` messages (R02-M1).
+- Knowledge uploads are limited to 25 MiB (`KNOWLEDGE_MAX_UPLOAD_BYTES`). Oversized uploads and audio are refused before they are read (R02-M1).
+- Removed the unused `VoiceOrb` component (R02-M7).
+
+### Fixed
+
+- A chat request's memory settings apply to that request only. They were written to the whole server (R02-M2).
+- The background conversation summary is fitted to the model's context size (R02-M4).
+- Document upload never finished: splitting the text repeated the last chunk forever.
+- Every PDF upload failed in the built app.
+- Request bodies over 10 MB were cut short before reaching the upload and speech-to-text routes.
+- Importing a medical code a second time left a duplicate in its search results.
+- `npm run analyze`, `npm run test:coverage` and `npm run preview` work. `preview` also listened on every network interface (R02-M7).
+
+### Validation
+
+- Added tests for the `/api/llm` route, decision support and the full-text query builder (R02-M10).
+- Verified the rebuild against a disposable Chroma, imported the CMS 2026 ICD-10-CM file, and checked the new screens in a browser with synthetic data. [REVIEW_02 Phase 3](plans/REVIEW_02_REMEDIATION.md#phase-3--medium)
+
 ## [Beta Testing Ongoing] - 2026-12-09 (REVIEW_02 Phase 2: high-priority remediation)
 
 ### Added
@@ -9,7 +42,7 @@
 
 ### Fixed
 
-- Removed legacy raw question text from search and retrieval metrics and the theme feedback store. FTS diagnostics log result counts, and mode analytics verify that the saved chat still belongs to the clinician (R02-H2, R02-H4).
+- Removed legacy raw question text from search and retrieval metrics and the theme feedback store. Search and deletion diagnostics log counts, and mode analytics verify that the saved chat still belongs to the clinician (R02-H2, R02-H4).
 - Ad-hoc research no longer inherits the scheduled PubMed cursor. Chat and Knowledge report failed sources. SQLite searches treat uppercase `OR`, `AND` and `NOT` as literal terms (R02-H3, R02-H4).
 - The ensemble reports unknown agreement for a single answer and names unavailable models. Health checks include the configured second model. Answer latency comes from the server and quality scores come from votes (R02-H5, R02-H7).
 - Removed the JavaScript and Python chat executors and the Pyodide dependency (R02-H8).

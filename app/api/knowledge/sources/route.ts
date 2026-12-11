@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getClinicalKnowledgeBase } from '@/app/lib/knowledge/clinicalKnowledgeBase';
 import type { KnowledgeSourceCategory } from '@/app/lib/knowledge/phase5Types';
+import { readJsonBody } from '@/app/lib/http/body';
+import { sourceToggleRequest } from '@/app/lib/http/schemas';
 
 export const runtime = 'nodejs';
 
@@ -28,17 +30,12 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
-  const sourceKey = typeof body?.sourceKey === 'string' ? body.sourceKey : '';
-  if (!sourceKey) {
-    return NextResponse.json({ error: 'sourceKey is required' }, { status: 400 });
-  }
-  if (typeof body?.enabled !== 'boolean') {
-    return NextResponse.json({ error: 'enabled boolean is required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, sourceToggleRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const manager = getClinicalKnowledgeBase();
-  const source = manager.setSourceEnabled(sourceKey, body.enabled);
+  const source = manager.setSourceEnabled(body.sourceKey, body.enabled);
   if (!source) {
     return NextResponse.json({ error: 'source not found' }, { status: 404 });
   }

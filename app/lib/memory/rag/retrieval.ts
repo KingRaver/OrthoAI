@@ -7,6 +7,7 @@ import { RetrievalResult, Message, MessageChunk } from '../schemas';
 import { LocalEmbeddings } from './embeddings';
 import { getStorage } from '../storage';
 import { getMemoryConfig } from '../config';
+import { resolveMemoryPreferences } from '../preferences';
 import { memoryDebug } from '../debug';
 import { recordMemoryFailure, recordMemorySuccess } from '../ops';
 
@@ -578,9 +579,7 @@ export class ChromaRetrieval {
 
       if (results.ids && results.ids.length > 0) {
         await collection.delete({ ids: results.ids });
-        memoryDebug(
-          `[ChromaRetrieval] Deleted ${results.ids.length} embeddings for conversation ${conversationId}`
-        );
+        memoryDebug(`[ChromaRetrieval] Deleted ${results.ids.length} conversation embeddings`);
       }
     } catch (error) {
       console.error('[ChromaRetrieval] Error deleting conversation embeddings:', error);
@@ -634,7 +633,8 @@ export class ChromaRetrieval {
   async ftsSearch(
     query: string,
     conversationIds: string[],
-    limit: number = 10
+    limit: number = 10,
+    chunking: boolean = resolveMemoryPreferences(getStorage()).rag_chunking
   ): Promise<RetrievalResult[]> {
     // R1-06: a keyword search always names the conversations it may read.
     // An empty list returns nothing; there is no search across everything.
@@ -644,7 +644,6 @@ export class ChromaRetrieval {
     try {
       const storage = getStorage();
       const db = storage.getDatabase();
-      const config = getMemoryConfig();
 
       const ftsQuery = buildFtsQuery(query);
 
@@ -711,7 +710,7 @@ export class ChromaRetrieval {
       }
 
       const chunkResults: RetrievalResult[] = [];
-      if (config.ragChunking) {
+      if (chunking) {
         try {
           let chunkSql = `
             SELECT

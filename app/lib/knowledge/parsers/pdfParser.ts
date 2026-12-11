@@ -23,10 +23,10 @@ export class PdfParser implements Parser {
     let textResult: TextResult;
     let infoResult: InfoResult;
     try {
-      [textResult, infoResult] = await Promise.all([
-        parser.getText(),
-        parser.getInfo()
-      ]);
+      // One after the other: started together, both hand the file's bytes to the PDF worker
+      // and the second one fails.
+      textResult = await parser.getText();
+      infoResult = await parser.getInfo();
     } finally {
       await parser.destroy();
     }

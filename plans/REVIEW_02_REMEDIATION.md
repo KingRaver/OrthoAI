@@ -156,17 +156,19 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m1--request-bodies-arent-validated)
 
-- [ ] **R02-M1** Add schemas for request bodies, starting with `/api/llm`: require a `messages` array, accept only `user` and `assistant` roles, and type `model`. Enforce size limits before reading upload and audio bodies.
+- [x] **R02-M1** Add schemas for request bodies, starting with `/api/llm`: require a `messages` array, accept only `user` and `assistant` roles, and type `model`. Enforce size limits before reading upload and audio bodies. (Verified on the Phase 3 branch. Merge pending.)
   - **Done when**:
     - `/api/llm` returns 400 for a `system` role or a missing `messages` array.
     - Oversized uploads are rejected before the body is read.
+  - **Verified 2026-12-11**. Every route that reads a body checks it against a schema (`app/lib/http/schemas.ts`). `/api/llm` returns 400 for a `system` or `tool` role, a missing or empty `messages` list, and a non-text `model`, and saves nothing. The knowledge upload and both speech-to-text forms refuse a declared oversize body without reading any of it, and stop an undeclared one at the limit. Next's proxy was cutting every body at 10 MB, below the 15 MB audio limit; its limit now follows the upload limits. The knowledge upload limit is 25 MiB (`KNOWLEDGE_MAX_UPLOAD_BYTES`). Confirmed against the running app. [Tests](../__tests__/review02.m1.test.ts)
 
 ### R02-M2 — Requests rewrite server-wide settings
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m2--requests-rewrite-server-wide-settings)
 
-- [ ] **R02-M2** Pass RAG preferences as per-request options instead of writing them to `process.env`.
+- [x] **R02-M2** Pass RAG preferences as per-request options instead of writing them to `process.env`. (Verified on the Phase 3 branch. Merge pending.)
   - **Done when**: no request-handling code under `app/` assigns to `process.env`.
+  - **Verified 2026-12-11**. Memory settings are resolved for each request (environment, then saved, then what the request sent) and passed down; nothing under `app/` assigns to `process.env`. [Test](../__tests__/review02.m2.test.ts)
 
 ### R02-M3 — Retrieved text carries system-prompt authority, and the tool allowlist only controls what the model is told
 
@@ -186,29 +188,32 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m4--token-budgets-ignore-the-models-context-window)
 
-- [ ] **R02-M4** Read each `llama-server`'s `n_ctx` from `/props`, size `max_tokens` and injected context to fit, and truncate knowledge chunks.
+- [x] **R02-M4** Read each `llama-server`'s `n_ctx` from `/props`, size `max_tokens` and injected context to fit, and truncate knowledge chunks. (Verified on the Phase 3 branch. Merge pending.)
   - **Done when**: each request logs that prompt tokens plus `max_tokens` fit within that server's `n_ctx`.
   - **Progress (2026-12-07)**: Built as [R1-27](REVIEW_01_REMEDIATION.md) and landed in `f9f637d` (PR #60, 2026-12-05): each model has its own trained and tested context length, the app uses the smaller of that and the server's size read from `/props`, and the prompt and reply are fitted inside it. Not ticked here.
+  - **Verified 2026-12-11**. Chat requests were already covered by R1-27 (tests F18e and F18h). The background conversation summary was not; it is now fitted too, leaving out the oldest messages when needed. The live run logged the fit inside BioMistral's 2,048. Not covered: the lesson drafting call in a learning run (`app/lib/learning/draftModel.ts`) still sends a fixed reply limit with no check. [Test](../__tests__/review02.m4.test.ts)
 
 ### R02-M5 — Chroma's data is probably not persisted to `.data/chroma`, and there's no way to rebuild it
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m5--chromas-data-is-probably-not-persisted-to-datachroma-and-theres-no-way-to-rebuild-it)
 
-- [ ] **R02-M5** Confirm where the container writes (`docker inspect chromadb`), fix the volume mount, and pin the image tag. Add a `memory:reindex` script built on the existing `getPendingEmbeddings` ([sqlite.ts:1101](../app/lib/memory/storage/sqlite.ts#L1101)).
+- [x] **R02-M5** Confirm where the container writes (`docker inspect chromadb`), fix the volume mount, and pin the image tag. Add a `memory:reindex` script built on the existing `getPendingEmbeddings` ([sqlite.ts:1101](../app/lib/memory/storage/sqlite.ts#L1101)). (Verified on the Phase 3 branch. Merge pending.)
   - **Done when**: `.data/chroma` grows after a chat turn, and `npm run memory:reindex` rebuilds the collection from SQLite.
+  - **Verified 2026-12-11**. The image pin and `/data` mount had landed with R1-60, and `docker inspect chromadb` shows the operator's container writing to `.data/chroma`. Added `npm run memory:reindex`. With a disposable container and the real embedding model, a chat turn took the collection from 5 to 7 entries and the question text was in `.data/chroma/chroma.sqlite3` (the file did not change size at this volume). After deleting the collection, the script rebuilt all 7 with no failures. [Test](../__tests__/review02.m5.test.ts)
 
 ### R02-M6 — The reference data is empty out of the box
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m6--the-reference-data-is-empty-out-of-the-box)
 
-- [ ] **R02-M6** Seed the bundled reference items and guideline templates at startup, idempotently (for example from `instrumentation.ts`). Ship an import script for ICD-10-CM, which is public domain. Document an import path for CPT, which is AMA-licensed (import it, don't bundle it), and for drugs.
+- [x] **R02-M6** Seed the bundled reference items and guideline templates at startup, idempotently (for example from `instrumentation.ts`). Ship an import script for ICD-10-CM, which is public domain. Document an import path for CPT, which is AMA-licensed (import it, don't bundle it), and for drugs. (Verified on the Phase 3 branch. Merge pending.)
   - **Done when**: a fresh `.data/` has rows in `clinical_reference_items` after the first start, and `GET /api/codes/icd10` returns results after the import script runs.
+  - **Verified 2026-12-11**. A first start on an empty `.data` loaded 12 reference items and 5 guideline templates; later starts add only what is missing and keep edited items. `npm run codes:import` loaded all 98,186 codes of the real CMS 2026 order file, a second run left no duplicates, and `GET /api/codes/icd10` returned them. CPT and drugs import from the operator's own JSON ([SETUP](../guides/SETUP.md#medical-codes)). Seeding needed two fixes: `chunkText` never ended on the last chunk (operator approved fixing it), and replacing a code left a second copy in the search index. [Tests](../__tests__/review02.m6.test.ts)
 
 ### R02-M7 — Dead code, and features the README advertises that don't exist
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m7--dead-code-and-features-the-readme-advertises-that-dont-exist)
 
-- [ ] **R02-M7** Remove the following, or wire them up, and make the README match:
+- [x] **R02-M7** Remove the following, or wire them up, and make the README match: (Verified on the Phase 3 branch. Merge pending.)
   - [DicomViewer.tsx](../components/DicomViewer.tsx) (459 lines), with its `@cornerstonejs/core`, `@cornerstonejs/tools` and `dicom-parser` dependencies
   - [VoiceOrb.tsx](../components/VoiceOrb.tsx) (215 lines)
   - the dl-codegen module
@@ -216,12 +221,14 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
   - **Done when**: every feature in the README is reachable from the UI, and every `package.json` script runs.
   - **Operator decision (2026-12-01)**: `DicomViewer.tsx` will be wired in, not removed, so its `@cornerstonejs/core`, `@cornerstonejs/tools` and `dicom-parser` dependencies stay. This decision covers only the viewer.
   - **Progress (2026-12-07)**: The dl-codegen module is kept, not removed (D6), and is off unless `ENABLE_DL_CODEGEN=true`; both `/api/dl-codegen` routes return HTTP 410 otherwise. [R1-34](REVIEW_01_REMEDIATION.md) landed in `f91c93e` (PR #76, 2026-12-07). It has no screen yet (Q31). The other items in this finding were not touched.
+  - **Operator decisions (2026-12-11)**: delete `VoiceOrb.tsx`; build a lookup page for medical codes.
+  - **Verified 2026-12-11**. The DICOM viewer opens from a case page (uncompressed 16-bit grayscale; the tools that do nothing are disabled). `VoiceOrb.tsx` is deleted. dl-codegen stays off by flag (D6). Added the Codes page and a file upload on the Knowledge page, and corrected the README ("labs" removed). `analyze`, `test:coverage` and `preview` now run; `preview` also listened on every network interface. PDF upload had never worked in the built app (two faults, both fixed). Screens checked in a browser. Every `package.json` script was run except `data:*`, `chroma-start` and `chroma-stop`, which act on the operator's data and container and were not changed; the three model benchmark scripts were run with no app listening, which shows only that they start.
 
 ### R02-M8 — The setup can't be reproduced from the repo
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m8--the-setup-cant-be-reproduced-from-the-repo)
 
-- [ ] **R02-M8** Make a fresh clone reproducible:
+- [x] **R02-M8** Make a fresh clone reproducible: (Verified on the Phase 3 branch. Merge pending.)
   - Add `.nvmrc`, pinned to a Node version CI tests (20.19 or later, or 22.13 or later), and `"engines": { "node": "^20.19.0 || ^22.13.0 || >=24.0.0" }`.
   - Fix the README's "Node.js 18+" ([README.md:74](../README.md#L74)).
   - Commit a `.env.example`, adding `!.env.example` after `.env*` in [.gitignore:34](../.gitignore#L34).
@@ -232,20 +239,22 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
     - CI has run Node 24 since 7796477. There is no `.nvmrc`, `engines` field, `.env.example` or voice `requirements.txt`, `README.md` still says Node.js 18+, and the Meditron server setup is not in tracked docs.
     - The environment variables are now documented in [`guides/CONFIGURATION.md`](../guides/CONFIGURATION.md).
   - **Progress (2026-12-07)**: The Node part is done by [R1-33](REVIEW_01_REMEDIATION.md), landed in `f91c93e` (PR #76): `.nvmrc` (`24`), `"engines": {"node": ">=24 <25"}` (narrower than the range proposed above), all four CI jobs read `.nvmrc`, and `README.md` now says Node.js 24. CI and CodeQL passed on `f91c93e`. Still open: `.env.example` (the file does not exist), the voice `requirements.txt`, and the Meditron setup in tracked docs (Meditron has since been removed, D24).
+  - **Verified 2026-12-11**. Added `.env.example` (a test fails if the code reads a variable it does not list) and `scripts/voice/requirements.txt`. The second-model setup is in the tracked README and SETUP guide. On a fresh clone with these changes, `nvm use && npm ci && npm run test:run` passed (770 tests, 22 skipped).
 
 ### R02-M9 — No error boundaries, errors are hidden, and requests can't be cancelled
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m9--no-error-boundaries-errors-are-hidden-and-requests-cant-be-cancelled)
 
-- [ ] **R02-M9** Add `app/error.tsx`, `app/global-error.tsx` and `app/not-found.tsx`. Show the server's error message in Chat ([Chat.tsx:308](../components/Chat.tsx#L308)). Add a Cancel button backed by `AbortController`, and pass `req.signal` through to model calls.
+- [x] **R02-M9** Add `app/error.tsx`, `app/global-error.tsx` and `app/not-found.tsx`. Show the server's error message in Chat ([Chat.tsx:308](../components/Chat.tsx#L308)). Add a Cancel button backed by `AbortController`, and pass `req.signal` through to model calls. (Verified on the Phase 3 branch. Merge pending.)
   - **Done when**: a thrown render error shows the boundary, and Cancel aborts the upstream `llama-server` request.
   - **Progress (2026-12-07)**: The Cancel half is built as part of [R1-29](REVIEW_01_REMEDIATION.md) (`f9f637d`, PR #60): the client closes the connection, `req.signal` aborts one controller passed to every model fetch, and llama-server stops generating. The three boundary files (`app/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx`) do not exist.
+  - **Verified 2026-12-11**. Added `app/error.tsx`, `app/global-error.tsx` and `app/not-found.tsx`. In a browser, a page made to throw while rendering showed the boundary. Chat already shows the server's message. Cancel aborting the model request is covered by the F20 tests in `review01.streaming.test.ts`. [Test](../__tests__/review02.m9.test.tsx)
 
 ### R02-M10 — No tests at the API-route level
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m10--no-tests-at-the-api-route-level)
 
-- [ ] **R02-M10** Add route tests for `/api/llm` covering:
+- [x] **R02-M10** (Verified on the Phase 3 branch. Merge pending.) Add route tests for `/api/llm` covering:
   - the response shape, including `conversationId` on every branch
   - `saveMessage` metadata
   - persistence with Memory off
@@ -253,6 +262,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
   Add unit tests for `decisionSupport.ts` and the shared FTS builder.
   - **Done when**: these tests run in CI.
+  - **Verified 2026-12-11**. The [route tests](../__tests__/review02.m10.test.ts), [decision support tests](../__tests__/clinical.decision-support.test.ts) and [FTS builder tests](../__tests__/search.fts.test.ts) ran and passed in the [CI test job](https://github.com/KingRaver/OrthoAI/actions/runs/48790771460/job/150002933663) for PR #96 at `abb376c` (42 tests).
 
 ## Phase 4 — Low / Enhancements
 

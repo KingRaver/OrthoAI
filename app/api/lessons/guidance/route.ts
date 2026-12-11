@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/app/lib/auth/guard';
 import { initializeStorage } from '@/app/lib/memory';
 import { GuidanceRefusal, saveGuidanceApproval, searchGuidanceReviews } from '@/app/lib/learning/guidance';
+import { readJsonBody } from '@/app/lib/http/body';
+import { guidanceRequest } from '@/app/lib/http/schemas';
 
 export async function GET(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['operator'] });
@@ -14,10 +16,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['operator'] });
   if (!auth.ok) return auth.response;
-  const body = await req.json().catch(() => null) as { id?: unknown; revision?: unknown; selected?: unknown } | null;
-  if (!body || typeof body.id !== 'string' || typeof body.revision !== 'string' || !Array.isArray(body.selected)) {
-    return NextResponse.json({ error: 'Select sentences from an article before saving.' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, guidanceRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   await initializeStorage();
   try {
     return NextResponse.json({ article: saveGuidanceApproval(body.id, body.revision, body.selected, auth.user.id) });

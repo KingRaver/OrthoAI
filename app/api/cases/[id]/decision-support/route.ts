@@ -6,6 +6,8 @@ import {
   buildCaseDashboard,
   buildClinicalDecisionBundle,
 } from '@/app/lib/clinical/decisionSupport';
+import { readJsonBody } from '@/app/lib/http/body';
+import { caseDecisionRequest } from '@/app/lib/http/schemas';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -71,25 +73,22 @@ export async function POST(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
-  const body = await req.json();
+  const parsed = await readJsonBody(req, caseDecisionRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   const events = manager.listEvents(auth.user.id, id);
   const demographics = patientCase.demographics as Record<string, unknown> | null;
 
   const bundle = buildClinicalDecisionBundle({
-    complaint: typeof body?.complaint === 'string' ? body.complaint : (patientCase.complaints || patientCase.title),
-    history: typeof body?.history === 'string' ? body.history : (patientCase.history || undefined),
-    examFindings: Array.isArray(body?.examFindings)
-      ? body.examFindings.filter((item: unknown): item is string => typeof item === 'string')
-      : [],
-    age: parseAge(body?.age ?? demographics?.age),
-    comorbidities: Array.isArray(body?.comorbidities)
-      ? body.comorbidities.filter((item: unknown): item is string => typeof item === 'string')
-      : toStringArray(demographics?.comorbidities),
-    activityGoal: typeof body?.activityGoal === 'string'
-      ? body.activityGoal
-      : (typeof demographics?.activityGoal === 'string' ? demographics.activityGoal : undefined),
-    procedure: typeof body?.procedure === 'string' ? body.procedure : undefined,
-    daysSinceInjury: typeof body?.daysSinceInjury === 'number' ? body.daysSinceInjury : undefined,
+    complaint: body.complaint ?? (patientCase.complaints || patientCase.title),
+    history: body.history ?? (patientCase.history || undefined),
+    examFindings: body.examFindings ?? [],
+    age: parseAge(body.age ?? demographics?.age),
+    comorbidities: body.comorbidities ?? toStringArray(demographics?.comorbidities),
+    activityGoal: body.activityGoal
+      ?? (typeof demographics?.activityGoal === 'string' ? demographics.activityGoal : undefined),
+    procedure: body.procedure ?? undefined,
+    daysSinceInjury: body.daysSinceInjury ?? undefined,
   });
 
   return NextResponse.json({

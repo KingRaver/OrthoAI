@@ -2,6 +2,8 @@ import { requireUser } from '@/app/lib/auth/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCaseManager } from '@/app/lib/cases';
 import { initializeStorage } from '@/app/lib/memory';
+import { readJsonBody } from '@/app/lib/http/body';
+import { caseCreateRequest } from '@/app/lib/http/schemas';
 
 export async function GET(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
@@ -21,10 +23,9 @@ export async function POST(req: NextRequest) {
   const auth = await requireUser(req, { roles: ['clinician'] });
   if (!auth.ok) return auth.response;
   await initializeStorage();
-  const body = await req.json();
-  if (!body?.title) {
-    return NextResponse.json({ error: 'title is required' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req, caseCreateRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const manager = getCaseManager();
   const patientCase = manager.createCase(auth.user.id, {
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     tags: body.tags,
     // D27: real unless the operator says the patient is invented; a real patient starts out of learning (D18).
     made_up: body.made_up === true,
-    exclude_from_learning: typeof body.exclude_from_learning === 'boolean' ? body.exclude_from_learning : undefined
+    exclude_from_learning: body.exclude_from_learning
   });
 
   return NextResponse.json({ case: patientCase }, { status: 201 });

@@ -170,6 +170,30 @@ export default function KnowledgePage() {
     };
   }, []);
 
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState<string | null>(null);
+
+  const uploadFile = async (file: File) => {
+    setUploading(true);
+    setUploadMessage(`Uploading ${file.name}...`);
+    try {
+      const data = new FormData();
+      data.set('file', file);
+      const response = await fetch('/api/knowledge/upload', { method: 'POST', body: data });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        setUploadMessage(body?.error || `Upload failed (status ${response.status}).`);
+        return;
+      }
+      setUploadMessage(`Added "${body.document.title}".`);
+      await loadDocs();
+    } catch {
+      setUploadMessage('Upload failed. Check the connection and try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!form.title.trim() || !form.content.trim()) return;
@@ -510,6 +534,23 @@ export default function KnowledgePage() {
 
         <aside className="bg-white/90 border border-slate-200 rounded-2xl p-6 shadow-sm h-fit">
           <h2 className="text-lg font-bold text-slate-800 mb-4">Add Knowledge</h2>
+          <label className="mb-4 block border-b border-slate-200 pb-4 text-xs font-semibold text-slate-600">
+            Upload a PDF, text or Markdown file
+            <input
+              type="file"
+              accept=".pdf,.txt,.md,application/pdf,text/plain"
+              disabled={uploading}
+              className="mt-2 block w-full text-xs"
+              onChange={async event => {
+                const input = event.target;
+                const file = input.files?.[0];
+                if (!file) return;
+                await uploadFile(file);
+                input.value = '';
+              }}
+            />
+            {uploadMessage && <span role="status" className="mt-2 block font-medium text-slate-700">{uploadMessage}</span>}
+          </label>
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
               <label className="text-xs font-semibold text-slate-600">Title</label>

@@ -1,0 +1,9 @@
+# The two Python voice workers (whisper_worker.py and piper_worker.py). Both are optional.
+#
+#   python3 -m pip install -r scripts/voice/requirements.txt
+#
+# Speech-to-text can use a whisper.cpp server instead of openai-whisper (guides/CONFIGURATION.md, "Voice").
+# Piper also needs a voice file in PIPER_MODELS_DIR (default ~/.piper/models).
+numpy==2.3.5
+openai-whisper==20250625
+piper-tts==1.3.0

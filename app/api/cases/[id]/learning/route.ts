@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { initializeStorage } from '@/app/lib/memory';
 import { getCaseManager } from '@/app/lib/cases';
 import { getClinicalLearningManager } from '@/app/lib/clinical/learning';
+import { readJsonBody } from '@/app/lib/http/body';
+import { experimentRequest } from '@/app/lib/http/schemas';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -44,28 +46,16 @@ export async function POST(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'case not found' }, { status: 404 });
   }
 
-  const body = await req.json();
-  if (body?.action !== 'record_experiment') {
-    return NextResponse.json(
-      { error: 'Unsupported action. Use action=record_experiment' },
-      { status: 400 }
-    );
-  }
-
-  const variant = body?.strategyVariant;
-  if (variant !== 'variant_a' && variant !== 'variant_b') {
-    return NextResponse.json(
-      { error: 'strategyVariant must be variant_a or variant_b' },
-      { status: 400 }
-    );
-  }
+  const parsed = await readJsonBody(req, experimentRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
 
   const learning = getClinicalLearningManager();
   const experiment = learning.addExperiment({
     caseId: id,
-    strategyVariant: variant,
-    responseQuality: typeof body?.responseQuality === 'number' ? body.responseQuality : undefined,
-    userFeedback: body?.userFeedback,
+    strategyVariant: body.strategyVariant,
+    responseQuality: body.responseQuality,
+    userFeedback: body.userFeedback ?? undefined,
   });
 
   return NextResponse.json({ experiment }, { status: 201 });

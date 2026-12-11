@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  applyMemoryRuntimePreferencesToEnv,
-  getMemoryRuntimePreferencesFromEnv,
   normalizeMemoryRuntimePreferences,
   persistMemoryRuntimePreferences,
   readMemoryRuntimePreferencesFromStorage,
+  resolveMemoryPreferences,
   type MemoryRuntimePreferences,
 } from '@/app/lib/memory/preferences';
 import { getMemoryConfig, validateMemoryConfig } from '@/app/lib/memory/config';
@@ -103,22 +102,26 @@ describe('memory config + preferences', () => {
     });
   });
 
-  it('applies runtime preferences back into environment values', () => {
-    applyMemoryRuntimePreferencesToEnv({
+  it('resolves settings for one request without writing them anywhere (R02-M2)', () => {
+    process.env.RAG_TOKEN_BUDGET = '800';
+    const setPreference = vi.fn();
+    const storage = {
+      getPreference: (key: string) => (key === 'memory_rag_hybrid' ? { value: 'true' } : null),
+      setPreference,
+    } as unknown as SQLiteStorage;
+    const before = { ...process.env };
+
+    const request = resolveMemoryPreferences(storage, { rag_chunking: true, rag_token_budget: 1500 });
+    expect(request).toMatchObject({ rag_hybrid: true, rag_chunking: true, rag_token_budget: 1500 });
+
+    // The next request sees the saved and environment values, not the previous request's.
+    expect(resolveMemoryPreferences(storage)).toMatchObject({
       rag_hybrid: true,
       rag_chunking: false,
-      rag_token_budget: 1500,
-      rag_summary_frequency: 12,
+      rag_token_budget: 800,
     });
-
-    expect(process.env.RAG_HYBRID).toBe('true');
-    expect(process.env.RAG_CHUNKING).toBe('false');
-    expect(process.env.RAG_TOKEN_BUDGET).toBe('1500');
-    expect(process.env.RAG_SUMMARY_FREQUENCY).toBe('12');
-
-    const fromEnv = getMemoryRuntimePreferencesFromEnv();
-    expect(fromEnv.rag_hybrid).toBe(true);
-    expect(fromEnv.rag_chunking).toBe(false);
+    expect(process.env).toEqual(before);
+    expect(setPreference).not.toHaveBeenCalled();
   });
 
   it('reads and persists runtime preferences with storage adapter', () => {

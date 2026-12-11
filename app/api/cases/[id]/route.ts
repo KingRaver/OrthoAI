@@ -4,6 +4,8 @@ import { getCaseManager } from '@/app/lib/cases';
 import { deleteCaseWithChats, previewCaseDeletion } from '@/app/lib/cases/deletion';
 import { initializeStorage } from '@/app/lib/memory';
 import { afterPatientDeleted, applyLearningScope } from '@/app/lib/learning/forgetting';
+import { readJsonBody } from '@/app/lib/http/body';
+import { caseUpdateRequest } from '@/app/lib/http/schemas';
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -31,13 +33,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   if (!auth.ok) return auth.response;
   const { id } = await context.params;
   await initializeStorage();
-  const { made_up: madeUp, exclude_from_learning: excluded, ...updates } = await req.json();
+  const parsed = await readJsonBody(req, caseUpdateRequest);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
   // The learning scope changes only through its own path, which also forgets (R1-47, R1-55), and only with a real boolean.
-  for (const [name, value] of [['made_up', madeUp], ['exclude_from_learning', excluded]] as const) {
-    if (value !== undefined && typeof value !== 'boolean') {
-      return NextResponse.json({ error: `${name} must be true or false` }, { status: 400 });
-    }
-  }
+  const { made_up: madeUp, exclude_from_learning: excluded, ...updates } = body;
   const manager = getCaseManager();
   let patientCase = manager.updateCase(auth.user.id, id, updates);
   if (!patientCase) {

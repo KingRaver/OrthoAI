@@ -489,7 +489,13 @@ The server is started automatically only when `WHISPER_SERVER_AUTO_START=true` o
 
 ## Environment Setup
 
-Install the Python packages for the interpreter the app uses (`python3` by default). The repository has no `requirements.txt` for voice.
+Install the Python packages for the interpreter the app uses (`python3` by default). Both at their tested versions:
+
+```bash
+python3 -m pip install -r scripts/voice/requirements.txt
+```
+
+Or one at a time:
 
 ### Install Whisper (STT)
 
