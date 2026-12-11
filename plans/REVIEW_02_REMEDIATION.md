@@ -254,7 +254,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
 [Finding and evidence](../audits/REVIEW_02.md#r02-m10--no-tests-at-the-api-route-level)
 
-- [ ] **R02-M10** Add route tests for `/api/llm` covering:
+- [x] **R02-M10** (Verified on the Phase 3 branch. Merge pending.) Add route tests for `/api/llm` covering:
   - the response shape, including `conversationId` on every branch
   - `saveMessage` metadata
   - persistence with Memory off
@@ -262,7 +262,7 @@ Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4]
 
   Add unit tests for `decisionSupport.ts` and the shared FTS builder.
   - **Done when**: these tests run in CI.
-  - **Progress (2026-12-11)**: Written and passing locally under `npm run test:run`, the command CI runs: [route tests](../__tests__/review02.m10.test.ts), [decision support](../__tests__/clinical.decision-support.test.ts), [FTS builder](../__tests__/search.fts.test.ts). Not ticked until CI has run them on the pull request.
+  - **Verified 2026-12-11**. The [route tests](../__tests__/review02.m10.test.ts), [decision support tests](../__tests__/clinical.decision-support.test.ts) and [FTS builder tests](../__tests__/search.fts.test.ts) ran and passed in the [CI test job](https://github.com/KingRaver/OrthoAI/actions/runs/48790771460/job/150002933663) for PR #96 at `abb376c` (42 tests).
 
 ## Phase 4 — Low / Enhancements
 
