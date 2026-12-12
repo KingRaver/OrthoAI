@@ -1,5 +1,16 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-12 (Review plans closed, Qwen in the setup docs)
+
+### Changed
+
+- The setup steps and example settings use Qwen3.5-9B, the model chosen on 2026-12-07. The built-in default is unchanged: with `LLM_DEFAULT_MODEL` unset the app still asks for BioMistral, so set it in `.env.local`.
+- REVIEW_02's remediation plan is complete. REVIEW_01's is complete with open items: live model checks, clinician review and the decision on real corrections ([release evidence](audits/2026-12-09_REVIEW_01_RELEASE_EVIDENCE.md)).
+
+### Added
+
+- `AGENTS.md`, the note for coding agents that `next dev` writes.
+
 ## [Beta Testing Ongoing] - 2026-12-11 (REVIEW_02 Phase 4: low-priority remediation)
 
 **Before the first start after upgrading, back up your data (`npm run data:backup`).** The app copies the strategy, mode and learning databases into `orthoai.db` at that start.

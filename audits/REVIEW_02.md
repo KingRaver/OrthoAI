@@ -1,7 +1,7 @@
 # REVIEW_02
 
 Type: audit
-Status: complete-with-open-items (R02-C1 to R02-L7; carried by `plans/REVIEW_02_REMEDIATION.md` from R4)
+Status: complete
 Last verified: 2026-12-01 at `5cbffd3`
 Remediation plan: plans/REVIEW_02_REMEDIATION.md
 

@@ -20,7 +20,8 @@ A starting `.env.local`:
 ```bash
 # LLM Configuration
 LLM_BASE_URL=http://127.0.0.1:8080/v1
-LLM_DEFAULT_MODEL=biomistral-7b-instruct
+LLM_DEFAULT_MODEL=qwen3.5-9b
+LLM_FALLBACK_MODELS=qwen3.5-9b
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
 EMBEDDING_MODEL=nomic-embed-text
 
@@ -34,7 +35,7 @@ CHROMA_PORT=8000
 
 | Role | Model | Notes |
 |------|-------|-------|
-| Primary (clinical decision support) | BioMistral 7B (Q4_K_M or Q5_K_M quantization) | Model name `biomistral-7b-instruct` |
+| Primary (clinical decision support) | Qwen3.5-9B Q4_K_M (operator, 2026-12-07) | Model name `qwen3.5-9b`. Set it in `LLM_DEFAULT_MODEL` and `LLM_FALLBACK_MODELS`: unset, both are `biomistral-7b-instruct` |
 | Second ensemble model | None by default | Set `LLM_SECOND_MODEL` to the alias of a second server to add one to the draft round ([`workflowStrategy.ts`](../app/lib/strategy/implementations/workflowStrategy.ts)). Meditron was removed (D24) |
 | Lesson drafting | Qwen3.5-9B Q4_K_M (operator, 2026-12-07) | Model name `qwen3.5-9b`; `LLM_LESSON_DRAFT_MODEL` names another ([`config.ts`](../app/lib/llm/config.ts)). See [Learning](#learning-lessons) |
 | Embeddings | Nomic Embed Text v1.5 | Model name `nomic-embed-text` |

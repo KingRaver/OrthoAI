@@ -2,7 +2,7 @@
 
 Type: guide
 Status: complete
-Last verified: 2026-12-01 at `647b381`
+Last verified: 2026-12-12 at `448cd1a`
 
 Plans, open or closed. What is being built, and what was.
 
@@ -12,8 +12,6 @@ Plans, open or closed. What is being built, and what was.
 |------|------|--------|
 | DOCS_REORG — Documentation Organization Plan | [`plans/DOCS_REORG.md`](DOCS_REORG.md) | open |
 | OrthoAI Development Roadmap | [`plans/ROADMAP.md`](ROADMAP.md) | open |
-| REVIEW_01 Remediation | [`plans/REVIEW_01_REMEDIATION.md`](REVIEW_01_REMEDIATION.md) | open |
-| REVIEW_02 Remediation | [`plans/REVIEW_02_REMEDIATION.md`](REVIEW_02_REMEDIATION.md) | open |
 
 ## Closed
 
@@ -21,6 +19,8 @@ Plans, open or closed. What is being built, and what was.
 |------|------|--------|
 | Implement Clinical Reasoning Benchmarks | [`plans/IMPLEMENT_BENCHMARKS.md`](IMPLEMENT_BENCHMARKS.md) | complete |
 | Improvements Log | [`plans/IMPROVEMENTS.md`](IMPROVEMENTS.md) | complete |
+| REVIEW_01 Remediation | [`plans/REVIEW_01_REMEDIATION.md`](REVIEW_01_REMEDIATION.md) | complete-with-open-items (live model checks, clinician review and the D26 decision; listed in [`audits/2026-12-09_REVIEW_01_RELEASE_EVIDENCE.md`](../audits/2026-12-09_REVIEW_01_RELEASE_EVIDENCE.md)) |
+| REVIEW_02 Remediation | [`plans/REVIEW_02_REMEDIATION.md`](REVIEW_02_REMEDIATION.md) | complete |
 
 ## Frozen references
 

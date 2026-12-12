@@ -8,18 +8,12 @@ This guide documents the exact setup flow used for local development.
 
 You need Node.js 24. It is pinned in `.nvmrc` and the `engines` field of `package.json`, and CI reads `.nvmrc`.
 
-## 0) Create a Hugging Face account (required for BioMistral)
+## 0) Hugging Face account (optional)
 
-Create an account and (if prompted) accept the model terms:
+The models below download without an account. You need one only for a model that asks you to accept its terms:
 
 ```text
 https://huggingface.co/join
-https://huggingface.co/BioMistral/BioMistral-7B-GGUF
-```
-
-If the model is gated, create a read token:
-
-```text
 https://huggingface.co/settings/tokens
 ```
 
@@ -29,27 +23,22 @@ https://huggingface.co/settings/tokens
 brew install llama.cpp
 ```
 
-## 2) Download and run the LLM server (BioMistral 7B)
+## 2) Download and run the LLM server (Qwen3.5-9B)
 
 Start the server and let `llama-server` download the model for you.
 
 ```zsh
 llama-server \
-  --hf-repo tensorblock/BioMistral-7B-GGUF \
-  --hf-file BioMistral-7B-Q4_K_M.gguf \
-  --alias biomistral-7b-instruct \
-  --port 8080
+  --hf-repo unsloth/Qwen3.5-9B-GGUF \
+  --hf-file Qwen3.5-9B-Q4_K_M.gguf \
+  --no-mmproj \
+  --alias qwen3.5-9b \
+  --port 8080 \
+  -c 16384 \
+  --reasoning off
 ```
 
-Optional (higher quality, larger):
-
-```zsh
-llama-server \
-  --hf-repo tensorblock/BioMistral-7B-GGUF \
-  --hf-file BioMistral-7B-Q5_K_M.gguf \
-  --alias biomistral-7b-instruct \
-  --port 8080
-```
+`-c 16384` is the largest size the app allows for this model ([Context size](CONFIGURATION.md#context-size)), and `--reasoning off` matches how it was scored (M28). `--no-mmproj` skips the image add-on, which the app does not use. The larger Q5_K_M file showed no clear gain.
 
 Verify:
 
@@ -58,11 +47,11 @@ curl http://127.0.0.1:8080/v1/models
 ```
 
 Expected `id`:
-`biomistral-7b-instruct`
+`qwen3.5-9b`
 
 ## 3) Optional: a second model server
 
-The chat workflow runs on BioMistral alone. Meditron was removed from the app (D24): it gave no answer on
+The chat workflow runs on the primary model alone. Meditron was removed from the app (D24): it gave no answer on
 any benchmark case (M17).
 
 To add a second model to the draft round, start it on its own port with its own alias, then set
@@ -113,8 +102,10 @@ ones below are all a normal setup needs.
 ```zsh
 cat <<'EOF' > .env.local
 LLM_BASE_URL=http://127.0.0.1:8080/v1
-LLM_DEFAULT_MODEL=biomistral-7b-instruct
-# Optional second model (step 3). Leave both lines out to run on BioMistral alone.
+# Without these two lines the app asks for biomistral-7b-instruct.
+LLM_DEFAULT_MODEL=qwen3.5-9b
+LLM_FALLBACK_MODELS=qwen3.5-9b
+# Optional second model (step 3). Leave both lines out to run on the primary model alone.
 # LLM_SECOND_MODEL=my-second-model
 # LLM_BASE_URL_MY_SECOND_MODEL=http://127.0.0.1:8082/v1
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
