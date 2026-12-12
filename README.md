@@ -167,6 +167,7 @@ llama-server \
   --hf-repo nomic-ai/nomic-embed-text-v1.5-GGUF \
   --hf-file nomic-embed-text-v1.5.Q5_K_M.gguf \
   --embedding \
+  -ub 2048 \
   --alias nomic-embed-text \
   --port 8081
 ```

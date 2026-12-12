@@ -1,5 +1,21 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-12 (Long answers are filed for search)
+
+### Fixed
+
+- Answers longer than about 512 tokens were saved to the chat but not filed for search, so the app could not recall them later. The embedding server refuses text over its limit. The app now cuts such text into parts that fit and combines them into one entry, whatever the server's limit is.
+
+### Changed
+
+- The documented embedding server command has `-ub 2048`, the most the model takes, so most answers fit in one request. Restart the server with it.
+
+**After upgrading, run `npm run memory:reindex` once** (Chroma and the embedding server running, the app stopped) to file the answers that were missed.
+
+### Validation
+
+- On a copy with made-up patients, 13 of 13 answers had failed to file. After a rebuild with this fix all 13 were filed, with the server at 512 and at 2048.
+
 ## [Beta Testing Ongoing] - 2026-12-12 (Guide for a second Mac)
 
 ### Added
