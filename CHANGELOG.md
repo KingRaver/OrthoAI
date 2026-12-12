@@ -1,5 +1,11 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-12 (Two-Mac live run and answer quality results)
+
+### Added
+
+- [audits/2026-12-12_TWO_MAC_ANSWER_QUALITY.md](audits/2026-12-12_TWO_MAC_ANSWER_QUALITY.md): the app ran across two Macs with made-up patients. Patient separation, cancel and no-store passed. Answers still hold dangerous medical errors. No app change.
+
 ## [Beta Testing Ongoing] - 2026-12-12 (Second Mac guide, after its first run)
 
 ### Changed
