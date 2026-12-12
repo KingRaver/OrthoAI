@@ -147,4 +147,20 @@ describe('REVIEW_02 R02-L5: comparing diagnosis and plan', () => {
     expect(readJudgement(comparison('same', 'same'), 3)).toBeNull();
     expect(readJudgement(comparison('yes', 'same'), 2)).toBeNull();
   });
+
+  // Qwen3.5-9B does this for some drafts (live run, 2026-12-12).
+  it('reads a comparison that counts the drafts from 0', () => {
+    const compare = (...pairs: Array<[number, number, string]>) => JSON.stringify({
+      drafts: [],
+      comparisons: pairs.map(([first, second, plan]) => ({ first, second, diagnosis: 'same', plan })),
+    });
+    expect(readJudgement(compare([0, 1, 'different']), 2)).toEqual([{ first: 0, second: 1, agreement: 0.5 }]);
+    expect(readJudgement(compare([0, 1, 'same'], [0, 2, 'different'], [1, 2, 'same']), 3)).toEqual([
+      { first: 0, second: 1, agreement: 1 },
+      { first: 0, second: 2, agreement: 0.5 },
+      { first: 1, second: 2, agreement: 1 },
+    ]);
+    // Counting from 0 does not excuse a missing pair.
+    expect(readJudgement(compare([0, 1, 'same'], [1, 2, 'same']), 3)).toBeNull();
+  });
 });
