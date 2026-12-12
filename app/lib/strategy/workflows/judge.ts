@@ -48,11 +48,14 @@ export function readJudgement(reply: string, draftCount: number): PairAgreement[
     return null;
   }
 
+  // The drafts are labelled from 1, but the model sometimes counts them from 0.
+  const start = parsed.comparisons.some(c => c.first === 0 || c.second === 0) ? 0 : 1;
+
   const pairs: PairAgreement[] = [];
   for (let first = 0; first < draftCount; first++) {
     for (let second = first + 1; second < draftCount; second++) {
       const found = parsed.comparisons.find(c =>
-        (c.first === first + 1 && c.second === second + 1) || (c.first === second + 1 && c.second === first + 1)
+        (c.first === first + start && c.second === second + start) || (c.first === second + start && c.second === first + start)
       );
       if (!found) return null;
       const compared = [found.diagnosis, found.plan].filter(value => value !== 'not_stated');

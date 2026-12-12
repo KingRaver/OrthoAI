@@ -6,6 +6,16 @@
 
 - [guides/SECOND_MAC.md](guides/SECOND_MAC.md): steps for Claude Code to set up a second Mac that runs Qwen, reached from the main Mac through an SSH tunnel. The app is unchanged. Not yet run on a second Mac.
 
+## [Beta Testing Ongoing] - 2026-12-12 (Draft comparison numbering)
+
+### Fixed
+
+- With two models drafting, the comparison of their drafts could show as unknown although it had worked. Qwen sometimes numbers the drafts from 0, and the app accepted only numbers from 1. It now reads both.
+
+### Validation
+
+- Six pairs of made-up drafts, three agreeing and three contradicting, were compared by real Qwen. Before the fix 5 of 6 came back unknown. After it, all 6 were right in each of two runs.
+
 ## [Beta Testing Ongoing] - 2026-12-12 (Review plans closed, Qwen in the setup docs)
 
 ### Changed
