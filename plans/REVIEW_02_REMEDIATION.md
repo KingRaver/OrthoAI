@@ -1,8 +1,8 @@
 # REVIEW_02 Remediation
 
 Type: plan
-Status: open
-Last verified: 2026-12-01 at `647b381`
+Status: complete
+Last verified: 2026-12-12 at `448cd1a`
 Source audit: audits/REVIEW_02.md
 
 Progress on [REVIEW_02](../audits/REVIEW_02.md) is tracked here ([DOCS_REORG A4](DOCS_REORG.md#agreed-decisions-operator-2026-12-01)). The audit keeps its recorded text, including evidence and reasons.
@@ -367,7 +367,7 @@ States on `main` at `f91c93e`, checked against the code and the tests on 2026-12
 | P07 — legacy scripts (R01-008) | Landed in a different form: the type-check exclusion is gone, and the scripts are repaired and type-checked | [R1-32](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
 | P08 — streaming client code (R01-009) | Resolved differently: streaming was built, so the client code is live and was not removed | [R1-29](REVIEW_01_REMEDIATION.md) | `f9f637d` (PR #60, 2026-12-05) |
 | P09 — time limit (R01-010) | Landed. REVIEW_02's "Landed" at `647b381` was wrong: the code capped the limit at 20 minutes and cut a 60-minute setting without saying so. The limit is now 30 minutes (D9) and a cut value is reported | [R1-30](REVIEW_01_REMEDIATION.md) | `1757fc9` (PR #54, 2026-12-05) |
-| P10 — stale docs (R01-011) | Partial on `main`: "Hacker Reign" is gone from `MODE_VOTING.md` and `voice/README.md` (REVIEW_02's note named them wrongly) but remained in a code comment and two guides. R1-36 removes it and corrects the guides that described old behavior; not yet on `main` | [R1-36](REVIEW_01_REMEDIATION.md) | not yet |
+| P10 — stale docs (R01-011) | Landed: "Hacker Reign" is gone from `MODE_VOTING.md` and `voice/README.md` (REVIEW_02's note named them wrongly) but remained in a code comment and two guides. R1-36 removes it and corrects the guides that described old behavior; landed in PR #77 | [R1-36](REVIEW_01_REMEDIATION.md) | `401751b` (PR #77, 2026-12-07) |
 | P11 — dl-codegen (R01-012) | Landed in a different form: `ENABLE_DL_CODEGEN` gates both routes (HTTP 410 unless `true`) and the trainer is fixed | [R1-34](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
 | P12 — `better-sqlite3` rebuild (R01-013) | No commit possible for the rebuild itself: it changed `node_modules` on one computer. Only the Node pin is committed: `.nvmrc`, `engines`, CI reads `.nvmrc` | [R1-35](REVIEW_01_REMEDIATION.md), pin: [R1-33](REVIEW_01_REMEDIATION.md) | `f91c93e` (PR #76, 2026-12-07) |
 

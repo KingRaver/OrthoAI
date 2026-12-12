@@ -4,7 +4,7 @@ Local-first orthopedic clinical intelligence for clinicians. OrthoAI provides at
 
 Built with privacy-first principles using local LLM inference (llama.cpp) and persistent memory with RAG (ChromaDB + SQLite).
 
-**Status: beta testing.** The app runs on one computer, on `127.0.0.1` only, behind a local login with encrypted data storage. Remediation of the code reviews is tracked in [plans/REVIEW_01_REMEDIATION.md](plans/REVIEW_01_REMEDIATION.md) and [plans/REVIEW_02_REMEDIATION.md](plans/REVIEW_02_REMEDIATION.md); what changed, and when, is in [CHANGELOG.md](CHANGELOG.md).
+**Status: beta testing.** The app runs on one computer, on `127.0.0.1` only, behind a local login with encrypted data storage. Plans and their status are in [plans/README.md](plans/README.md); what changed, and when, is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -24,7 +24,7 @@ OrthoAI automatically detects context and adapts to seven specialized workflows:
 
 ### Core Capabilities
 
-- **Workflow Strategy**: One registered strategy. Simple requests use the primary model, BioMistral by default. Others get a draft round (with an optional second model), a refine step and a review step. Votes do not change its settings (D16, [app/lib/learning/README.md](app/lib/learning/README.md))
+- **Workflow Strategy**: One registered strategy. Simple requests use the primary model (`LLM_DEFAULT_MODEL`). Others get a draft round (with an optional second model), a refine step and a review step. Votes do not change its settings (D16, [app/lib/learning/README.md](app/lib/learning/README.md))
 - **Accounts and Roles**: Local accounts made by the operator with a script (`clinician`, `reviewer`, `operator`), a signed-in session for every page and API route, and patient data owned per clinician ([specs/LOGIN_AND_ROLES.md](specs/LOGIN_AND_ROLES.md))
 - **Encrypted Data**: `.data` lives on an encrypted disk image that the app requires to be mounted ([guides/ACCOUNTS_AND_ENCRYPTED_DATA.md](guides/ACCOUNTS_AND_ENCRYPTED_DATA.md))
 - **RAG + Persistent Memory**: Long-term conversation memory with ChromaDB and SQLite. Use **No-store chat** for a temporary conversation without saved messages, metrics or feedback. Open **Manage saved chats** to delete an individual conversation and its search copies.
@@ -122,15 +122,20 @@ npm install
 brew install llama.cpp
 ```
 
-### 3. Start the LLM Server (BioMistral 7B)
+### 3. Start the LLM Server (Qwen3.5-9B)
 
 ```bash
 llama-server \
-  --hf-repo tensorblock/BioMistral-7B-GGUF \
-  --hf-file BioMistral-7B-Q4_K_M.gguf \
-  --alias biomistral-7b-instruct \
-  --port 8080
+  --hf-repo unsloth/Qwen3.5-9B-GGUF \
+  --hf-file Qwen3.5-9B-Q4_K_M.gguf \
+  --no-mmproj \
+  --alias qwen3.5-9b \
+  --port 8080 \
+  -c 16384 \
+  --reasoning off
 ```
+
+`-c 16384` is the largest size the app allows for this model ([Context size](guides/CONFIGURATION.md#context-size)), and `--reasoning off` matches how it was scored (M28). `--no-mmproj` skips the image add-on, which the app does not use.
 
 Verify the server is running:
 ```bash
@@ -139,7 +144,7 @@ curl http://127.0.0.1:8080/v1/models
 
 ### 4. Optional: a Second Model Server
 
-The chat workflow runs on BioMistral alone. Meditron was removed from the app (D24) because it gave no answer on any benchmark case (M17). To add a second model to the draft round, start it on its own port with its own alias:
+The chat workflow runs on the primary model alone. Meditron was removed from the app (D24) because it gave no answer on any benchmark case (M17). To add a second model to the draft round, start it on its own port with its own alias:
 
 ```bash
 llama-server \
@@ -173,8 +178,10 @@ Create `.env.local` in the project root ([.env.example](.env.example) lists ever
 ```bash
 # LLM Configuration
 LLM_BASE_URL=http://127.0.0.1:8080/v1
-LLM_DEFAULT_MODEL=biomistral-7b-instruct
-# Optional second model (step 4). Leave both lines out to run on BioMistral alone.
+# Without these two lines the app asks for biomistral-7b-instruct.
+LLM_DEFAULT_MODEL=qwen3.5-9b
+LLM_FALLBACK_MODELS=qwen3.5-9b
+# Optional second model (step 4). Leave both lines out to run on the primary model alone.
 # LLM_SECOND_MODEL=my-second-model
 # LLM_BASE_URL_MY_SECOND_MODEL=http://127.0.0.1:8082/v1
 EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1
@@ -217,8 +224,9 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `LLM_BASE_URL` | `http://localhost:8080/v1` | OpenAI-compatible LLM server URL |
-| `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Default model for inference |
-| `LLM_SECOND_MODEL` | unset | Alias of an optional second model for the draft round. Unset: BioMistral drafts alone |
+| `LLM_DEFAULT_MODEL` | `biomistral-7b-instruct` | Primary model. Set it to `qwen3.5-9b` (step 6) |
+| `LLM_FALLBACK_MODELS` | `biomistral-7b-instruct` | Models tried when the primary one fails. Set it to `qwen3.5-9b` (step 6) |
+| `LLM_SECOND_MODEL` | unset | Alias of an optional second model for the draft round. Unset: the primary model drafts alone |
 | `LLM_BASE_URL_<MODEL>` | unset (uses `LLM_BASE_URL`) | Server for one model, for example `LLM_BASE_URL_MY_SECOND_MODEL` |
 | `LLM_LESSON_DRAFT_MODEL` | `qwen3.5-9b` | Model that drafts lessons from corrections |
 | `LLM_API_KEY` | `llama.cpp` | API key (if required) |
@@ -232,7 +240,7 @@ Every environment variable is listed in [guides/CONFIGURATION.md](guides/CONFIGU
 ### Recommended Models
 
 **Primary (clinical decision support)**:
-- BioMistral 7B (Q4_K_M or Q5_K_M quantization)
+- Qwen3.5-9B Q4_K_M (`qwen3.5-9b`), chosen by the operator on 2026-12-07 after scoring four local models (M28 in [plans/REVIEW_01_REMEDIATION.md](plans/REVIEW_01_REMEDIATION.md))
 
 **Second ensemble model**: none by default. Set `LLM_SECOND_MODEL` to add one (see step 4).
 
@@ -279,7 +287,7 @@ Tests, checks and benchmarks are described in [guides/TESTING.md](guides/TESTING
 
 ### Strategy System (`app/lib/strategy/`)
 Model orchestration with:
-- **Workflow Strategy** (the only registered strategy): complexity below 30 goes to BioMistral alone. Otherwise BioMistral (and the optional second model) draft, one draft is selected using subspecialty weights, and BioMistral refines and reviews it
+- **Workflow Strategy** (the only registered strategy): complexity below 30 goes to the primary model alone. Otherwise the primary model (and the optional second model) draft, one draft is selected using subspecialty weights, and the primary model refines and reviews it
 - **Fixed settings**: temperature, token limit and tool use are fixed rules; votes do not change them
 - Other strategies in `implementations/` (adaptive, cost, speed, quality, complexity) are in the repository but not registered, so they do not run
 
