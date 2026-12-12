@@ -1,5 +1,11 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-12 (Guide for a second Mac)
+
+### Added
+
+- [guides/SECOND_MAC.md](guides/SECOND_MAC.md): steps for Claude Code to set up a second Mac that runs Qwen, reached from the main Mac through an SSH tunnel. The app is unchanged. Not yet run on a second Mac.
+
 ## [Beta Testing Ongoing] - 2026-12-12 (Review plans closed, Qwen in the setup docs)
 
 ### Changed
