@@ -1,8 +1,8 @@
 # Set up a second Mac for the writer model
 
 Type: guide
-Status: open (not yet run on a second Mac)
-Last verified: 2026-12-12. The download link, its checksum and the key restrictions were tested; the rest was not.
+Status: complete
+Last verified: 2026-12-12, on a Mac mini with macOS 27.2.1. That Mac ran the `llama-server` bundled with Ollama, so step 3 (Homebrew) and the Undo section were not run.
 
 This guide turns a second Apple silicon Mac into the model server for OrthoAI. It is written for Claude Code running on that Mac, with its owner present. It assumes no knowledge of earlier work.
 
@@ -118,10 +118,10 @@ Record `sysctl vm.swapusage` and the largest running programs first. Then start 
 
 ```zsh
 llama-server -m ~/models/Qwen3.5-9B-Q4_K_M.gguf --alias qwen3.5-9b \
-  --host 127.0.0.1 --port 8080 -c 16384 --reasoning off
+  --host 127.0.0.1 --port 8080 -c 16384 --reasoning off --cache-ram 2048
 ```
 
-`-c 16384` is the largest size the app allows for this model ([Context size](CONFIGURATION.md#context-size)), and `--reasoning off` matches how it was scored. When it has loaded, check:
+`-c 16384` is the largest size the app allows for this model ([Context size](CONFIGURATION.md#context-size)), and `--reasoning off` matches how it was scored. `--cache-ram 2048` limits the memory kept for earlier prompts to 2 GB ([Memory use](#memory-use)). When it has loaded, check:
 
 ```zsh
 curl -s http://127.0.0.1:8080/health
@@ -161,6 +161,7 @@ cat > ~/Library/LaunchAgents/com.orthoai.qwen.plist <<PLIST
     <string>--port</string><string>8080</string>
     <string>-c</string><string>16384</string>
     <string>--reasoning</string><string>off</string>
+    <string>--cache-ram</string><string>2048</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -208,8 +209,13 @@ whoami
 for port in $(networksetup -listallhardwareports | awk '/^Device:/{print $2}'); do
   ip=$(ipconfig getifaddr "$port") && echo "$port $ip"
 done
+ssh-keyscan -t ed25519 127.0.0.1 > /dev/null 2>&1
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
+
+macOS creates the host key at the first SSH connection. The `ssh-keyscan` line makes one, so that the file exists for the last command.
+
+Report:
 
 - username, IP address and which connection it belongs to (the fixed address should be the Ethernet one)
 - host key fingerprint, the line starting with `256 SHA256:`
@@ -245,6 +251,23 @@ sudo sshd -t && sudo sshd -T | grep -i -E "^(passwordauthentication|kbdinteracti
 ```
 
 Expect both to say `no`. Then check that the tunnel still connects.
+
+## Memory use
+
+`llama-server` keeps earlier prompts in memory, up to 8 GB unless told otherwise. On a 16 GB Mac that pushes other memory to disk. Measured on the second Mac on 2026-12-12:
+
+| | No limit, after 25 replies | `--cache-ram 2048`, after 28 requests |
+|---|---|---|
+| Server memory | 8.4 GB | 3.2 GB |
+| Swap used | 5.9 GB | 1.2 GB |
+| Speed | 16.9 tokens a second | 17.0 tokens a second |
+
+The second test was lighter: about 90,000 tokens, against 122,000. To check a running server:
+
+```zsh
+footprint $(pgrep -f 'qwen3.5-9b') | grep phys_footprint
+sysctl vm.swapusage
+```
 
 ## Undo
 

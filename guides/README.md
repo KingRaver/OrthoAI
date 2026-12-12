@@ -9,7 +9,7 @@ Setup, operation, runbooks, and configuration. How to run, test, or operate the 
 | Document | Path | Status |
 |----------|------|--------|
 | OrthoAI Setup (llama.cpp + ChromaDB) | [`guides/SETUP.md`](SETUP.md) | complete |
-| Set up a second Mac for the writer model | [`guides/SECOND_MAC.md`](SECOND_MAC.md) | open (not yet run on a second Mac) |
+| Set up a second Mac for the writer model | [`guides/SECOND_MAC.md`](SECOND_MAC.md) | complete |
 | Toolbar Guide | [`guides/TOOLBAR.md`](TOOLBAR.md) | complete |
 | 🗳️ Mode Voting & Feedback System | [`guides/MODE_VOTING.md`](MODE_VOTING.md) | complete |
 | Memory Release Checklist (Track E) | [`guides/MEMORY_RELEASE_CHECKLIST.md`](MEMORY_RELEASE_CHECKLIST.md) | complete-with-open-items (C-06) |
