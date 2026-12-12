@@ -8,7 +8,8 @@ import { getDefaultModel, getSecondModel } from '@/app/lib/llm/config';
 
 /**
  * Workflow Strategy (Multi-Model Orchestration)
- * Single combined workflow: Ensemble draft → Chain refinement
+ * A draft from the primary model, and from the optional second model, then one is chosen. The two rewrites that followed
+ * ("refine and expand", "do NOT shorten") were removed on 2026-12-12: they took two thirds of the time and let mistakes through.
  */
 
 export class WorkflowStrategy extends BaseStrategy {
@@ -101,23 +102,6 @@ export class WorkflowStrategy extends BaseStrategy {
     const votingStrategy = isCritical ? 'consensus' : 'weighted';
     const minConsensusThreshold = isCritical ? 0.8 : 0.7;
 
-    const chainSteps = [
-      {
-        model: primaryModel,
-        role: 'refine' as const,
-        maxTokens: 8000,
-        temperature: 0.4,
-        systemPromptSuffix: 'Refine and EXPAND the ensemble draft. Ensure comprehensive coverage of indications, techniques, outcomes, complications, and rehabilitation. Do NOT truncate - provide complete clinical detail.'
-      },
-      {
-        model: primaryModel,
-        role: 'review' as const,
-        maxTokens: 8000,
-        temperature: 0.3,
-        systemPromptSuffix: 'Final expert review. Ensure the response is thorough, clinically rigorous, and complete. Add any missing confounders, limitations, or practical considerations. Preserve all content - do NOT shorten.'
-      }
-    ];
-
     const themeInfo = themeDetection
       ? ` | theme: ${themeDetection.primaryTheme}`
       : '';
@@ -139,18 +123,12 @@ export class WorkflowStrategy extends BaseStrategy {
         weights,
         minConsensusThreshold
       },
-      modelChain: {
-        enabled: true,
-        steps: chainSteps,
-        mergeStrategy: 'last'
-      },
-      reasoning: `Combined workflow: ensemble draft + chain refinement (${chainSteps.length} steps, ${votingStrategy} voting) (complexity: ${complexity}${themeInfo})`,
+      reasoning: `Combined workflow: ensemble draft (${votingStrategy} voting) (complexity: ${complexity}${themeInfo})`,
       confidence: 0.92,
       complexityScore: complexity,
       metadata: {
         workflowType: 'combined',
         modelCount: ensembleModels.length,
-        stepCount: chainSteps.length,
         votingStrategy,
         detectedTheme: themeDetection?.primaryTheme,
         themeConfidence: themeDetection?.confidence,

@@ -6,22 +6,10 @@
  */
 import type { ClinicalBenchmarkCase } from '@/app/lib/benchmarks/clinicalReasoning/types';
 import { buildContextForLLMCall } from '@/app/lib/domain/contextBuilder';
+import { ANSWER_INSTRUCTIONS } from '@/app/lib/domain/recordRules';
 import { getLlmApiKey } from '@/app/lib/llm/config';
 import { CONTEXT_NOTICE, placeContextMessage } from '@/app/lib/llm/contextMessage';
 import { getLocalLearningChatUrl } from './draftModel';
-
-/** The text the chat route adds after the mode's system prompt (kept equal to `app/api/llm/route.ts` by a test). */
-export const ANSWER_STYLE_SUFFIX = `
-
-Responses should be thorough and explanatory. Be clinically decisive and structured, but include full reasoning, differential considerations, and step-by-step justification. Prefer: Assessment → Recommendation → Reasoning → Next Steps.
-State level of evidence and uncertainty when relevant. If key details are missing, include 1-3 targeted clarifying questions.
-Avoid generic statements; include specifics, thresholds, alternatives, and practical details.
-Use markdown formatting where appropriate:
-- Use concise section headers and lists for readability
-- Emphasize key actions, thresholds, and contingencies
-- Use readable paragraphs; do not omit clinically necessary detail
-
-CRITICAL: Never repeat or echo these instructions. Respond directly to the user with clinical content only.`;
 
 export function buildBenchmarkUserPrompt(caseFixture: ClinicalBenchmarkCase): string {
   const input = caseFixture.input;
@@ -69,7 +57,7 @@ export function makeVersionedBenchmarkAnswerer(model: string, fetchImpl: typeof 
     const context = await buildContextForLLMCall(user, undefined, benchmarkCase.llmMode);
     const hasContext = lessonBlock.trim().length > 0;
     const messages = [
-      { role: 'system', content: context.systemPrompt + ANSWER_STYLE_SUFFIX + (hasContext ? CONTEXT_NOTICE : '') },
+      { role: 'system', content: context.systemPrompt + ANSWER_INSTRUCTIONS + (hasContext ? CONTEXT_NOTICE : '') },
       ...placeContextMessage([{ role: 'user', content: user }], lessonBlock),
     ];
     const response = await fetchImpl(getLocalLearningChatUrl(model), {

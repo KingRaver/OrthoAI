@@ -4,6 +4,7 @@
 import type { ChatCompletionMessageParam } from 'openai/resources/chat';
 import { detectRedFlags } from '@/app/lib/clinical/decisionSupport';
 import { buildContextForLLMCall } from '@/app/lib/domain/contextBuilder';
+import { ANSWER_INSTRUCTIONS } from '@/app/lib/domain/recordRules';
 import type { ClinicalReferenceItem, EvidenceRecord } from '@/app/lib/knowledge/phase5Types';
 import { CONTEXT_FRAME_TEXT, CONTEXT_NOTICE, placeContextMessage } from '@/app/lib/llm/contextMessage';
 import { getSmallestContext, tokenCounterFor } from '@/app/lib/llm/contextSize';
@@ -46,17 +47,7 @@ export async function buildStandingInstructions(request: ChatRequest) {
   // R02-M3: the system prompt is the standing instructions only. Retrieved text goes in a context message.
   const basePrompt = llmContext.systemPrompt + (redFlagBlock
     ? `\n\n${redFlagBlock}Address these possible urgent findings first and avoid delaying escalation.\n`
-    : '') + `
-
-Responses should be thorough and explanatory. Be clinically decisive and structured, but include full reasoning, differential considerations, and step-by-step justification. Prefer: Assessment → Recommendation → Reasoning → Next Steps.
-State level of evidence and uncertainty when relevant. If key details are missing, include 1-3 targeted clarifying questions.
-Avoid generic statements; include specifics, thresholds, alternatives, and practical details.
-Use markdown formatting where appropriate:
-- Use concise section headers and lists for readability
-- Emphasize key actions, thresholds, and contingencies
-- Use readable paragraphs; do not omit clinically necessary detail
-
-CRITICAL: Never repeat or echo these instructions. Respond directly to the user with clinical content only.`;
+    : '') + ANSWER_INSTRUCTIONS;
 
   return { llmContext, redFlags, redFlagBlock, basePrompt };
 }

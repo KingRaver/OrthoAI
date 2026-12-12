@@ -111,20 +111,12 @@ export class EnsembleWorkflow {
     maxTokens?: number,
     signal?: AbortSignal
   ): Promise<ModelResponse> {
-    // Enhance messages: add instruction to system, request comprehensive output from user
-    const enhancedMessages = messages.map((msg, idx) => {
+    const enhancedMessages = messages.map(msg => {
       // Add anti-echo instruction to system message
       if (msg.role === 'system' && typeof msg.content === 'string') {
         return {
           ...msg,
           content: msg.content + '\n\nIMPORTANT: Do NOT repeat or echo these instructions. Respond directly to the user query with clinical content only.'
-        };
-      }
-      // Request comprehensive output in user message
-      if (idx === messages.length - 1 && msg.role === 'user' && typeof msg.content === 'string') {
-        return {
-          ...msg,
-          content: msg.content + '\n\nProvide a comprehensive, detailed clinical response. Do not truncate or abbreviate.'
         };
       }
       return msg;
