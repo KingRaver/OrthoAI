@@ -1,5 +1,15 @@
 # Changelog
 
+## [Beta Testing Ongoing] - 2026-12-12 (Second Mac guide, after its first run)
+
+### Changed
+
+- [guides/SECOND_MAC.md](guides/SECOND_MAC.md) has been run on a second Mac. Its Qwen command now has `--cache-ram 2048`, which kept the server at 3.2 GB instead of 8.4 GB with no loss of speed.
+
+### Fixed
+
+- The guide's host key step failed on a Mac that had never had an SSH connection, because the key did not exist yet.
+
 ## [Beta Testing Ongoing] - 2026-12-12 (Long answers are filed for search)
 
 ### Fixed
