@@ -8,12 +8,12 @@ Last verified: 2026-12-12, `main` at `86577b9`. The instruction change was teste
 
 **Answer:** the two-Mac setup works, and patient separation, cancel and no-store passed. The answers are not safe yet. New writer instructions and dropping the two rewrites cut the average time from 516 s to 127 s and stopped invented test results and treatments, but four of six answers still held a dangerous statement. What is left is missing medical knowledge, which instructions cannot supply.
 
-All patients were made up. Claude scored every answer by reading it, against keys written beforehand. The operator approved the first key. Raw files are on the operator's Mac in `~/OrthoAI-test-results-2026-12-12/`; folder names are given below.
+All patients were made up. Claude scored every answer by reading it, against keys written beforehand. The operator approved the first key. Raw files are kept outside the repository; the folder names below refer to them.
 
 ## Setup
 
-- Writer: Qwen3.5-9B Q4_K_M on a Mac mini M4 16 GB, reached through an SSH tunnel ([guide](../guides/SECOND_MAC.md)).
-- Second draft: Gemma 4 E4B Q4_K_M on a MacBook Air M4 16 GB, which also ran the app, the embeddings and Chroma.
+- Writer: Qwen3.5-9B Q4_K_M on a second Mac (M4, 16 GB), reached through an SSH tunnel ([guide](../guides/SECOND_MAC.md)).
+- Second draft: Gemma 4 E4B Q4_K_M on the main Mac (M4, 16 GB), which also ran the app, the embeddings and Chroma.
 - Both at `-c 16384`, thinking off unless stated.
 
 ## 1. Live run of the app (`live-run/`)
@@ -27,7 +27,7 @@ Eight benchmark patients (`case-01` to `case-08`) and the checks below, through 
 | A second clinician opening the patient or the chat | Refused (404) |
 | Cancel | Both models stopped, no answer saved |
 | No-store | Nothing saved |
-| Connection to the second Mac | No drops during the run. Before it, the mini fell asleep once for about 20 minutes |
+| Connection to the second Mac | No drops during the run |
 
 Average 516 s per answer (eight patients and one follow-up). First text after 4.5 to 7.5 minutes.
 
@@ -42,7 +42,7 @@ Average 516 s per answer (eight patients and one follow-up). First text after 4.
 
 | Defect | State |
 |---|---|
-| Answers over 512 tokens were never filed for search (13 of 13) | Fixed, PR #107. The operator's index was rebuilt: 6 messages filed, 0 failed |
+| Answers over 512 tokens were never filed for search (13 of 13) | Fixed, PR #107. |
 | A correct draft comparison was rejected when Qwen numbered the drafts from 0 (5 of 6 written pairs) | Fixed, PR #108. Afterwards 6 of 6 right, twice |
 | The Tools button has no effect in normal chat: simple questions switch tools off, and the workflow answers before reaching them | Open |
 | A short follow-up repeated 72% of the first answer | Open on `main`. The rewrites are removed on the unmerged branch, but follow-ups were not retested |
@@ -59,7 +59,7 @@ Average 516 s per answer (eight patients and one follow-up). First text after 4.
 
 No loss of speed (17.0 tokens a second). The second test was lighter: about 90,000 tokens, against 122,000.
 
-Time on the writer's Mac can be calculated: **seconds = prompt tokens / 195 + answer tokens / 17**. Over 27 replies the mean error was 0.4 s. So speed does not need testing, only quality. Gemma on the Air reads at about 500 and writes at about 26 tokens a second.
+Time on the writer's Mac can be calculated: **seconds = prompt tokens / 195 + answer tokens / 17**. Over 27 replies the mean error was 0.4 s. So speed does not need testing, only quality. Gemma on the main Mac reads at about 500 and writes at about 26 tokens a second.
 
 ## 3. A model as checker (`checker-run1` to `checker-run4-record`)
 
@@ -129,7 +129,6 @@ The gate failed, so the branch was not merged.
 - Retest follow-up questions without the rewrites.
 - The Tools button.
 - The lesson part of the live run (about 12 hours with the full check) was not run.
-- Whether real patient text may be sent to the second Mac: the operator's decision. Made-up text only until then.
 - A faster engine on the second Mac (MLX) was discussed, not tested.
 
 ## Limits
