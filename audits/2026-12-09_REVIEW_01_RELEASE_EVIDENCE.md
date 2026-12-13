@@ -25,7 +25,7 @@ Later fixes are linked from the tasks they change: R1-54 lists PRs #85, #86 and 
 
 ## Rehearsal, 2026-12-09
 
-`__tests__/review01.release-rehearsal.test.ts`, opt-in: `RELEASE_REHEARSAL_LIVE=1 RELEASE_REHEARSAL_OUT=<folder outside the repo> npx vitest run __tests__/review01.release-rehearsal.test.ts`. It needs macOS and Docker, creates a throw-away encrypted image, Keychain item and two Chroma containers, and removes all of them. Result: 5 of 5 steps passed, twice; the last run's record is `/Users/jeffspirlock/OrthoAI-test-results-2026-12-09/release-rehearsal/evidence.json` (outside the repo). After each run no folder, mount, container or Keychain item was left.
+`__tests__/review01.release-rehearsal.test.ts`, opt-in: `RELEASE_REHEARSAL_LIVE=1 RELEASE_REHEARSAL_OUT=<folder outside the repo> npx vitest run __tests__/review01.release-rehearsal.test.ts`. It needs macOS and Docker, creates a throw-away encrypted image, Keychain item and two Chroma containers, and removes all of them. Result: 5 of 5 steps passed, twice; the last run's record is `~/OrthoAI-test-results-2026-12-09/release-rehearsal/evidence.json` (outside the repo). After each run no folder, mount, container or Keychain item was left.
 
 **Real:** the encrypted image and the operator's own `data:setup`, `data:mount`, `data:unmount`, `data:backup` and `require` commands; the app's data guard switched on; a real Chroma 1.4.1 container; real SQLite, migrations, login sessions and routes; real similarity search. **Replaced:** every text gets the same embedding vector (so a missing filter shows as a leak); one stand-in answers the chat route and the drift check's benchmark questions. It shows the parts work together, not how a real model behaves.
 
