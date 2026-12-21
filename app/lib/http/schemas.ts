@@ -39,7 +39,7 @@ export const llmRequest = z.object(
     filePath: text,
     memoryPreferences: object,
     // Checked by parseInteractionMode, which knows the app's modes.
-    manualModeOverride: z.unknown(),
+    manualModeOverride: z.unknown().optional(),
   },
   { error: 'The request body must be a JSON object.' }
 );
