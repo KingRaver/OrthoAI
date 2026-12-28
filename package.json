@@ -43,7 +43,7 @@
     "@chroma-core/default-embed": "^0.1.9",
     "@cornerstonejs/core": "^5.29.8",
     "@cornerstonejs/tools": "^5.29.8",
-    "better-sqlite3": "^12.11.1",
+    "better-sqlite3": "^13.2.0",
     "chromadb": "^3.5.0",
     "dicom-parser": "^1.8.21",
     "mathjs": "^15.3.0",
